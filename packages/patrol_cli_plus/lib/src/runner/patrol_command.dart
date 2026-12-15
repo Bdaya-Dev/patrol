@@ -488,6 +488,19 @@ abstract class PatrolCommand extends Command<int> {
         valueHelp: 'is unimplemented,UNIMPLEMENTED',
       )
       ..addOption(
+        'web-error-expect',
+        help:
+            'JSON array of test-scoped expected web errors, each '
+            '{"test": <title or tag substring>, "endpoint": <URL substring>, '
+            '"status": <code or list of codes>}. While a matching test runs, '
+            'a response with that status from that endpoint AND its URL-less '
+            'console mirror ("Failed to load resource: ... status of <n>") '
+            'are ignored; nothing else is. Has no effect unless '
+            '--web-error-detection is set.',
+        valueHelp:
+            '[{"test":"(357)","endpoint":"drive-download","status":404}]',
+      )
+      ..addOption(
         'web-auth-flow',
         help:
             'JSON spec for a cross-origin auth prelude, run once per test on '

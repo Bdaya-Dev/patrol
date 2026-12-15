@@ -597,6 +597,7 @@ class WebAppOptions {
     this.grepInvert,
     this.errorDetection = false,
     this.errorAllow,
+    this.errorExpect,
     this.autoSemantics = true,
     this.authFlow,
     this.authStateFile,
@@ -706,6 +707,11 @@ class WebAppOptions {
   /// [errorDetection] whose text contains any of these (case-insensitively)
   /// is allowlisted rather than failing the test. Set by `--web-error-allow`.
   final String? errorAllow;
+
+  /// JSON array of test-scoped expected web errors (test + endpoint +
+  /// status); see the web runner's `parseExpectedErrors`. Set by
+  /// `--web-error-expect`.
+  final String? errorExpect;
 
   /// Whether to automatically dispatch a click on the CanvasKit
   /// `flt-semantics-placeholder` host element before every test's body runs,
@@ -818,6 +824,7 @@ class WebAppOptions {
       // "true"/"false" rather than treating absence as off.
       'PATROL_WEB_ERROR_DETECTION': errorDetection,
       'PATROL_WEB_ERROR_ALLOW': errorAllow,
+      'PATROL_WEB_ERROR_EXPECT': errorExpect,
       // Always emitted, same reasoning as PATROL_WEB_ERROR_DETECTION above.
       'PATROL_WEB_AUTO_SEMANTICS': autoSemantics,
       'PATROL_WEB_AUTH_FLOW': authFlow,
