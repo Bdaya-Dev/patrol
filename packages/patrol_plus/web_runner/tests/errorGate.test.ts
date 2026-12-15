@@ -6,6 +6,8 @@ import {
   classifyConsole,
   isAllowlisted,
   parseAllowList,
+  parseExpectedErrors,
+  removeExpected,
 } from "./errorGate.ts"
 import type { ErrorGateConfig } from "./errorGate.ts"
 
@@ -66,10 +68,7 @@ function attach(page: FakePage, config: ErrorGateConfig) {
 // ---- parseAllowList -------------------------------------------------------
 
 test("parseAllowList: trims entries and drops empties", () => {
-  assert.deepEqual(parseAllowList(" is unimplemented , UNIMPLEMENTED ,,"), [
-    "is unimplemented",
-    "UNIMPLEMENTED",
-  ])
+  assert.deepEqual(parseAllowList(" is unimplemented , UNIMPLEMENTED ,,"), ["is unimplemented", "UNIMPLEMENTED"])
 })
 
 test("parseAllowList: undefined/empty yields an empty list", () => {
@@ -232,10 +231,7 @@ test("attachErrorGate: an allowlisted error is dropped instead of recorded", () 
   const page = new FakePage()
   const gate = attach(page, { enabled: true, allowlist: ["is unimplemented"] })
 
-  page.emit(
-    "console",
-    fakeConsoleMessage("log", "[SEVERE][x] : Service is unimplemented right now"),
-  )
+  page.emit("console", fakeConsoleMessage("log", "[SEVERE][x] : Service is unimplemented right now"))
 
   assert.deepEqual(gate.violations, [])
 })
@@ -310,4 +306,77 @@ test("assertNoViolations: throws listing every violation when non-empty", () => 
       return true
     },
   )
+})
+
+// ---- removeExpected / parseExpectedErrors (test-scoped expected errors) ----
+
+const resp = (status: number, url: string) => ({ kind: "response", detail: `${status} POST ${url}` })
+const mirror = (status: number) => ({
+  kind: "console(console.error)",
+  detail: `Failed to load resource: the server responded with a status of ${status} ()`,
+})
+const DL = "https://example.test/fn/drive-download"
+const scoped = [{ test: "(357)", endpoint: "drive-download", statuses: [404] }]
+
+test("removeExpected: the scoped entry consumes its response and the URL-less mirror in its test", () => {
+  assert.deepEqual(removeExpected([resp(404, DL), mirror(404)], scoped, ["download a file (357)"]), [])
+})
+
+test("removeExpected: concurrent responses before their mirrors (R,R,M,M) are all consumed", () => {
+  const v = [resp(404, DL), resp(404, DL), mirror(404), mirror(404)]
+  assert.deepEqual(removeExpected(v, scoped, ["j (357)"]), [])
+})
+
+test("removeExpected: the same status from another endpoint still fails", () => {
+  const v = [resp(404, "https://example.test/fn/drive-upload"), mirror(404)]
+  assert.equal(removeExpected(v, scoped, ["j (357)"]).length, 2)
+})
+
+test("removeExpected: another status from that endpoint still fails", () => {
+  const v = [resp(500, DL), mirror(500)]
+  assert.equal(removeExpected(v, scoped, ["j (357)"]).length, 2)
+})
+
+test("removeExpected: the same pair in another test still fails", () => {
+  const v = [resp(404, DL), mirror(404)]
+  assert.equal(removeExpected(v, scoped, ["other journey (358)"]).length, 2)
+})
+
+test("removeExpected: a mirror with no matching response still fails", () => {
+  assert.deepEqual(removeExpected([mirror(404)], scoped, ["j (357)"]), [mirror(404)])
+})
+
+test("removeExpected: an extra mirror beyond the consumed response is kept", () => {
+  assert.deepEqual(removeExpected([resp(404, DL), mirror(404), mirror(404)], scoped, ["j (357)"]), [mirror(404)])
+})
+
+test("removeExpected: other violation kinds are never consumed", () => {
+  const v = [{ kind: "pageerror", detail: "drive-download 404" }]
+  assert.deepEqual(removeExpected(v, scoped, ["j (357)"]), v)
+})
+
+test("removeExpected: a test tag scopes the entry too", () => {
+  const byTag = [{ test: "@j357", endpoint: "drive-download", statuses: [404] }]
+  assert.deepEqual(removeExpected([resp(404, DL), mirror(404)], byTag, ["title", "@j357"]), [])
+})
+
+test("parseExpectedErrors: accepts a number or a list of statuses", () => {
+  assert.deepEqual(
+    parseExpectedErrors(
+      '[{"test":"(1)","endpoint":"x","status":404},{"test":"(2)","endpoint":"y","status":[400,404]}]',
+    ),
+    [
+      { test: "(1)", endpoint: "x", statuses: [404] },
+      { test: "(2)", endpoint: "y", statuses: [400, 404] },
+    ],
+  )
+  assert.deepEqual(parseExpectedErrors(undefined), [])
+})
+
+test("parseExpectedErrors: rejects malformed entries", () => {
+  assert.throws(() => parseExpectedErrors('{"test":"x"}'))
+  assert.throws(() => parseExpectedErrors('[{"test":"","endpoint":"x","status":404}]'))
+  assert.throws(() => parseExpectedErrors('[{"test":"a","endpoint":"","status":404}]'))
+  assert.throws(() => parseExpectedErrors('[{"test":"a","endpoint":"x","status":200}]'))
+  assert.throws(() => parseExpectedErrors('[{"test":"a","endpoint":"x"}]'))
 })
