@@ -7,7 +7,7 @@ import 'runner.dart';
 
 /// The commit the fork diverged from upstream `master` at. Move this (and
 /// only this) after merging an upstream update -- see README.md.
-const String defaultForkPoint = '4e19760bdbb498aac2c01d1a771543451e785e33';
+const String defaultForkPoint = '6c5bf17b8fd37ac96a44a8f796dbbfd218ca6e4c';
 
 const String defaultAttribution = 'Bdaya-Dev';
 

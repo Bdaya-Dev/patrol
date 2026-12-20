@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 #
 # Validates the Patrol agent-skills setup. Run locally with: tool/check_skills.sh
 #

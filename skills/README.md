@@ -1,3 +1,4 @@
+<!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 # Patrol Agent Skills
 
 Agent skills for writing [Patrol](https://patrol.leancode.co/) end-to-end tests, maintained by the

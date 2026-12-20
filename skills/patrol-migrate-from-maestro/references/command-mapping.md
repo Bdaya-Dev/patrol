@@ -1,3 +1,4 @@
+<!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 # Maestro → Patrol command mapping
 
 `$` is the `PatrolIntegrationTester`. `keys.x.y` is a key added to the app widget. In

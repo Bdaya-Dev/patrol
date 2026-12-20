@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 #
 # Analyzes a package against the lowest versions of its sibling dependencies
 # (other packages in packages/) that its constraints allow, resolved from

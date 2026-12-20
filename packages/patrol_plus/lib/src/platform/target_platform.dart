@@ -1,3 +1,4 @@
+// Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 import 'package:meta/meta.dart';
 import 'package:patrol_plus/src/constants.dart' as constants;
 import 'package:patrol_plus/src/platform/current.dart' as current_platform;

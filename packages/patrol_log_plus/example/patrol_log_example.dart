@@ -1,3 +1,4 @@
+// Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 // The reader prints the pretty log and the summary to the console.
 // ignore_for_file: avoid_print
 
