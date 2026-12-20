@@ -8,6 +8,7 @@ import 'package:dispose_scope/dispose_scope.dart';
 import 'package:meta/meta.dart';
 import 'package:package_config/package_config.dart';
 import 'package:path/path.dart' as p;
+import 'package:patrol_cli_plus/src/base/exceptions.dart';
 import 'package:patrol_cli_plus/src/base/logger.dart';
 import 'package:patrol_cli_plus/src/base/process.dart';
 import 'package:patrol_cli_plus/src/coverage/vm_connection_details.dart';
@@ -239,12 +240,18 @@ class WebTestBackend {
     // V8 coverage is collected by Playwright directly — no chrome+DWDS needed.
     // Standard web-server mode works fine; PATROL_WEB_COVERAGE env var tells
     // Playwright to collect V8 JS coverage.
+    _throwIfInterrupted();
+
+    // Start Flutter web server
     final flutterProcess = await _startFlutterWebServer(
       options,
       develop: false,
     );
 
     try {
+      _killOnDispose(flutterProcess);
+
+      // Wait for server to be ready and get the URL
       final baseUrl = await _waitForWebServer(
         flutterProcess,
         serverTimeout: options.serverTimeout,
@@ -264,6 +271,9 @@ class WebTestBackend {
             ? '${Directory.current.path}/coverage'
             : null,
       );
+    } catch (_) {
+      _throwIfInterrupted();
+      rethrow;
     } finally {
       // Clean up Flutter process gracefully
       _logger.detail('Stopping Flutter web server...');
@@ -283,6 +293,23 @@ class WebTestBackend {
         await flutterProcess.exitCode;
       }
     }
+  }
+
+  /// [_disposeScope] is disposed mid-run only by SIGINT.
+  void _throwIfInterrupted() {
+    if (_disposeScope.disposed) {
+      throwToolInterrupted('web test run was interrupted');
+    }
+  }
+
+  /// Kills [process] when the run is interrupted, including while [process]
+  /// was starting.
+  void _killOnDispose(Process process) {
+    if (_disposeScope.disposed) {
+      process.kill();
+      _throwIfInterrupted();
+    }
+    process.disposedBy(_disposeScope);
   }
 
   Future<void> develop(
@@ -403,25 +430,29 @@ class WebTestBackend {
             _logger.info('Web server started at: $url');
 
             // Verify server is actually responding before completing
-            _verifyServerReady(url, tlsCertPath: tlsCertPath)
-                .then((isReady) {
-                  if (!completer.isCompleted && isReady) {
-                    // IMPORTANT: Do NOT cancel subscriptions here!
-                    // Cancelling stdout/stderr subscriptions causes Flutter's
-                    // web server to terminate unexpectedly. Keep them active
-                    // so Flutter continues serving the app.
-                    completer.complete(url);
-                  }
-                })
-                .catchError((Object error) {
-                  _logger.detail('Server verification failed: $error');
-                  // Still complete with URL, let Playwright handle retries
-                  if (!completer.isCompleted) {
-                    stdoutSubscription.cancel();
-                    stderrSubscription.cancel();
-                    completer.complete(url);
-                  }
-                });
+            unawaited(() async {
+              try {
+                final isReady = await verifyServerReady(
+                  url,
+                  tlsCertPath: tlsCertPath,
+                );
+                if (!completer.isCompleted && isReady) {
+                  // IMPORTANT: Do NOT cancel subscriptions here!
+                  // Cancelling stdout/stderr subscriptions causes Flutter's
+                  // web server to terminate unexpectedly. Keep them active
+                  // so Flutter continues serving the app.
+                  completer.complete(url);
+                }
+              } on Object catch (error) {
+                _logger.detail('Server verification failed: $error');
+                // Still complete with URL, let Playwright handle retries
+                if (!completer.isCompleted) {
+                  unawaited(stdoutSubscription.cancel());
+                  unawaited(stderrSubscription.cancel());
+                  completer.complete(url);
+                }
+              }
+            }());
           }
         });
 
@@ -446,9 +477,10 @@ class WebTestBackend {
           }
         });
 
-    // Check if process exits unexpectedly
+    // Check if process exits unexpectedly. `flutter` can exit with code 0 on
+    // SIGINT.
     flutterProcess.exitCode.then((exitCode) {
-      if (!completer.isCompleted && exitCode != 0) {
+      if (!completer.isCompleted) {
         stdoutSubscription.cancel();
         stderrSubscription.cancel();
         completer.completeError(
@@ -640,6 +672,8 @@ class WebTestBackend {
     String specFile = 'tests/test.spec.ts',
     bool smokeMode = false,
   }) async {
+    _throwIfInterrupted();
+
     _logger.info('Running Playwright tests against: $baseUrl');
     final completer = Completer<void>();
 
@@ -661,6 +695,7 @@ class WebTestBackend {
         ..detail('Test results will be saved to: $testResultsDir')
         ..detail('Test report will be saved to: $testReportDir');
 
+      _throwIfInterrupted();
       final playwrightProcess =
           await _processManager.start(
               ['npx', 'playwright', 'test', specFile],
@@ -700,7 +735,8 @@ class WebTestBackend {
               },
               runInShell: true,
             )
-            ..disposedBy(scope);
+;
+      _killOnDispose(playwrightProcess);
 
       final isShardedRun = (options.workers ?? 0) > 1;
       if (isShardedRun) {
@@ -772,7 +808,7 @@ class WebTestBackend {
       }).ignore();
     });
 
-    return completer.future;
+    return await completer.future;
   }
 
   Future<void> _runPlaywrightDevelop(String port, WebAppOptions options) async {
@@ -842,7 +878,7 @@ class WebTestBackend {
       }
     }).ignore();
 
-    return completer.future;
+    return await completer.future;
   }
 
   Future<String> _getWebRunnerPath() async {
@@ -906,17 +942,60 @@ class WebTestBackend {
     }
   }
 
-  Future<bool> _verifyServerReady(String url, {String? tlsCertPath}) async {
+  /// Extracts the web server URL from a `flutter run` output line, e.g.
+  /// "lib/main.dart is being served at https://localhost:8080". Returns null
+  /// unless [line] contains an http or https URL with a port.
+  @visibleForTesting
+  static String? extractWebServerUrl(String line) => parseWebServerUrl(line);
+
+  /// Returns what to do when `npx playwright install chromium` failed because
+  /// the bundled Playwright has no Chromium build for this OS, or null when
+  /// [output] shows a different failure.
+  @visibleForTesting
+  static String? playwrightUnsupportedPlatformHint(String output) {
+    final platform = RegExp(
+      r'does not support chromium on (\S+)',
+    ).firstMatch(output)?.group(1);
+    if (platform == null) {
+      return null;
+    }
+
+    final ubuntu = RegExp(
+      r'^ubuntu(\d+)\.\d+-(x64|arm64)$',
+    ).firstMatch(platform);
+    final major = int.tryParse(ubuntu?.group(1) ?? '');
+    if (major != null && major < 20) {
+      return 'Playwright has no Chromium build for $platform because this '
+          'Ubuntu version is too old. Run web tests on Ubuntu 20.04 or newer.';
+    }
+
+    final override = ubuntu == null
+        ? ''
+        : ', or set PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-${ubuntu.group(2)} '
+              'to use a supported Chromium build';
+    return 'The Playwright version bundled with the patrol package cannot '
+        'install Chromium on $platform. Update the patrol package to the '
+        'latest version$override.';
+  }
+
+  @visibleForTesting
+  Future<bool> verifyServerReady(String url, {String? tlsCertPath}) async {
     try {
       _logger.detail('Verifying server is ready at: $url');
 
       // Try to make a simple HTTP request to verify server is responding.
-      // When the caller supplied a TLS certificate, trust it here too -- this
-      // client does not share the browser's trust store.
+      // A supplied TLS certificate (--web-tls-cert-path) is trusted as a root,
+      // since this client does not share the browser's trust store.
+      // Without one, a self-signed certificate is accepted only from this
+      // server; whether the browser trusts it is up to
+      // --web-ignore-https-errors.
+      final uri = Uri.parse(url);
       final client = HttpClient(context: webProbeSecurityContext(tlsCertPath))
-        ..connectionTimeout = const Duration(seconds: 5);
+        ..connectionTimeout = const Duration(seconds: 5)
+        ..badCertificateCallback = (cert, host, port) =>
+            host == uri.host && port == uri.port;
 
-      final request = await client.getUrl(Uri.parse(url));
+      final request = await client.getUrl(uri);
       final response = await request.close();
 
       client.close();
@@ -963,10 +1042,14 @@ class WebTestBackend {
     );
 
     if (result.exitCode != 0) {
+      final hint = playwrightUnsupportedPlatformHint(
+        '${result.stdout}\n${result.stderr}',
+      );
       throw ProcessException(
         'npx',
         ['playwright', 'install', 'chromium'],
-        'Failed to install Playwright dependencies:\n'
+        '${hint == null ? '' : '$hint\n'}'
+            'Failed to install Playwright dependencies:\n'
             'STDOUT: ${result.stdout}\n'
             'STDERR: ${result.stderr}',
         result.exitCode,

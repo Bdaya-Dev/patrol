@@ -173,6 +173,7 @@ test(
     await page.waitForFunction(
       () => Array.isArray((window as unknown as { __dartPrintLog?: unknown[] }).__dartPrintLog)
         && ((window as unknown as { __dartPrintLog: unknown[] }).__dartPrintLog.length >= 2),
+      undefined,
       { timeout: 15000 },
     )
 

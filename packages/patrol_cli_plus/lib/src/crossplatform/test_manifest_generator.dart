@@ -5,6 +5,7 @@ import 'package:patrol_cli_plus/src/base/logger.dart';
 import 'package:patrol_cli_plus/src/base/process.dart';
 import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
 import 'package:patrol_cli_plus/src/crossplatform/test_manifest.dart';
+import 'package:patrol_cli_plus/src/devices.dart';
 import 'package:process/process.dart';
 
 /// Discovers Dart tests at build time by running a host `flutter test` in
@@ -37,8 +38,9 @@ class TestManifestGenerator {
   /// `+testInvocations`).
   Future<String?> generate(
     FlutterAppOptions flutter,
-    DisposeScope scope,
-  ) async {
+    DisposeScope scope, {
+    required TargetPlatform targetPlatform,
+  }) async {
     final manifestFile = _rootDirectory
         .childDirectory('build')
         .childDirectory('patrol')
@@ -53,6 +55,7 @@ class TestManifestGenerator {
         await _processManager.start(
             flutter.toFlutterTestDiscoveryInvocation(
               manifestOutputPath: manifestFile.absolute.path,
+              targetPlatform: targetPlatform,
             ),
             runInShell: true,
             workingDirectory: _rootDirectory.path,

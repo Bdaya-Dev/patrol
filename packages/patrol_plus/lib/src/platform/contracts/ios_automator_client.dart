@@ -9,7 +9,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import 'contracts.dart';
+import 'package:patrol_plus/src/platform/contracts/contracts.dart';
 
 class IosAutomatorClientException implements Exception {
   IosAutomatorClientException(this.statusCode, this.responseBody);
@@ -72,6 +72,10 @@ class IosAutomatorClient {
 
   Future<void> swipe(IOSSwipeRequest request) {
     return _sendRequest('swipe', request.toJson());
+  }
+
+  Future<void> takeNativeScreenshot(IOSTakeNativeScreenshotRequest request) {
+    return _sendRequest('takeNativeScreenshot', request.toJson());
   }
 
   Future<void> closeHeadsUpNotification() {

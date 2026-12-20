@@ -322,7 +322,7 @@ class CoverageTool {
     if (data == null) {
       return {};
     }
-    return coverage.HitMap.parseJson(
+    return await coverage.HitMap.parseJson(
       data['coverage'] as List<Map<String, dynamic>>,
     );
   }
