@@ -1,4 +1,15 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
+## Unreleased
+
+- **FIX**(patrol_plus): apps that build with Swift Package Manager failed to resolve packages
+  with `product 'patrol-plus' required by package 'fluttergeneratedpluginswiftpackage' ... not
+  found in package 'patrol_plus'`, because Flutter links a plugin's SwiftPM product by its
+  hyphenated name. `Package.swift` now declares `patrol-plus` as well as `patrol_plus`. Affects
+  every released `patrol_plus` up to 5.8.0 on iOS and macOS with SwiftPM enabled; CocoaPods
+  builds were not affected.
+- **FIX**(patrol_plus): `$.platform.desktop.findElements()` returned an empty list on Windows,
+  and reading an element it returned threw a type error on Windows and Linux.
+
 ## 5.8.0
 
  - **FEAT**(patrol_plus,patrol_cli_plus): auto-enable CanvasKit semantics for every web test ([#64](https://github.com/Bdaya-Dev/patrol/issues/64)). ([74406bfe](https://github.com/Bdaya-Dev/patrol/commit/74406bfe46346395c08401bb732273c3e6f0e35a))

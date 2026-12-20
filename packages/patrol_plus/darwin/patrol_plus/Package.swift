@@ -31,9 +31,11 @@ let package = Package(
     .macOS("10.14"),
   ],
   products: [
-    // Newer Flutter (3.50 in CI) links a plugin's product by its package name with
-    // underscores turned into hyphens ("patrol-plus"); older Flutter links
-    // "patrol_plus". Both products point at the same target.
+    // Flutter's generated FlutterGeneratedPluginSwiftPackage depends on each
+    // plugin's product by the package name with underscores turned into
+    // hyphens, so it needs "patrol-plus". "patrol_plus" stays for Xcode
+    // projects that link the product directly (e.g. a RunnerUITests target).
+    // Both products point at the same target.
     .library(name: "patrol-plus", targets: ["patrol_plus"]),
     .library(name: "patrol_plus", targets: ["patrol_plus"]),
   ],
