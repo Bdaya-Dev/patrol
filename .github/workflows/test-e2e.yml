@@ -295,7 +295,11 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
-          emulator-options: -no-snapshot-save -no-window -noaudio -no-boot-anim
+          # Pin the GPU mode like patrol-test.yml's Android job. Left on auto,
+          # the current emulator on ubuntu-latest picks swangle on lavapipe
+          # ("Your GPU drivers may have a bug. Switching to software
+          # rendering"), and the guest froze on the first Flutter frame.
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           # logcat is streamed to a file for the whole run: when the emulator
           # drops off adb mid-run there is nothing left to dump afterwards.
           script: |
