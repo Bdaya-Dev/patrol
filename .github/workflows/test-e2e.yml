@@ -226,6 +226,10 @@ jobs:
         with:
           node-version: '24'
 
+      # sourceMapResolver.dart2js.browser.test.ts compiles a real dart2js
+      # bundle; without a Dart SDK on PATH it would be skipped.
+      - uses: dart-lang/setup-dart@v1
+
       - name: Install web_runner dependencies
         working-directory: packages/patrol_plus/web_runner
         run: npm ci
