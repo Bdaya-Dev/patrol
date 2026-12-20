@@ -309,6 +309,25 @@ jobs:
           fi
           dbus-run-session -- xvfb-run -a patrol_plus test $ARGS
 
+      # On Windows, `patrol_plus` is pub's .bat binstub. The binstub that
+      # pub 3.10 and older writes for a path-activated package ends with
+      # `goto eof` after `call dart pub global run ...`, which hands pwsh
+      # exit code 0 whatever patrol returned, so failed runs passed. Call
+      # `dart pub global run` directly (Flutter's dart.bat propagates the
+      # exit code), and prove first that a failing run fails the step.
+      - name: Check that a failing patrol run fails the job
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        working-directory: ${{ inputs.working-directory }}
+        run: |
+          dart pub global run patrol_cli_plus:main test -d windows --target patrol_test/__patrol_exit_code_check_does_not_exist.dart
+          if ($LASTEXITCODE -eq 0) {
+            Write-Output "::error::patrol exited 0 for a target that does not exist, so test failures would not fail this job."
+            exit 1
+          }
+          Write-Output "patrol exited $LASTEXITCODE for a missing target, as expected."
+          exit 0
+
       - name: Run Windows tests
         if: matrix.platform == 'windows'
         shell: pwsh
@@ -325,7 +344,7 @@ jobs:
           if ("${{ inputs.coverage }}" -eq "true") {
             $args += @("--coverage", "--coverage-package", "patrol_plus", "--coverage-package", "patrol_finders_plus")
           }
-          patrol_plus test @args
+          dart pub global run patrol_cli_plus:main test @args
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # --- Coverage upload ---
