@@ -296,4 +296,16 @@ jobs:
           target: google_apis
           arch: x86_64
           emulator-options: -no-snapshot-save -no-window -noaudio -no-boot-anim
-          script: cd dev/cli_tests && dart pub get && dart patrol_develop_test.dart
+          # logcat is streamed to a file for the whole run: when the emulator
+          # drops off adb mid-run there is nothing left to dump afterwards.
+          script: |
+            nohup sh -c 'adb logcat -v threadtime > "$GITHUB_WORKSPACE/logcat.txt" 2>&1' > /dev/null 2>&1 &
+            cd dev/cli_tests && dart pub get && dart patrol_develop_test.dart
+
+      - name: Upload logcat
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: patrol-develop-logcat
+          path: logcat.txt
+          if-no-files-found: warn
