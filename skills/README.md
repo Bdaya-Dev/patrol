@@ -11,39 +11,40 @@ These skills are for **users of Patrol** writing tests in their own projects.
 
 ## Installation
 
-### From your `patrol` dependency (recommended)
+### From your `patrol_plus` dependency (recommended)
 
-The skills ship inside the [`patrol`](https://pub.dev/packages/patrol_plus) package, so the Dart
+The skills ship inside the [`patrol_plus`](https://pub.dev/packages/patrol_plus) package, so the Dart
 [`skills`](https://pub.dev/packages/skills) CLI finds them in your dependency tree. Run it in your
 project root:
 
 ```bash
 # Claude Code (.claude/skills/)
-dart run skills@ get --agent claude -p patrol -s patrol-setup -s patrol-write-test
+dart run skills@ get --agent claude -p patrol_plus -s patrol-setup -s patrol-write-test
 
 # Cursor (.cursor/skills/)
-dart run skills@ get --agent cursor -p patrol -s patrol-setup -s patrol-write-test
+dart run skills@ get --agent cursor -p patrol_plus -s patrol-setup -s patrol-write-test
 
 # Antigravity, Gemini CLI and others (.agents/skills/)
-dart run skills@ get --agent generic -p patrol -s patrol-setup -s patrol-write-test
+dart run skills@ get --agent generic -p patrol_plus -s patrol-setup -s patrol-write-test
 ```
 
 If your Patrol tests follow LeanCode's modular architecture (Modules, System, ApiClients), or you
 want to introduce it, add `-s patrol-test-architecture` — it builds on `patrol-write-test`. To
 migrate a Maestro suite, add `-s patrol-migrate-from-maestro`. To install every skill, pass
 `--all` instead of the `-s` options. With neither, the CLI opens an interactive picker — in a
-terminal only; without one, it just lists the available skills. Without `-p patrol`, `--all` and
+terminal only; without one, it just lists the available skills. Without `-p patrol_plus`, `--all` and
 the picker also cover skills from your other dependencies.
 
-The installed skills match the `patrol` version you depend on — rerun the same command after
-upgrading `patrol` to update them, and `dart run skills@ prune` removes them once `patrol` is gone.
+The installed skills match the `patrol_plus` version you depend on — rerun the same command after
+upgrading `patrol_plus` to update them, and `dart run skills@ prune` removes them once `patrol_plus`
+is gone.
 
 **Dart SDK requirements.** `dart run skills@` needs Dart 3.12 or newer. The `skills` CLI itself
 supports Dart 3.10 and 3.11 too — activate it globally there:
 
 ```bash
 dart pub global activate skills
-dart pub global run skills get --agent claude -p patrol -s patrol-setup -s patrol-write-test
+dart pub global run skills get --agent claude -p patrol_plus -s patrol-setup -s patrol-write-test
 ```
 
 On older SDKs, install the skills [from GitHub](#from-github) instead.
