@@ -83,7 +83,7 @@ Every in-app selector becomes a widget key.
 | `extendedWaitUntil: { visible: ..., timeout: n }` | `$(key).waitUntilVisible(timeout: Duration(milliseconds: n))`; when the next step taps that element, `$(key).tap(visibleTimeout: Duration(milliseconds: n))` |
 | `waitForAnimationToEnd` | nothing — Patrol settles after every action |
 | `assertWithAI` / `assertNoDefectsWithAI` | a concrete assertion on the widget the prompt describes; ask the user what it should check |
-| `takeScreenshot: name` | `await $.takeNativeScreenshot('name')` on Android (patrol 4.10 with patrol_cli 4.8 or newer); no iOS equivalent — report it. Screenshots on failure are opt-in: `screenshot_on_failure: true` in the pubspec `patrol:` block |
+| `takeScreenshot: name` | `await $.takeNativeScreenshot('name')` on Android (patrol 4.10 with patrol_cli_plus 4.8 or newer); no iOS equivalent — report it. Screenshots on failure are opt-in: `screenshot_on_failure: true` in the pubspec `patrol:` block |
 
 ## Device and native UI
 

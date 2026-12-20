@@ -1,6 +1,6 @@
 ---
 name: prepare-release
-description: Plan, prepare and publish releases of the Patrol packages (patrol, patrol_cli, patrol_finders, patrol_log, patrol_mcp, adb). Use when asked what is unreleased or ready to release, which PRs are close to merging before a release, to prepare a release ("prepare patrol 4.11.0", "release patrol_log"), or to tag and publish a merged release PR. Status is read-only; preparing ends at open release PRs, one per package; a tag is pushed only after its PR merges and the user says so.
+description: Plan, prepare and publish releases of the Patrol packages (patrol, patrol_cli_plus, patrol_finders_plus, patrol_log_plus, patrol_mcp, adb). Use when asked what is unreleased or ready to release, which PRs are close to merging before a release, to prepare a release ("prepare patrol 4.11.0", "release patrol_log_plus"), or to tag and publish a merged release PR. Status is read-only; preparing ends at open release PRs, one per package; a tag is pushed only after its PR merges and the user says so.
 ---
 
 # Releasing Patrol packages
@@ -59,7 +59,7 @@ Read every run:
      for PR #3298) or no number at all → fix it in that package's release PR.
    - **Next version** — breaking → major (minor while 0.x); new API, option or
      behaviour (`Add …`) → minor; only fixes or a widened dependency constraint →
-     patch. For patrol, patrol_finders and patrol_log, cross-check with
+     patch. For patrol, patrol_finders_plus and patrol_log_plus, cross-check with
      dart-apitool — locally, since its CI check only runs on PRs (command in
      `packages.md`).
    - **Cascade** — when a dependency has unreleased changes its dependents need,
@@ -68,10 +68,10 @@ Read every run:
      happens: a
      dependent uses the new API (grep it for the new symbols), or a third-party
      constraint was widened in both and is useless until the dependency ships.
-     Example: patrol allowed `equatable` 3.x, but patrol_log 0.10.1 on pub.dev
-     still pinned `equatable: ^2.1.0`, so patrol_log 0.10.2 had to go out first
-     and patrol, patrol_finders and patrol_cli needed `patrol_log: ^0.10.2`.
-   - **Paired features** — patrol + patrol_cli changes that only work together
+     Example: patrol allowed `equatable` 3.x, but patrol_log_plus 0.10.1 on pub.dev
+     still pinned `equatable: ^2.1.0`, so patrol_log_plus 0.10.2 had to go out first
+     and patrol, patrol_finders_plus and patrol_cli_plus needed `patrol_log_plus: ^0.10.2`.
+   - **Paired features** — patrol + patrol_cli_plus changes that only work together
      are released back to back (two PRs, merged and tagged together), and an
      opt-in one gets a row in the compatibility table's opt-in section (see
      [Prepare](#2-prepare), step 4). A row whose minimum still says
@@ -130,7 +130,7 @@ For each PR:
    semver check fail when a pubspec version is below dart-apitool's
    recommendation.
 2. **Versions** — bump every version file of the package (`packages.md` lists
-   the extra ones: `constants.dart` for patrol_cli, `bin/patrol_mcp.dart` for
+   the extra ones: `constants.dart` for patrol_cli_plus, `bin/patrol_mcp.dart` for
    patrol_mcp).
 3. **Changelogs** — rename `## Unreleased` to `## X.Y.Z` (don't add a new empty
    `## Unreleased`). Then edit the entries:
@@ -139,40 +139,40 @@ For each PR:
    - trim long entries to what a user needs; link docs instead of explaining;
    - order: additions and widened constraints first, fixes after.
 4. **Constraints and compatibility**:
-   - In this package's PR, bump its constraint on a sibling (`patrol_log:
+   - In this package's PR, bump its constraint on a sibling (`patrol_log_plus:
      ^0.10.2`) when it needs the sibling's new version, which must already be on
      pub.dev. "When to bump a sibling constraint" in `packages.md` lists the
      cases; don't bump it otherwise. The pubspec change needs a changelog entry
-     (`tool/check_changelog.sh`), e.g. "Require patrol_log ^0.10.2, which allows
+     (`tool/check_changelog.sh`), e.g. "Require patrol_log_plus ^0.10.2, which allows
      equatable 3.x".
-   - The compatibility table lives in patrol_cli, so its changes go in
-     **patrol_cli's** PR. If only patrol is released and the table must change,
-     patrol_cli needs a release too.
-   - **Stable patrol / patrol_cli releases only** (skip for `-dev.N`): review
+   - The compatibility table lives in patrol_cli_plus, so its changes go in
+     **patrol_cli_plus's** PR. If only patrol is released and the table must change,
+     patrol_cli_plus needs a release too.
+   - **Stable patrol / patrol_cli_plus releases only** (skip for `-dev.N`): review
      `versionCompatibilityList` in
-     `packages/patrol_cli/lib/src/compatibility_checker/version_compatibility.dart`.
+     `packages/patrol_cli_plus/lib/src/compatibility_checker/version_compatibility.dart`.
      Normally the open `X+` row already covers the new pair. **Split it** — close
      the open row at the last released versions and open a new `<cli>+` /
-     `<patrol>+` row — when patrol_log gets a 0.x minor bump (`^0.10.0` and
+     `<patrol>+` row — when patrol_log_plus gets a 0.x minor bump (`^0.10.0` and
      `^0.9.0` don't overlap; precedents 731e1d4a0, b00954520), when the
-     patrol ↔ patrol_cli contract changes incompatibly, or when the minimum Flutter
+     patrol ↔ patrol_cli_plus contract changes incompatibly, or when the minimum Flutter
      rises.
    - A new paired opt-in feature gets a row in `_optInFeaturesSection` in
      `generate_compatibility_table.dart` (edited by hand).
    - Feature PRs often write `Unreleased` as a minimum version in those rows
      (`unreleased.sh` flags them). Replace it with the version being released,
-     in patrol_cli's PR with the rest of the table, and the patrol column too
+     in patrol_cli_plus's PR with the rest of the table, and the patrol column too
      when patrol goes out in the same round (#3357 wrote patrol 4.11.0 before
-     patrol was tagged). If patrol is released without patrol_cli, do it in
-     patrol's PR and label that PR `skip changelog`: only patrol_cli's docs
+     patrol was tagged). If patrol is released without patrol_cli_plus, do it in
+     patrol's PR and label that PR `skip changelog`: only patrol_cli_plus's docs
      generator changes.
    - Regenerate the docs page and test:
-     `cd packages/patrol_cli && dart run lib/src/compatibility_checker/generate_compatibility_table.dart && dart test test/compatibility_checker/`
+     `cd packages/patrol_cli_plus && dart run lib/src/compatibility_checker/generate_compatibility_table.dart && dart test test/compatibility_checker/`
      (writes `docs/documentation/compatibility-table.mdx`).
 5. **Commit** — on CI's Flutter (prepend `~/fvm/versions/<ver>/bin` to `PATH`),
    run `melos bootstrap` from the repo root. Commit the edits above together
    with the lockfile changes it makes (e.g. `dev/e2e_app/pubspec.lock`), and
-   only those: `Prepare patrol_log 0.10.2 release`. The checks in the next step
+   only those: `Prepare patrol_log_plus 0.10.2 release`. The checks in the next step
    read the commit, not the working tree. Release PRs open at the same time can
    conflict in the lockfiles; after one merges, merge `origin/master` into the
    others and re-run `melos bootstrap`.
@@ -195,7 +195,7 @@ For each PR:
    round (links, and which wait for this one), and what you verified.
 8. **Expect on CI** — the semver check is enforced on this branch, so a red one
    is real; `pana` is noise as usual. If `Resolve against published
-   dependencies` or `Smoke (… patrol_cli)` fails in pub get with "doesn't match
+   dependencies` or `Smoke (… patrol_cli_plus)` fails in pub get with "doesn't match
    any versions", a sibling this PR needs isn't on pub.dev yet. **Stop here.**
    Tagging is a separate run.
 
@@ -240,12 +240,12 @@ Keep it scannable: tables and one line per PR, no restating of changelogs.
 
 | Package | pub.dev | Next | Why | Blocked by |
 |---|---|---|---|---|
-| patrol_log | 0.10.1 | 0.10.2 | equatable 3.x, @override fix | — |
-| patrol | 4.10.0 | 4.11.0 | macOS automation, skills, BS coverage | patrol_log 0.10.2 |
+| patrol_log_plus | 0.10.1 | 0.10.2 | equatable 3.x, @override fix | — |
+| patrol | 4.10.0 | 4.11.0 | macOS automation, skills, BS coverage | patrol_log_plus 0.10.2 |
 | adb | 0.6.1 | — | nothing new | |
 
-Order (one PR each): patrol_log → patrol_finders → patrol, with patrol_cli alongside (independent)
-Open now: patrol_log; patrol waits for patrol_log 0.10.2 on pub.dev
+Order (one PR each): patrol_log_plus → patrol_finders_plus → patrol, with patrol_cli_plus alongside (independent)
+Open now: patrol_log_plus; patrol waits for patrol_log_plus 0.10.2 on pub.dev
 Fix in the release PRs: entries without PR numbers (#3251, #3242), #3298 cites the issue, opt-in row "Screenshots on web" says Unreleased
 Stray prerelease tags: patrol-v4.11.0-dev.1 (web branch)
 
@@ -253,7 +253,7 @@ Stray prerelease tags: patrol-v4.11.0-dev.1 (web branch)
 Ready: #3298 patrol_mcp shell fix — approved, green
 Near: #3333 hot-restart guard — no review; Copilot's `_testState` thread looks real
 Needs work: #3287 — 9 threads, waiting on author since 10-27
-Touches a released package: #3326 (patrol_log) — land before 0.10.2 or wait
+Touches a released package: #3326 (patrol_log_plus) — land before 0.10.2 or wait
 Far: #3280, #3282, drafts
 ```
 

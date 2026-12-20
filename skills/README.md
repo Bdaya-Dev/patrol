@@ -12,7 +12,7 @@ These skills are for **users of Patrol** writing tests in their own projects.
 
 ### From your `patrol` dependency (recommended)
 
-The skills ship inside the [`patrol`](https://pub.dev/packages/patrol) package, so the Dart
+The skills ship inside the [`patrol`](https://pub.dev/packages/patrol_plus) package, so the Dart
 [`skills`](https://pub.dev/packages/skills) CLI finds them in your dependency tree. Run it in your
 project root:
 

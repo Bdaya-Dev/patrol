@@ -14,10 +14,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - 'packages/patrol/**'
-      - 'packages/patrol_cli/**'
-      - 'packages/patrol_log/**'
-      - 'packages/patrol_finders/**'
+      - 'packages/patrol_plus/**'
+      - 'packages/patrol_cli_plus/**'
+      - 'packages/patrol_log_plus/**'
+      - 'packages/patrol_finders_plus/**'
       - 'dev/e2e_app/**'
       - '.github/workflows/test-build-time-discovery.yaml'
       - '!**.md'
@@ -65,7 +65,7 @@ jobs:
           melos bootstrap
 
       - name: Set up Patrol CLI
-        working-directory: packages/patrol_cli
+        working-directory: packages/patrol_cli_plus
         run: dart pub global activate --source path . && patrol
 
       - name: Enable KVM
@@ -150,7 +150,7 @@ jobs:
           melos bootstrap
 
       - name: Set up Patrol CLI
-        working-directory: packages/patrol_cli
+        working-directory: packages/patrol_cli_plus
         run: dart pub global activate --source path . && patrol
 
       # The committed runner uses the runtime macro, which is what every other
@@ -159,7 +159,7 @@ jobs:
         run: |
           cat > ios/RunnerUITests/RunnerUITests.m <<'EOF'
           @import XCTest;
-          @import patrol;
+          @import patrol_plus;
           @import ObjectiveC.runtime;
 
           PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests)

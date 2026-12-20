@@ -3,15 +3,15 @@ title: Compatibility table
 ---
 
 The following table describes which versions of `patrol`
-and `patrol_cli` are compatible with each other.
+and `patrol_cli_plus` are compatible with each other.
 The simplest way to ensure that both packages are compatible
 is by always using the latest version. However,
 if for some reason that isn't possible, you can refer to
 the table below to assess which version you should use.
 
-This table shows the compatible versions between patrol_cli and patrol packages.
+This table shows the compatible versions between patrol_cli_plus and patrol packages.
 
-| patrol_cli version | patrol version | Minimum Flutter version |
+| patrol_cli_plus version | patrol version | Minimum Flutter version |
 |-------------------|----------------|------------------------|
 | 4.7.0+ | 4.9.0+ | 3.32.0 |
 | 4.5.0 - 4.6.1 | 4.7.0 - 4.8.0 | 3.32.0 |
@@ -46,16 +46,16 @@ This table shows the compatible versions between patrol_cli and patrol packages.
 
 ## Opt-in features
 
-The table above is about general compatibility — it's what `patrol_cli` checks
+The table above is about general compatibility — it's what `patrol_cli_plus` checks
 before a run, and it covers the default, runtime-discovery flow.
 
-Some features are opt-in and ship as a matching pair of `patrol` and `patrol_cli`
+Some features are opt-in and ship as a matching pair of `patrol` and `patrol_cli_plus`
 changes, so they need a higher minimum than the table's open range. Enabling one
 on a version that doesn't have it fails the build (or silently does nothing)
 rather than failing the compatibility check, so those minimums are listed
 separately here:
 
-| Feature | Minimum `patrol_cli` | Minimum `patrol` |
+| Feature | Minimum `patrol_cli_plus` | Minimum `patrol` |
 |---------|----------------------|------------------|
 | [Build-time test discovery](/documentation/ci/build-time-test-discovery) — one native class per test file, `PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE` runner macro | 4.8.0 | 4.10.0 |
 | Build-time test discovery — first release, `PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BEGIN`/`_END` runner macro | 4.7.0 | 4.9.0 |
@@ -67,5 +67,5 @@ separately here:
 | [Dart coverage with `clearPackageData:true`](/documentation/integrations/browserstack#dart-code-coverage-android) — per-test runs on Android 12+, merged by `patrol coverage pull` | 4.10.0 | 4.12.0 |
 
 The two build-time discovery rows are alternatives, not a range: the runner macro
-changed in the second one, so `patrol_cli` 4.8.0 and newer no longer accept the
+changed in the second one, so `patrol_cli_plus` 4.8.0 and newer no longer accept the
 `STATIC_BEGIN`/`_END` form. Use the newest pair.

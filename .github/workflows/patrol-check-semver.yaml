@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - 'packages/patrol/**'
+      - 'packages/patrol_plus/**'
 
 jobs:
   check_semver:
@@ -39,4 +39,4 @@ jobs:
           uses: ./.github/actions/check-semver
           with:
             package: patrol
-            path: packages/patrol
+            path: packages/patrol_plus

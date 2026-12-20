@@ -8,7 +8,7 @@
 #      (Codex, GitHub Copilot, Antigravity, …). This is the only per-tool wiring in the
 #      repo; every skill flows through `.agents/skills`, so there is nothing per-tool to
 #      forget when adding one.
-#   2. `packages/patrol/skills` is a symlink resolving to `skills/`, so `dart pub publish`
+#   2. `packages/patrol_plus/skills` is a symlink resolving to `skills/`, so `dart pub publish`
 #      bundles the user catalog into the `patrol` package, where the Dart `skills` CLI
 #      (`dart run skills@ get`) finds it in the user's dependency tree.
 #   3. Every `SKILL.md` under `skills/` (the published user catalog) and `.agents/skills/`
@@ -38,8 +38,8 @@ else
   echo "✓ $link -> $expected"
 fi
 
-# 2. packages/patrol/skills symlink -> skills (bundled into the published package)
-link="packages/patrol/skills"
+# 2. packages/patrol_plus/skills symlink -> skills (bundled into the published package)
+link="packages/patrol_plus/skills"
 expected="../../skills"
 if [ ! -L "$link" ]; then
   err "$link must be a symlink to '$expected' (so the skills ship with the patrol package)"

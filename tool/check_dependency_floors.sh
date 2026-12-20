@@ -9,7 +9,7 @@
 # Every other check resolves the siblings through the path overrides that
 # `melos bootstrap` writes to pubspec_overrides.yaml, and so does
 # `pub publish --dry-run`. Users get no overrides, so a constraint whose floor
-# lacks API the package calls goes unnoticed: patrol_cli shipped `adb: ^0.6.0`
+# lacks API the package calls goes unnoticed: patrol_cli_plus shipped `adb: ^0.6.0`
 # while calling `Adb.pull`, added in adb 0.6.1.
 #
 # A floor that isn't on pub.dev yet is accepted only if it is the sibling's

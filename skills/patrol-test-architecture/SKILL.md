@@ -222,7 +222,7 @@ Feature module example
 patrol_test/modules/home.dart
 
 ```dart
-import 'package:patrol/patrol.dart';
+import 'package:patrol_plus/patrol.dart';
 import 'module.dart';
 
 final class Home extends Module {

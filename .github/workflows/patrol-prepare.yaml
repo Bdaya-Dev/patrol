@@ -5,7 +5,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - 'packages/patrol/**'
+      - 'packages/patrol_plus/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
@@ -25,7 +25,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: packages/patrol/example/android
+        working-directory: packages/patrol_plus/example/android
 
     steps:
       - name: Clone repository
@@ -47,7 +47,7 @@ jobs:
         run: flutter precache --android
 
       - name: Generate Gradle wrapper
-        working-directory: packages/patrol/example
+        working-directory: packages/patrol_plus/example
         run: flutter build apk --config-only
 
       # Kotlin 2.3+ incremental compilation fails on Windows CI with
@@ -82,7 +82,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: packages/patrol/example/android
+        working-directory: packages/patrol_plus/example/android
 
     steps:
       - name: Free Disk Space (Ubuntu)
@@ -116,7 +116,7 @@ jobs:
         run: flutter precache --android
 
       - name: Generate Gradle wrapper
-        working-directory: packages/patrol/example
+        working-directory: packages/patrol_plus/example
         run: flutter build apk --config-only
 
       - name: Run unit tests
@@ -151,7 +151,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: packages/patrol/darwin
+        working-directory: packages/patrol_plus/darwin
 
     steps:
       - name: Clone repository
@@ -191,7 +191,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: packages/patrol
+        working-directory: packages/patrol_plus
 
     steps:
       - name: Clone repository
@@ -227,7 +227,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: packages/patrol
+        working-directory: packages/patrol_plus
 
     steps:
       - name: Clone repository
@@ -272,7 +272,7 @@ jobs:
 
       - name: flutter pub get (example app)
         if: success() || failure()
-        working-directory: ./packages/patrol/example
+        working-directory: ./packages/patrol_plus/example
         run: flutter pub get
 
       - name: Check if files are regenerated from schema
@@ -299,4 +299,4 @@ jobs:
         continue-on-error: true
         uses: leancodepl/mobile-tools/.github/actions/pana-score@e9f138c252f8e2254c88273367958fcc6bb39cad # pana-score-v1.3
         with:
-          path: packages/patrol
+          path: packages/patrol_plus

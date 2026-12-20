@@ -47,7 +47,7 @@ set -e
 # and export the screenshots. Best-effort: never fails the run. Opt-in with
 # PULL_IOS_ARTIFACTS=1. (The bundle FTL returns holds no screen recordings.)
 # The screenshot filter is the one in `IOSTestBackend._copyScreenshotsFromExport`
-# in patrol_cli (PNGs named `patrol_*` or associated with a failure) — keep the
+# in patrol_cli_plus (PNGs named `patrol_*` or associated with a failure) — keep the
 # two in sync.
 SCREENSHOTS_DIR="${IOS_SCREENSHOTS_DIR:-ios_screenshots}"
 pull_artifacts() {

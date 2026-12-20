@@ -38,31 +38,31 @@ unreleased_section() {
 # Files besides pubspec.yaml that hold the version and must match it.
 extra_version_file() {
   case "$1" in
-    patrol_cli) echo packages/patrol_cli/lib/src/base/constants.dart ;;
+    patrol_cli_plus) echo packages/patrol_cli_plus/lib/src/base/constants.dart ;;
     patrol_mcp) echo packages/patrol_mcp/bin/patrol_mcp.dart ;;
   esac
 }
 
 # Paths outside packages/<pkg> that ship in its archive: patrol bundles the
-# DevTools extension build, and skills/ through the packages/patrol/skills
+# DevTools extension build, and skills/ through the packages/patrol_plus/skills
 # symlink, which `git log` doesn't follow.
 extra_paths() {
   case "$1" in
-    patrol) echo packages/patrol_devtools_extension skills ;;
+    patrol) echo packages/patrol_devtools_extension_plus skills ;;
   esac
 }
 
-# Features in the compatibility table's opt-in section (in patrol_cli's docs
+# Features in the compatibility table's opt-in section (in patrol_cli_plus's docs
 # generator) whose minimum version of this package is still `Unreleased`, as
 # feature PRs write it. The release fills in the version.
 unreleased_opt_in_rows() {
   local column
   case "$1" in
-    patrol_cli) column=3 ;;
+    patrol_cli_plus) column=3 ;;
     patrol) column=4 ;;
     *) return 0 ;;
   esac
-  show packages/patrol_cli/lib/src/compatibility_checker/generate_compatibility_table.dart |
+  show packages/patrol_cli_plus/lib/src/compatibility_checker/generate_compatibility_table.dart |
     awk -F'|' -v c="$column" '/^\| / && $c ~ /^ *Unreleased *$/ {
       sub(/ — .*/, "", $2); gsub(/^ +| +$|\[|\]\([^)]*\)/, "", $2); print $2 }'
 }

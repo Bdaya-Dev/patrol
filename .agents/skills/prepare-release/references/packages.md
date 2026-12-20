@@ -5,10 +5,10 @@
 | Package | Version files (all must match) | Tag | Publish dry-run (prepare workflow) | Semver check |
 |---|---|---|---|---|
 | `adb` | `pubspec.yaml` | `adb-vX.Y.Z` | `dart pub publish --dry-run` | — |
-| `patrol_log` | `pubspec.yaml` | `patrol_log-vX.Y.Z` | `flutter pub publish --dry-run` | `patrol_log-check-semver` |
-| `patrol_finders` | `pubspec.yaml` | `patrol_finders-vX.Y.Z` | `flutter pub publish --dry-run` | `patrol_finders-check-semver` |
+| `patrol_log_plus` | `pubspec.yaml` | `patrol_log-vX.Y.Z` | `flutter pub publish --dry-run` | `patrol_log-check-semver` |
+| `patrol_finders_plus` | `pubspec.yaml` | `patrol_finders-vX.Y.Z` | `flutter pub publish --dry-run` | `patrol_finders-check-semver` |
 | `patrol` | `pubspec.yaml` | `patrol-vX.Y.Z` | `flutter pub publish --dry-run` (must list `skills/`) | `patrol-check-semver` |
-| `patrol_cli` | `pubspec.yaml`, `lib/src/base/constants.dart` (`const version`) | `patrol_cli-vX.Y.Z` | `dart pub publish --dry-run` | — |
+| `patrol_cli_plus` | `pubspec.yaml`, `lib/src/base/constants.dart` (`const version`) | `patrol_cli-vX.Y.Z` | `dart pub publish --dry-run` | — |
 | `patrol_mcp` | `pubspec.yaml`, `bin/patrol_mcp.dart` (`const version`) | `patrol_mcp-vX.Y.Z` | none in CI — run `dart pub publish --dry-run` yourself | — |
 
 Each tag triggers `.github/workflows/<pkg>-publish.yaml`, which publishes to
@@ -23,12 +23,12 @@ pinned in `.github/actions/check-semver/action.yaml`):
 
 ```bash
 dart pub global activate dart_apitool 0.23.0
-dart-apitool diff --old pub://patrol/4.10.0 --new packages/patrol
+dart-apitool diff --old pub://patrol/4.10.0 --new packages/patrol_plus
 ```
 
-Not published (`publish_to: none`): `patrol_gen` (code generator for
-`schema.dart` contracts) and `patrol_devtools_extension`. The DevTools extension
-still ships: `patrol-publish.yaml` builds it into `packages/patrol/extension/`
+Not published (`publish_to: none`): `patrol_gen_plus` (code generator for
+`schema.dart` contracts) and `patrol_devtools_extension_plus`. The DevTools extension
+still ships: `patrol-publish.yaml` builds it into `packages/patrol_plus/extension/`
 before publishing patrol, so its changes go out with a patrol release. Its
 `CHANGELOG.md` is not a release on its own.
 
@@ -38,21 +38,21 @@ Workspace dependencies (from the `dependencies:` blocks; `scripts/unreleased.sh`
 reads them live):
 
 ```
-patrol_log ──┬──> patrol_finders ──> patrol
+patrol_log_plus ──┬──> patrol_finders_plus ──> patrol
              ├──────────────────────> patrol
-             └──> patrol_cli ──> patrol_mcp
-adb ─────────────> patrol_cli
+             └──> patrol_cli_plus ──> patrol_mcp
+adb ─────────────> patrol_cli_plus
 adb ─────────────────────────────> patrol_mcp
 ```
 
-patrol_cli does **not** depend on the patrol package (the `patrol: main` line in
+patrol_cli_plus does **not** depend on the patrol package (the `patrol: main` line in
 its pubspec is under `executables:`). The two only have to agree at runtime,
 which the compatibility table covers.
 
 **Release and tag order** follows the graph: a package goes out after the
-siblings it depends on. adb and patrol_log go first; patrol_finders and
-patrol_cli need only those; patrol comes after patrol_finders, and patrol_mcp
-after patrol_cli. patrol and patrol_cli don't depend on each other, so they go
+siblings it depends on. adb and patrol_log_plus go first; patrol_finders_plus and
+patrol_cli_plus need only those; patrol comes after patrol_finders_plus, and patrol_mcp
+after patrol_cli_plus. patrol and patrol_cli_plus don't depend on each other, so they go
 out together, in either order (#3357 merged before #3356, and both tags were
 pushed at once). Skip the packages not being released. Each package has its
 own release PR and its own tag on that PR's merge commit. A PR that bumps a
@@ -67,7 +67,7 @@ the local siblings and only prints the hint "Non-dev dependencies are overridden
 in pubspec_overrides.yaml", which doesn't fail the step. Users get no overrides;
 they resolve siblings from pub.dev, at the constraint's floor if their lockfile
 is old. So a green dry-run says nothing about a floor that lacks the API the
-package calls. patrol_cli shipped `adb: ^0.6.0` while calling `Adb.pull`, added
+package calls. patrol_cli_plus shipped `adb: ^0.6.0` while calling `Adb.pull`, added
 in 0.6.1, and patrol_mcp broke for users with an older lockfile (fixed in
 9d9bc6958, b8d61350c).
 
@@ -76,9 +76,9 @@ What CI resolves against pub.dev:
 | Job | Resolves | Catches a too-low floor |
 |---|---|---|
 | patrol-prepare `Resolve against published dependencies` | the newest published siblings | no: only API missing from the newest release, or a constraint pub.dev can't satisfy |
-| patrol_mcp-prepare `Smoke (floor patrol_cli)` | patrol_cli at its floor | for patrol_cli only |
+| patrol_mcp-prepare `Smoke (floor patrol_cli_plus)` | patrol_cli_plus at its floor | for patrol_cli_plus only |
 
-Nothing covers patrol_finders, patrol_cli, or patrol_mcp's `adb`, so run
+Nothing covers patrol_finders_plus, patrol_cli_plus, or patrol_mcp's `adb`, so run
 `tool/check_dependency_floors.sh <pkg>` before opening a release PR. It removes
 the overrides, downgrades every sibling to its floor and analyzes `lib/` and
 `bin/`. Since a dependent's release PR waits until the sibling it needs is
@@ -100,7 +100,7 @@ version is on pub.dev (not in a separate commit outside a release), when:
 - the new version is a 0.x minor or a major (`^0.10.0` doesn't allow 0.11.0;
   see c900d6460 and c85222d59);
 - older versions break the dependent at runtime (033648446: patrol_mcp requires
-  patrol_cli ^4.8.0 because 4.6.1–4.7.0 break hot restart);
+  patrol_cli_plus ^4.8.0 because 4.6.1–4.7.0 break hot restart);
 - a third-party constraint widened in both only works with the new version
   (the equatable 3.x example in `SKILL.md`).
 
@@ -112,23 +112,23 @@ the dependent needs a release of its own.
 ## Compatibility table
 
 - Source of truth: `versionCompatibilityList` in
-  `packages/patrol_cli/lib/src/compatibility_checker/version_compatibility.dart`.
-  `patrol_cli` checks it before every run.
+  `packages/patrol_cli_plus/lib/src/compatibility_checker/version_compatibility.dart`.
+  `patrol_cli_plus` checks it before every run.
 - Docs page: `docs/documentation/compatibility-table.mdx`, generated by
-  `packages/patrol_cli/lib/src/compatibility_checker/generate_compatibility_table.dart`
-  (run it from `packages/patrol_cli`). The opt-in features section in that file
+  `packages/patrol_cli_plus/lib/src/compatibility_checker/generate_compatibility_table.dart`
+  (run it from `packages/patrol_cli_plus`). The opt-in features section in that file
   is maintained by hand.
-- Tests: `packages/patrol_cli/test/compatibility_checker/`.
-- Split precedents: 731e1d4a0 (patrol_log ^0.8.0 vs ^0.7.1), b00954520
-  (patrol_log ^0.10.0 vs ^0.9.0).
+- Tests: `packages/patrol_cli_plus/test/compatibility_checker/`.
+- Split precedents: 731e1d4a0 (patrol_log_plus ^0.8.0 vs ^0.7.1), b00954520
+  (patrol_log_plus ^0.10.0 vs ^0.9.0).
 
 ## Past release PRs to copy from
 
 | PR | Packages | Notes |
 |---|---|---|
-| #3352, #3353, #3354 | patrol_log 0.10.2, patrol_finders 3.7.0, patrol_mcp 0.2.2 | the first round with one PR per package: opened together, since none needed another's new version; each tag on its own merge commit |
-| #3357 | patrol_cli 4.9.0 | opened once patrol_log 0.10.2 was on pub.dev; bumps `patrol_log: ^0.10.2`; two opt-in feature rows in the compatibility table, no `versionCompatibilityList` split |
-| #3356 | patrol 4.11.0 | opened with #3357, merged after it, tagged together with it (paired features); bumps `patrol_log: ^0.10.2` |
-| #3285 | patrol 4.10.0, patrol_cli 4.8.0 | one PR for both (before the one-PR-per-package rule); opt-in features section added; changelog entries trimmed before merge |
+| #3352, #3353, #3354 | patrol_log_plus 0.10.2, patrol_finders_plus 3.7.0, patrol_mcp 0.2.2 | the first round with one PR per package: opened together, since none needed another's new version; each tag on its own merge commit |
+| #3357 | patrol_cli_plus 4.9.0 | opened once patrol_log_plus 0.10.2 was on pub.dev; bumps `patrol_log_plus: ^0.10.2`; two opt-in feature rows in the compatibility table, no `versionCompatibilityList` split |
+| #3356 | patrol 4.11.0 | opened with #3357, merged after it, tagged together with it (paired features); bumps `patrol_log_plus: ^0.10.2` |
+| #3285 | patrol 4.10.0, patrol_cli_plus 4.8.0 | one PR for both (before the one-PR-per-package rule); opt-in features section added; changelog entries trimmed before merge |
 | #3293 | patrol_mcp 0.2.1 | three version files, changelog fold |
-| #3231 | patrol_log 0.10.1 | squash-merged; the tag points at the squash commit |
+| #3231 | patrol_log_plus 0.10.1 | squash-merged; the tag points at the squash commit |
