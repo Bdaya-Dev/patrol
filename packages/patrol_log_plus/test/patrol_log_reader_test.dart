@@ -417,50 +417,43 @@ void main() {
       // that prefixes browser text with "Playwright:") used to be silently
       // dropped by the `_ => null` fallback even with --show-flutter-logs
       // set, leaving CI logs with no indication of the real failure cause.
-      test(
-        'passes through an unmatched raw line instead of dropping it',
-        () {
-          final captured = <String>[];
-          final reader = _buildReader(
-            capturedLogs: captured,
-            showFlutterLogs: true,
-          );
+      test('passes through an unmatched raw line instead of dropping it', () {
+        final captured = <String>[];
+        _buildReader(
+          capturedLogs: captured,
+          showFlutterLogs: true,
+        ).parse('TimeoutError: locator.click: Timeout 30000ms exceeded');
 
-          reader.parse('TimeoutError: locator.click: Timeout 30000ms exceeded');
-
-          expect(
-            captured,
-            contains('TimeoutError: locator.click: Timeout 30000ms exceeded'),
-          );
-        },
-      );
+        expect(
+          captured,
+          contains('TimeoutError: locator.click: Timeout 30000ms exceeded'),
+        );
+      });
 
       test(
         'still drops unmatched lines when showFlutterLogs is false (default, unchanged)',
         () {
           final captured = <String>[];
-          final reader = _buildReader(
+          _buildReader(
             capturedLogs: captured,
-            showFlutterLogs: false,
-          );
-
-          reader.parse('TimeoutError: locator.click: Timeout 30000ms exceeded');
+          ).parse('TimeoutError: locator.click: Timeout 30000ms exceeded');
 
           expect(captured, isEmpty);
         },
       );
 
-      test('still routes known-prefixed lines to their own parser, not the passthrough', () {
-        final captured = <String>[];
-        final reader = _buildReader(
-          capturedLogs: captured,
-          showFlutterLogs: true,
-        );
+      test(
+        'still routes known-prefixed lines to their own parser, not the passthrough',
+        () {
+          final captured = <String>[];
+          _buildReader(
+            capturedLogs: captured,
+            showFlutterLogs: true,
+          ).parse('Playwright: hello from the browser console');
 
-        reader.parse('Playwright: hello from the browser console');
-
-        expect(captured, ['hello from the browser console']);
-      });
+          expect(captured, ['hello from the browser console']);
+        },
+      );
     });
 
     group('_clearLines', () {

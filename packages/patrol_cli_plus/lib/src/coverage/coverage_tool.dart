@@ -145,7 +145,7 @@ class CoverageTool {
                   serviceOverrideForTesting: service,
                 );
                 cleanupTimer.cancel();
-                return coverage.HitMap.parseJson(
+                return await coverage.HitMap.parseJson(
                   data['coverage'] as List<Map<String, dynamic>>,
                 );
               } on Exception catch (e) {

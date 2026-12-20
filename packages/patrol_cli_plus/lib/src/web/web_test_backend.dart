@@ -696,46 +696,42 @@ class WebTestBackend {
         ..detail('Test report will be saved to: $testReportDir');
 
       _throwIfInterrupted();
-      final playwrightProcess =
-          await _processManager.start(
-              ['npx', 'playwright', 'test', specFile],
-              workingDirectory: webRunnerPath,
-              environment: {
-                ...Platform.environment,
-                'BASE_URL': baseUrl,
-                'PATROL_DEBUGGER_PORT': ?debuggerPort,
-                if (coverageEnabled) ...{
-                  'PATROL_WEB_COVERAGE': 'true',
-                  'PATROL_WEB_COVERAGE_DIR': coverageDir!,
-                },
-                'PATROL_WEB_ISOLATION': webIsolation,
-                // F-URL: tells playwright.config.ts's globalSetup dispatcher
-                // to skip the Patrol-instrumented bootstrap (setup.ts) — see
-                // globalSetup.ts's doc comment for why running it against an
-                // uninstrumented deployed page hangs instead of failing fast.
-                'PATROL_WEB_SMOKE_MODE': smokeMode.toString(),
-                'PATROL_TEST_RESULTS_DIR': testResultsDir,
-                'PATROL_TEST_REPORT_DIR': testReportDir,
-                ...options.toEnvironmentVariables(),
-                // Auth/module paths are given relative to the user's cwd but
-                // Playwright runs from the web_runner directory, so resolve
-                // them here.
-                if (options.authStateFile case final authStateFile?)
-                  'PATROL_WEB_AUTH_STATE_FILE': _resolveRelativeToCwd(
-                    authStateFile,
-                  ),
-                if (options.authFlowModule case final authFlowModule?)
-                  'PATROL_WEB_AUTH_FLOW_MODULE': _resolveRelativeToCwd(
-                    authFlowModule,
-                  ),
-                if (options.webSmokeFlowModule case final smokeFlowModule?)
-                  'PATROL_WEB_SMOKE_FLOW_MODULE': _resolveRelativeToCwd(
-                    smokeFlowModule,
-                  ),
-              },
-              runInShell: true,
-            )
-;
+      final playwrightProcess = await _processManager.start(
+        ['npx', 'playwright', 'test', specFile],
+        workingDirectory: webRunnerPath,
+        environment: {
+          ...Platform.environment,
+          'BASE_URL': baseUrl,
+          'PATROL_DEBUGGER_PORT': ?debuggerPort,
+          if (coverageEnabled) ...{
+            'PATROL_WEB_COVERAGE': 'true',
+            'PATROL_WEB_COVERAGE_DIR': coverageDir!,
+          },
+          'PATROL_WEB_ISOLATION': webIsolation,
+          // F-URL: tells playwright.config.ts's globalSetup dispatcher
+          // to skip the Patrol-instrumented bootstrap (setup.ts) — see
+          // globalSetup.ts's doc comment for why running it against an
+          // uninstrumented deployed page hangs instead of failing fast.
+          'PATROL_WEB_SMOKE_MODE': smokeMode.toString(),
+          'PATROL_TEST_RESULTS_DIR': testResultsDir,
+          'PATROL_TEST_REPORT_DIR': testReportDir,
+          ...options.toEnvironmentVariables(),
+          // Auth/module paths are given relative to the user's cwd but
+          // Playwright runs from the web_runner directory, so resolve
+          // them here.
+          if (options.authStateFile case final authStateFile?)
+            'PATROL_WEB_AUTH_STATE_FILE': _resolveRelativeToCwd(authStateFile),
+          if (options.authFlowModule case final authFlowModule?)
+            'PATROL_WEB_AUTH_FLOW_MODULE': _resolveRelativeToCwd(
+              authFlowModule,
+            ),
+          if (options.webSmokeFlowModule case final smokeFlowModule?)
+            'PATROL_WEB_SMOKE_FLOW_MODULE': _resolveRelativeToCwd(
+              smokeFlowModule,
+            ),
+        },
+        runInShell: true,
+      );
       _killOnDispose(playwrightProcess);
 
       final isShardedRun = (options.workers ?? 0) > 1;

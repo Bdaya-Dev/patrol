@@ -22,7 +22,6 @@ android_package="pl.leancode.patrol.contracts"
 # works in a fresh clone, where `pub get` hasn't been run yet.
 dart pub get --directory packages/patrol_gen_plus
 flutter pub get --directory "$patrol_package"
-flutter pub get --directory "$patrol_devtools_extension_package"
 
 dart run packages/patrol_gen_plus/bin/main.dart "$schema" "$dart_out" "$darwin_out" "$android_out" "$android_package"
 

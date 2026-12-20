@@ -154,7 +154,7 @@ void main() {
     late Directory projectDir;
     late WebTestBackend webTestBackend;
 
-    /// A project whose package config resolves `patrol` to a web_runner with
+    /// A project whose package config resolves `patrol_plus` to a web_runner with
     /// the files the backend requires.
     Directory createProject() {
       final dir = Directory.systemTemp.createTempSync('patrol_web_test_');
@@ -164,6 +164,7 @@ void main() {
         'playwright.config.ts',
         'tests/test.spec.ts',
         'tests/develop.ts',
+        'tests/smokeTest.spec.ts',
       ]) {
         File('${dir.path}/patrol/web_runner/$file').createSync(recursive: true);
       }
@@ -174,7 +175,7 @@ void main() {
             'configVersion': 2,
             'packages': [
               {
-                'name': 'patrol',
+                'name': 'patrol_plus',
                 'rootUri': Directory('${dir.path}/patrol').uri.toString(),
                 'packageUri': 'lib/',
               },
@@ -437,5 +438,6 @@ class _ReadyWebTestBackend extends WebTestBackend {
   });
 
   @override
-  Future<bool> verifyServerReady(String url) => Future.value(true);
+  Future<bool> verifyServerReady(String url, {String? tlsCertPath}) =>
+      Future.value(true);
 }

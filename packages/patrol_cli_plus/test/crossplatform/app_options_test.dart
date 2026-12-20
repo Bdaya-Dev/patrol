@@ -683,7 +683,7 @@ void main() {
           iosSimulatorDevice,
           xcTestRunPath: 'some.xctestrun',
           resultBundlePath: '',
-          onlyTesting: ['testA', 'testB'],
+          onlyTesting: ['RunnerUITests/testA', 'RunnerUITests/testB'],
         );
 
         expect(

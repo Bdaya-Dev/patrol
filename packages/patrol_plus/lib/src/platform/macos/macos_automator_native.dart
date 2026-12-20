@@ -1,4 +1,5 @@
 import 'package:http/http.dart' as http;
+import 'package:patrol_log_plus/patrol_log.dart';
 import 'package:patrol_plus/patrol.dart' show PatrolActionException;
 import 'package:patrol_plus/src/platform/contracts/contracts.dart'
     show
@@ -10,7 +11,6 @@ import 'package:patrol_plus/src/platform/contracts/ios_automator_client.dart';
 import 'package:patrol_plus/src/platform/contracts/mobile_automator_client.dart';
 import 'package:patrol_plus/src/platform/macos/macos_automator.dart'
     as macos_automator;
-import 'package:patrol_log_plus/patrol_log.dart';
 import 'package:patrol_plus/src/platform/macos/macos_automator_config.dart';
 import 'package:patrol_plus/src/platform/selector.dart' show IOSSelector;
 

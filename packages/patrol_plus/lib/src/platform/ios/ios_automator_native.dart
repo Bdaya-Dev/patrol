@@ -9,7 +9,8 @@ import 'package:patrol_log_plus/patrol_log.dart';
 import 'package:patrol_plus/src/native/native_automator.dart';
 import 'package:patrol_plus/src/platform/contracts/contracts.dart';
 import 'package:patrol_plus/src/platform/contracts/ios_automator_client.dart';
-import 'package:patrol_plus/src/platform/ios/ios_automator.dart' as ios_automator;
+import 'package:patrol_plus/src/platform/ios/ios_automator.dart'
+    as ios_automator;
 import 'package:patrol_plus/src/platform/ios/ios_automator_config.dart';
 import 'package:patrol_plus/src/platform/mobile/fold_posture.dart';
 import 'package:patrol_plus/src/platform/mobile/mobile_automator_native.dart';

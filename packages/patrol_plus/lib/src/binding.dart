@@ -163,9 +163,11 @@ class PatrolBinding extends LiveTestWidgetsFlutterBinding {
                 method,
                 parameters,
               ) async {
-                return ServiceExtensionResponse.result(jsonEncode({
-                  'mainIsolateId': Service.getIsolateId(Isolate.current),
-                }));
+                return ServiceExtensionResponse.result(
+                  jsonEncode({
+                    'mainIsolateId': Service.getIsolateId(Isolate.current),
+                  }),
+                );
               });
 
               registerExtension('ext.patrol.markTestCompleted', (
