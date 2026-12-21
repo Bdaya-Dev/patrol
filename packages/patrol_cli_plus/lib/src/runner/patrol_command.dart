@@ -317,7 +317,10 @@ abstract class PatrolCommand extends Command<int> {
       )
       ..addOption(
         'web-report-dir',
-        help: 'Directory where test reports will be saved.',
+        help:
+            'Directory for the html report. The json and junit reports go to '
+            'a sibling directory, <report-dir>-machine-reports. A relative '
+            'path is resolved against the current directory.',
         valueHelp: 'playwright-report',
       )
       ..addOption(
