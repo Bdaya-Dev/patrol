@@ -269,6 +269,104 @@ PlaywrightRunResult? parsePlaywrightRunResult(String jsonContent) {
   }
 }
 
+/// Reads and parses the internal results file at [path]. Null when it is
+/// missing, unreadable or malformed, which sends the caller to the
+/// PATROL_LOG fallback instead of leaving the run hanging on a throw.
+@visibleForTesting
+PlaywrightRunResult? readPlaywrightRunResult(String path) {
+  try {
+    final file = File(path);
+    if (!file.existsSync()) {
+      return null;
+    }
+    return parsePlaywrightRunResult(file.readAsStringSync());
+  } on FileSystemException {
+    return null;
+  }
+}
+
+/// The outcome of a finished `npx playwright test` run.
+@visibleForTesting
+class PlaywrightRunVerdict {
+  const PlaywrightRunVerdict({
+    required this.failure,
+    required this.printPatrolLogSummary,
+  });
+
+  /// Why the run failed, or null when it passed.
+  final String? failure;
+
+  /// Whether to print the PATROL_LOG-derived summary: only in the fallback,
+  /// and never in smoke mode, which has no PATROL_LOG entries.
+  final bool printPatrolLogSummary;
+}
+
+/// Decides whether a Playwright run passed (#61).
+///
+/// With [realResult] (Playwright's own counts), a run fails on any
+/// unexpected result (failed or timed out), when no test ran, or on a
+/// non-zero [exitCode]. Playwright counts an interrupted or never-run test as
+/// skipped, so a global timeout or Ctrl+C shows up as skipped tests plus a
+/// non-zero exit; the message says so instead of reporting a bare exit code.
+/// Without [realResult], the PATROL_LOG failure count and the exit code
+/// decide, as before #61.
+@visibleForTesting
+PlaywrightRunVerdict decidePlaywrightRun({
+  required PlaywrightRunResult? realResult,
+  required int exitCode,
+  required int patrolLogFailedCount,
+  required bool smokeMode,
+}) {
+  if (realResult == null) {
+    return PlaywrightRunVerdict(
+      failure: patrolLogFailedCount > 0
+          ? 'Some tests failed.'
+          : exitCode != 0
+          ? 'Playwright process exited unexpectedly with code $exitCode'
+          : null,
+      printPatrolLogSummary: !smokeMode,
+    );
+  }
+  final String? failure;
+  if (realResult.hasFailures) {
+    failure = '${realResult.failed} test(s) failed.';
+  } else if (realResult.ranNoTests) {
+    failure =
+        'No tests ran (Playwright reported zero expected, unexpected, '
+        'flaky, or skipped tests).';
+  } else if (exitCode != 0 && realResult.skipped > 0) {
+    failure =
+        'Playwright exited with code $exitCode and ${realResult.skipped} '
+        'test(s) did not run: they were skipped, or the run was interrupted '
+        'or hit its global timeout before reaching them.';
+  } else if (exitCode != 0) {
+    failure = 'Playwright process exited unexpectedly with code $exitCode';
+  } else {
+    failure = null;
+  }
+  return PlaywrightRunVerdict(failure: failure, printPatrolLogSummary: false);
+}
+
+/// The summary `patrol test` prints for a run with Playwright's own counts.
+@visibleForTesting
+String formatPlaywrightRunSummary(
+  PlaywrightRunResult result, {
+  required int exitCode,
+  required String reportPath,
+  required Duration duration,
+}) {
+  final notRun = exitCode != 0 && result.skipped > 0;
+  final minutes = duration.inMinutes;
+  final seconds = duration.inSeconds % 60;
+  return 'Test summary:\n'
+      '📝 Total: ${result.total}\n'
+      '✅ Successful: ${result.successful}\n'
+      '❌ Failed: ${result.failed}\n'
+      '⏩ ${notRun ? 'Skipped or not run' : 'Skipped'}: ${result.skipped}\n'
+      '📊 Report: ${reportPath.replaceAll(' ', '%20')}\n'
+      '⏱️  Duration: ${minutes > 0 ? '${minutes}m ' : ''}${seconds}s';
+}
+
 /// The Playwright spec file `execute` should run, given [options].
 ///
 /// F-URL — deployed-URL smoke mode. When [WebAppOptions.webBaseUrl] is set,
@@ -867,6 +965,7 @@ class WebTestBackend {
         runInShell: true,
       );
       _killOnDispose(playwrightProcess);
+      final runStopwatch = Stopwatch()..start();
 
       final isShardedRun = (options.workers ?? 0) > 1;
       if (isShardedRun) {
@@ -915,60 +1014,48 @@ class WebTestBackend {
 
           // #61: prefer Playwright's own ground-truth result over
           // PATROL_LOG-derived counts for BOTH the printed summary and the
-          // pass/fail decision. Falls back to the old PatrolLogReader-only
-          // behaviour only if the internal results file is missing or
-          // malformed (Playwright crashed before any reporter could flush).
-          final internalResultsFile = File(
-            '$testReportDir/$internalResultsFilename',
+          // pass/fail decision (decidePlaywrightRun). Falls back to the
+          // PatrolLogReader-only behaviour only if the internal results file
+          // is missing or unreadable (Playwright crashed before any reporter
+          // could flush).
+          final internalResultsPath = '$testReportDir/$internalResultsFilename';
+          final realResult = readPlaywrightRunResult(internalResultsPath);
+          final verdict = decidePlaywrightRun(
+            realResult: realResult,
+            exitCode: exitCode,
+            patrolLogFailedCount: patrolLogReader.failedTestsCount,
+            smokeMode: smokeMode,
           );
-          final realResult = internalResultsFile.existsSync()
-              ? parsePlaywrightRunResult(internalResultsFile.readAsStringSync())
-              : null;
 
           // TODO: Don't print the summary in develop
           if (realResult != null) {
             _logger.info(
-              'Test summary:\n'
-              '📝 Total: ${realResult.total}\n'
-              '✅ Successful: ${realResult.successful}\n'
-              '❌ Failed: ${realResult.failed}\n'
-              '⏩ Skipped: ${realResult.skipped}',
+              formatPlaywrightRunSummary(
+                realResult,
+                exitCode: exitCode,
+                reportPath: testReportDir,
+                duration: runStopwatch.elapsed,
+              ),
             );
-
-            if (realResult.hasFailures) {
-              completer.completeError('${realResult.failed} test(s) failed.');
-            } else if (realResult.ranNoTests) {
-              completer.completeError(
-                'No tests ran (Playwright reported zero expected, '
-                'unexpected, flaky, or skipped tests).',
-              );
-            } else if (exitCode != 0) {
-              completer.completeError(
-                'Playwright process exited unexpectedly with code $exitCode',
-              );
-            } else {
-              completer.complete();
-            }
           } else {
+            _logger.detail(
+              'No Playwright results at $internalResultsPath; the summary '
+              'and the outcome come from PATROL_LOG and the exit code.',
+            );
             // F-URL: smoke mode has no PATROL_LOG entries, so
             // patrolLogReader.summary would always print a flatly-wrong
             // "Total: 0 / Successful: 0 / Failed: 0". Playwright's own
             // list-reporter output (surfaced because showFlutterLogs is
-            // forced on for this mode) is the summary there; the exit code
-            // still decides pass/fail.
-            if (!smokeMode) {
+            // forced on for this mode) is the summary there.
+            if (verdict.printPatrolLogSummary) {
               _logger.info(patrolLogReader.summary);
             }
+          }
 
-            if (patrolLogReader.failedTestsCount > 0) {
-              completer.completeError('Some tests failed.');
-            } else if (exitCode != 0) {
-              completer.completeError(
-                'Playwright process exited unexpectedly with code $exitCode',
-              );
-            } else {
-              completer.complete();
-            }
+          if (verdict.failure case final failure?) {
+            completer.completeError(failure);
+          } else {
+            completer.complete();
           }
         }
       }).ignore();
