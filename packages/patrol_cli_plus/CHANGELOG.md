@@ -1,3 +1,10 @@
+## 5.7.1
+
+ - **FIX**: adapt fork code to the upstream sync. ([03a236ff](https://github.com/Bdaya-Dev/patrol/commit/03a236ff1adad0a22cd086b5febc30dd2f478ebf))
+ - **FIX**(patrol_cli_plus): deliver Android dart-defines via Gradle init-script, fix file/CLI merge order. ([f19495e4](https://github.com/Bdaya-Dev/patrol/commit/f19495e4c23ab70b06e108a485b70e4f985be2d3))
+ - **FIX**(patrol_cli_plus): deliver dart-defines to Gradle via environment, and forward the implicit .patrol.env file by path too. ([182aa424](https://github.com/Bdaya-Dev/patrol/commit/182aa424512b2f647e571f2de01fb1ca86424f83))
+ - **FIX**(patrol_cli_plus): stop leaking --dart-define-from-file secrets onto the flutter/gradle command line. ([552768a7](https://github.com/Bdaya-Dev/patrol/commit/552768a7417135e4eefcce848edad36d5ec939ee))
+
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## 5.7.0
 
