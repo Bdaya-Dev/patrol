@@ -1,8 +1,11 @@
+// Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
+import 'package:patrol_cli_plus/src/base/command_line.dart';
+
 class FlutterCommand {
   const FlutterCommand(this.executable, [this.arguments = const []]);
 
   factory FlutterCommand.parse(String command) {
-    final parts = command.split(RegExp(r'\s+'));
+    final parts = splitCommandLine(command);
     if (parts.isEmpty) {
       return FlutterCommand(command);
     }

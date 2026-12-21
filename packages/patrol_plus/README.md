@@ -108,6 +108,20 @@ void main() {
 }
 ```
 
+## Agent skills
+
+`patrol_plus` bundles the upstream Patrol [agent skills][skills], which teach AI coding agents how
+to write Patrol tests following best practices. Install them into your agent with:
+
+```bash
+dart run skills@ get --agent claude -p patrol_plus -s patrol-setup -s patrol-write-test  # or --agent cursor, …
+```
+
+This needs Dart 3.12 or newer. See the catalog for what's available and for install options on
+older SDKs.
+
+[skills]: https://github.com/Bdaya-Dev/patrol/tree/master/skills
+
 [patrol_badge]: https://img.shields.io/pub/v/patrol_plus?label=patrol_plus
 [patrol_finders_badge]: https://img.shields.io/pub/v/patrol_finders_plus?label=patrol_finders_plus
 [patrol_cli_badge]: https://img.shields.io/pub/v/patrol_cli_plus?label=patrol_cli_plus

@@ -18,6 +18,7 @@ import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
 import 'package:patrol_cli_plus/src/crossplatform/test_manifest.dart';
 import 'package:patrol_cli_plus/src/crossplatform/test_manifest_generator.dart';
 import 'package:patrol_cli_plus/src/crossplatform/video_recording_config.dart';
+import 'package:patrol_cli_plus/src/crossplatform/video_recording_manager.dart';
 import 'package:patrol_cli_plus/src/devices.dart';
 import 'package:patrol_cli_plus/src/ios/ios_test_backend.dart';
 import 'package:patrol_cli_plus/src/runner/flutter_command.dart';
@@ -102,13 +103,21 @@ class AndroidTestBackend {
       final codegen = AndroidTestCodegen(_rootDirectory.fileSystem);
       final androidDir = _rootDirectory.childDirectory('android');
       codegen.deleteGenerated(androidDir);
+      final testUtilExport = prepareTestUtilExport(
+        emitTestManifest: options.emitTestManifest,
+      );
 
       if (options.emitTestManifest) {
-        final manifestPath = await TestManifestGenerator(
-          processManager: _processManager,
-          rootDirectory: _rootDirectory,
-          logger: _logger,
-        ).generate(options.flutter, scope);
+        final manifestPath =
+            await TestManifestGenerator(
+              processManager: _processManager,
+              rootDirectory: _rootDirectory,
+              logger: _logger,
+            ).generate(
+              options.flutter,
+              scope,
+              targetPlatform: TargetPlatform.android,
+            );
         if (manifestPath == null) {
           throwToolExit(
             'Build-time test discovery failed; fix the errors above or disable '
@@ -121,8 +130,9 @@ class AndroidTestBackend {
         );
         if (result != null) {
           _logger.info(
-            'Generated ${result.testCount} static JUnit test method(s) → '
-            '${result.outputPath}',
+            'Generated ${result.testCount} static JUnit test method(s) in '
+            '${result.fullyQualifiedClassNames.length} class(es) → '
+            '${result.directoryPath}',
           );
         } else {
           _logger.warn(
@@ -166,6 +176,7 @@ class AndroidTestBackend {
           await _processManager.start(
               options.toGradleAssembleTestInvocation(
                 isWindows: _platform.isWindows,
+                testUtilExport: testUtilExport,
               ),
               runInShell: true,
               workingDirectory: _rootDirectory.childDirectory('android').path,
@@ -192,6 +203,56 @@ class AndroidTestBackend {
       }
     });
   }
+
+  /// Where `patrol build android` puts the `androidTestUtil` APKs, so that
+  /// `patrol test-without-building` can install them without Gradle.
+  Directory get androidTestUtilDirectory => _rootDirectory
+      .childDirectory('build')
+      .childDirectory('patrol')
+      .childDirectory('android_test_util');
+
+  /// Clears the previous export and, when [emitTestManifest] is set, writes
+  /// the init script that makes the next Gradle build export the APKs again.
+  @visibleForTesting
+  ({String initScript, String outputDir})? prepareTestUtilExport({
+    required bool emitTestManifest,
+  }) {
+    final dir = androidTestUtilDirectory;
+    if (dir.existsSync()) {
+      dir.deleteSync(recursive: true);
+    }
+    if (!emitTestManifest) {
+      return null;
+    }
+    return (
+      initScript: _writeTestUtilExportInitScript(),
+      outputDir: dir.absolute.path,
+    );
+  }
+
+  String _writeTestUtilExportInitScript() {
+    final file = _rootDirectory
+        .childDirectory('build')
+        .childDirectory('patrol')
+        .childFile('export_android_test_util.gradle');
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(_testUtilExportInitScript);
+    return file.absolute.path;
+  }
+
+  static const _testUtilExportInitScript =
+      '''
+allprojects { project ->
+    project.plugins.withId('com.android.application') {
+        def outDir = project.findProperty('${AndroidAppOptions.androidTestUtilDirProperty}')
+        if (outDir == null) return
+        project.tasks.register('${AndroidAppOptions.exportAndroidTestUtilTask}', Sync) {
+            from(project.configurations.named('androidTestUtil'))
+            into(outDir)
+        }
+    }
+}
+''';
 
   /// Verifies that Gradle will be able to locate the Android SDK before it is
   /// invoked.
@@ -286,7 +347,7 @@ class AndroidTestBackend {
           .listenStdOut(
             (line) {
               if (line.contains('• Java binary at:') &&
-                  javaCompleterPath.isCompleted == false) {
+                  !javaCompleterPath.isCompleted) {
                 var path = line.replaceAll('• Java binary at:', '').trim();
                 // If the path is /usr/bin/java, then it's not the real path,
                 // but symlink, so we're not setting JAVA_HOME path.
@@ -385,6 +446,32 @@ class AndroidTestBackend {
     });
   }
 
+  /// Builds the `onLogEntry` callback handed to [PatrolLogReader], composing
+  /// (outermost first): an optional [acceptLogEntries] gate that drops entries
+  /// while it returns false, an optional [videoRecordingManager] that starts
+  /// and stops recordings on test lifecycle entries, and the caller's
+  /// [onLogEntry]. The gate must sit OUTSIDE the recording manager: with
+  /// prebuilt APKs, entries emitted by the placeholder test baked into the APK
+  /// at build time must neither reach the caller nor start a recording.
+  @visibleForTesting
+  static void Function(Entry entry)? composeLogEntryCallback({
+    void Function(Entry entry)? onLogEntry,
+    VideoRecordingManager? videoRecordingManager,
+    bool Function()? acceptLogEntries,
+  }) {
+    final withVideo = videoRecordingManager == null
+        ? onLogEntry
+        : videoRecordingManager.wrapOnLogEntry(onLogEntry);
+    if (acceptLogEntries == null || withVideo == null) {
+      return withVideo;
+    }
+    return (entry) {
+      if (acceptLogEntries()) {
+        withVideo(entry);
+      }
+    };
+  }
+
   /// Executes the tests of the given [options] on the given [device].
   ///
   /// [build] must be called before this method.
@@ -462,9 +549,10 @@ class AndroidTestBackend {
               showFlutterLogs: showFlutterLogs,
               hideTestSteps: hideTestSteps,
               clearTestSteps: clearTestSteps,
-              onLogEntry:
-                  videoRecordingManager?.wrapOnLogEntry(onLogEntry) ??
-                  onLogEntry,
+              onLogEntry: composeLogEntryCallback(
+                onLogEntry: onLogEntry,
+                videoRecordingManager: videoRecordingManager,
+              ),
             )
             ..listen()
             ..startTimer();
@@ -475,11 +563,14 @@ class AndroidTestBackend {
       // When static codegen ran, restrict the run to the generated class so the
       // parameterized host class doesn't also perform its runtime-discovery
       // launch (which would run every test a second time).
-      final onlyTestClass = options.emitTestManifest
+      final generatedClasses = options.emitTestManifest
           ? AndroidTestCodegen(
               _rootDirectory.fileSystem,
-            ).findGeneratedClassName(_rootDirectory.childDirectory('android'))
-          : null;
+            ).findGeneratedClassNames(_rootDirectory.childDirectory('android'))
+          : const <String>[];
+      final onlyTestClass = generatedClasses.isEmpty
+          ? null
+          : generatedClasses.join(',');
 
       // Start from a clean slate so the screenshots pulled after this run
       // belong to it. Leftovers from an aborted run or from `develop` (which
@@ -576,10 +667,220 @@ class AndroidTestBackend {
     });
   }
 
+  /// Makes a checkout that was never built ready for `flutter attach`.
+  ///
+  /// `flutter attach` starts the frontend_server (initial compile) before it
+  /// runs the source generators, and passes `-Dflutter.dart_plugin_registrant`
+  /// only if `.dart_tool/flutter_build/dart_plugin_registrant.dart` already
+  /// exists. On a fresh checkout it doesn't, so every Dart-registered plugin
+  /// (e.g. `shared_preferences_android`) throws `MissingPluginException` after
+  /// the first Hot Restart. A normal `patrol develop` never hits this because
+  /// the Gradle build generates the file first. Here no Gradle runs, so run a
+  /// one-off `flutter build bundle --debug` (Dart-only compile, ~20 s) instead;
+  /// it also leaves an `app.dill` the attach compiler can initialize from.
+  Future<void> prepareSourcesForAttach(FlutterAppOptions options) async {
+    final registrant = _rootDirectory
+        .childDirectory('.dart_tool')
+        .childDirectory('flutter_build')
+        .childFile('dart_plugin_registrant.dart');
+    if (registrant.existsSync()) {
+      _logger.detail('Dart plugin registrant already generated, skipping');
+      return;
+    }
+    await _disposeScope.run((scope) async {
+      final task = _logger.task(
+        'Preparing sources for attach (flutter build bundle)',
+      );
+      final process =
+          await _processManager.start([
+              options.command.executable,
+              ...options.command.arguments,
+              'build',
+              'bundle',
+              '--debug',
+              ...['-t', options.target],
+              for (final dartDefine in options.dartDefines.entries) ...[
+                '--dart-define',
+                '${dartDefine.key}=${dartDefine.value}',
+              ],
+              for (final path in options.dartDefineFromFilePaths) ...[
+                '--dart-define-from-file',
+                path,
+              ],
+            ], runInShell: true)
+            ..disposedBy(scope);
+      process.listenStdOut((l) => _logger.detail('	: $l')).disposedBy(scope);
+      process.listenStdErr((l) => _logger.err('	$l')).disposedBy(scope);
+      final exitCode = await process.exitCode;
+      if (exitCode != 0) {
+        task.fail('Failed to prepare sources for attach (exit code $exitCode)');
+        throw Exception('flutter build bundle failed with code $exitCode');
+      }
+      task.complete('Prepared sources for attach');
+    });
+  }
+
+  /// Installs the prebuilt app + androidTest APKs found in [apksDir] onto
+  /// [device] with `adb install -r -t`, without Gradle.
+  ///
+  /// Runs before [executePrebuilt] so that a bad directory or a failed install
+  /// surfaces as a [ToolExit] from the setup phase - the way a Gradle build
+  /// failure would - instead of leaving `flutter attach` waiting for an app
+  /// that was never installed.
+  Future<void> installPrebuiltApks({
+    required String apksDir,
+    required Device device,
+  }) async {
+    final dir = _rootDirectory.fileSystem.directory(apksDir);
+    if (!dir.existsSync()) {
+      throwToolExit('Prebuilt APK directory does not exist: $apksDir');
+    }
+    final appApks = <File>[];
+    final testApks = <File>[];
+    for (final entity in dir.listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.apk')) {
+        continue;
+      }
+      if (entity.path.endsWith('-androidTest.apk')) {
+        testApks.add(entity);
+      } else {
+        appApks.add(entity);
+      }
+    }
+    if (appApks.length != 1 || testApks.length != 1) {
+      final found = [...appApks, ...testApks].map((f) => f.path).join(', ');
+      throwToolExit(
+        'Expected exactly one app APK and one *-androidTest.apk in $apksDir '
+        '(found: ${found.isEmpty ? 'none' : found}).',
+      );
+    }
+    final appApk = appApks.single;
+    final testApk = testApks.single;
+
+    _logger.detail('Installing app APK: ${appApk.path}');
+    await _adbInstall(appApk.path, device);
+    _logger.detail('Installing androidTest APK: ${testApk.path}');
+    await _adbInstall(testApk.path, device);
+  }
+
+  /// Develop-mode counterpart of [execute] for APKs built on another machine
+  /// (`patrol develop --use-prebuilt-apks`): starts the Patrol instrumentation
+  /// directly with `am instrument -w`, bypassing Gradle entirely. The APKs
+  /// must already be installed - see [installPrebuiltApks].
+  ///
+  /// They must come from a develop-mode build (`patrol build android
+  /// --develop`): with `PATROL_HOT_RESTART=true` baked in, the Dart side never
+  /// reports `PatrolAppService` readiness, so `PatrolJUnitRunner` blocks in
+  /// `waitForPatrolAppService()` and the app process stays alive for
+  /// `flutter attach` + Hot Restart. Test-orchestrator extras (e.g.
+  /// `clearPackageData`) are not applied - they never were in develop mode.
+  Future<void> executePrebuilt(
+    AndroidAppOptions options,
+    Device device, {
+    required bool showFlutterLogs,
+    required bool hideTestSteps,
+    required bool clearTestSteps,
+    void Function(Entry entry)? onLogEntry,
+    VideoRecordingConfig? videoConfig,
+    bool Function()? acceptLogEntries,
+  }) async {
+    final packageName = options.packageName;
+    if (packageName == null) {
+      throwToolExit(
+        'Android applicationId is unknown. Set patrol.android.package_name in '
+        'pubspec.yaml or pass --package-name.',
+      );
+    }
+
+    final (instrumentPackage, instrumentRunner) =
+        await _resolveInstrumentationComponent(packageName, device);
+
+    await _disposeScope.run((scope) async {
+      final processLogcat =
+          await _adb.logcat(
+              device: device.id,
+              arguments: {'-T': '1'},
+              filter: 'PatrolServer:I Patrol:I flutter:I *:S',
+            )
+            ..disposedBy(scope);
+
+      final path = generateTestReportPath(
+        rootPath: _rootDirectory.path,
+        buildMode: options.flutter.buildMode,
+        flavor: options.flutter.flavor,
+      );
+      final reportPath = _platform.isWindows
+          ? path.replaceAll(r'\', '/')
+          : path;
+
+      AndroidVideoRecordingManager? videoRecordingManager;
+      if (videoConfig?.enabled ?? false) {
+        videoRecordingManager = AndroidVideoRecordingManager(
+          processManager: _processManager,
+          adb: _adb,
+          rootDirectory: _rootDirectory,
+          logger: _logger,
+          config: videoConfig!,
+          device: device,
+          scope: scope,
+        );
+      }
+
+      final patrolLogReader =
+          PatrolLogReader(
+              listenStdOut: processLogcat.listenStdOut,
+              scope: scope,
+              log: _logger.info,
+              reportPath: reportPath,
+              showFlutterLogs: showFlutterLogs,
+              hideTestSteps: hideTestSteps,
+              clearTestSteps: clearTestSteps,
+              onLogEntry: composeLogEntryCallback(
+                onLogEntry: onLogEntry,
+                videoRecordingManager: videoRecordingManager,
+                acceptLogEntries: acceptLogEntries,
+              ),
+            )
+            ..listen()
+            ..startTimer();
+
+      final subject =
+          'prebuilt ${options.description} on ${device.description}';
+      final task = _logger.task('Executing tests of $subject (no build)');
+
+      // No `-e class`: AndroidJUnitRunner discovers the (single) Patrol host
+      // class in the androidTest APK itself, exactly like Gradle's connected
+      // task does. In develop mode this call blocks until the session quits.
+      final process =
+          await _adb.instrument(
+              packageName: instrumentPackage,
+              intentClass: instrumentRunner,
+              device: device.id,
+            )
+            ..disposedBy(scope);
+      process.listenStdOut((l) => _logger.detail('\t: $l')).disposedBy(scope);
+      process.listenStdErr((l) => _logger.detail('\t$l')).disposedBy(scope);
+
+      final exitCode = await process.exitCode;
+      patrolLogReader.stopTimer();
+      processLogcat.kill();
+
+      // Stops and saves any in-flight recording (e.g. the session was quit
+      // mid-test).
+      await videoRecordingManager?.dispose();
+
+      if (exitCode == 0) {
+        task.complete('Completed executing $subject');
+      } else {
+        task.complete('App shut down on request');
+      }
+    });
+  }
+
   /// Runs already-built tests without rebuilding, via `adb shell am instrument`
-  /// (the true no-rebuild path — no Gradle up-to-date check). Requires a prior
-  /// `patrol build android --emit-test-manifest`, whose generated JUnit class
-  /// makes each Dart test an individually-addressable `<fqcn>#<method>`.
+  /// (the true no-rebuild path, no Gradle up-to-date check). Requires a prior
+  /// `patrol build android --emit-test-manifest`, whose generated JUnit classes
+  /// make each Dart test an individually-addressable `<class>#<method>`.
   ///
   /// [onlyTests] are Dart test names (as shown by discovery); empty runs the
   /// whole generated class. Backs `patrol test-without-building [--only ...]`.
@@ -601,10 +902,10 @@ class AndroidTestBackend {
       );
     }
 
-    final fqcn = AndroidTestCodegen(
+    final generatedClassNames = AndroidTestCodegen(
       _rootDirectory.fileSystem,
-    ).findGeneratedClassName(_rootDirectory.childDirectory('android'));
-    if (fqcn == null) {
+    ).findGeneratedClassNames(_rootDirectory.childDirectory('android'));
+    if (generatedClassNames.isEmpty) {
       throwToolExit(
         'No generated test class found. Run `patrol build android '
         '--emit-test-manifest` (or set patrol.emit_test_manifest in pubspec) '
@@ -612,12 +913,12 @@ class AndroidTestBackend {
       );
     }
 
-    final classArg = _resolveClassArg(fqcn, onlyTests);
+    final classArg = _resolveClassArg(generatedClassNames, onlyTests);
 
     // `patrol build android` only ASSEMBLES the app + androidTest APKs; it does
     // not install them. Install both now so a clean device works with the
     // documented `patrol build` -> `patrol test-without-building` flow.
-    await _installApks(options, device, flavor: flavor);
+    await installForRunWithoutBuilding(options, device, flavor: flavor);
 
     // Resolve the real instrumentation component from the device so custom
     // testApplicationId / custom runners are honored; falls back to the default.
@@ -716,13 +1017,22 @@ class AndroidTestBackend {
     });
   }
 
-  /// Builds the `-e class` value for `am instrument`: the bare [fqcn] to run the
-  /// whole generated class, or a comma-separated `<fqcn>#<method>` list mapped
-  /// from the requested [onlyTests] Dart names via the build-time manifest.
-  String _resolveClassArg(String fqcn, List<String> onlyTests) {
+  /// Builds the `-e class` value for `am instrument`: the generated classes
+  /// ([generatedClassNames]) to run all of them, or a comma-separated selection mapped from the
+  /// requested [onlyTests] entries via the build-time manifest. A Dart test name
+  /// becomes `<class>#<method>`, a test file path becomes the bare `<class>` so
+  /// the whole file costs one entry.
+  String _resolveClassArg(
+    List<String> generatedClassNames,
+    List<String> onlyTests,
+  ) {
     if (onlyTests.isEmpty) {
-      return fqcn;
+      return generatedClassNames.join(',');
     }
+    final package = generatedClassNames.first.substring(
+      0,
+      generatedClassNames.first.lastIndexOf('.'),
+    );
     final manifest = TestManifest.loadFromBuild(_rootDirectory);
     if (manifest == null) {
       throwToolExit(
@@ -731,20 +1041,24 @@ class AndroidTestBackend {
       );
     }
     final tests = manifest.tests;
-    final methods = generateAndroidMethodNames(tests);
-    final out = <String>[];
-    for (var i = 0; i < tests.length; i++) {
-      if (onlyTests.contains(tests[i].dartName)) {
-        out.add('$fqcn#${methods[i]}');
-      }
-    }
-    if (out.isEmpty) {
+    final selection = resolveOnlySelection(tests, onlyTests);
+    if (selection.isEmpty) {
       throwToolExit(
         'None of the requested --only test(s) were found in the manifest.\n'
+        'Pass an exact Dart test name or a test file path.\n'
         'Available tests:\n${tests.map((t) => '  ${t.dartName}').join('\n')}',
       );
     }
-    return out.join(',');
+    if (selection.unmatched.isNotEmpty) {
+      _logger.warn(
+        'Ignoring --only ${selection.unmatched.join(', ')}: no such Dart test '
+        'or test file in the manifest.',
+      );
+    }
+    return [
+      ...selection.classNames.map((name) => '$package.$name'),
+      ...selection.tests.map((name) => '$package.${name.qualified}'),
+    ].join(',');
   }
 
   /// Installs the app + androidTest APKs produced by `patrol build android`
@@ -816,22 +1130,133 @@ class AndroidTestBackend {
     await _adbInstall(testApk.path, device);
   }
 
+  /// Installs everything `test-without-building` needs on [device]: the app,
+  /// the androidTest APK and the exported `androidTestUtil` APKs.
+  @visibleForTesting
+  Future<void> installForRunWithoutBuilding(
+    AndroidAppOptions options,
+    Device device, {
+    String? flavor,
+  }) async {
+    await _installApks(options, device, flavor: flavor);
+    await installTestUtilApks(device);
+  }
+
+  /// Installs the `androidTestUtil` APKs (orchestrator, test-services) that
+  /// `patrol build android` exported, which Gradle would otherwise install as
+  /// part of `connectedAndroidTest`.
+  @visibleForTesting
+  Future<void> installTestUtilApks(Device device) async {
+    final dir = androidTestUtilDirectory;
+    if (!dir.existsSync()) {
+      if (_declaresAndroidTestUtil()) {
+        _logger.warn(
+          'The androidTestUtil APKs (e.g. orchestrator, test-services) were not '
+          'exported by the last build, which was likely made with an older '
+          'patrol_cli_plus, so they will not be installed. Rebuild with this version '
+          'of `patrol build android --emit-test-manifest` to include them.',
+        );
+      }
+      return;
+    }
+    final apks =
+        dir
+            .listSync()
+            .whereType<File>()
+            .where((f) => f.path.endsWith('.apk'))
+            .toList()
+          ..sort((a, b) => a.path.compareTo(b.path));
+    if (apks.isEmpty) {
+      return;
+    }
+
+    final sdkLevel = await _deviceSdkLevel(device);
+    for (final apk in apks) {
+      _logger.detail('Installing androidTestUtil APK: ${apk.path}');
+      await _adbInstall(
+        apk.path,
+        device,
+        extraFlags: [
+          if (sdkLevel == null || sdkLevel >= 23) '-g',
+          if (sdkLevel != null && sdkLevel >= 30) '--force-queryable',
+        ],
+        failOnError: false,
+      );
+    }
+
+    final installsTestServices = apks.any(
+      (apk) => apk.basename.startsWith('test-services'),
+    );
+    if (installsTestServices && sdkLevel != null && sdkLevel >= 30) {
+      // Without it TestStorage writes fail with "Operation not permitted".
+      final result = await _processManager.run([
+        'adb',
+        ...['-s', device.id],
+        'shell',
+        ...['appops', 'set', 'androidx.test.services'],
+        ...['MANAGE_EXTERNAL_STORAGE', 'allow'],
+      ], runInShell: true);
+      if (result.exitCode != 0) {
+        _logger.warn(
+          'Could not allow test-services to write files (appops exited '
+          '${result.exitCode}), so TestStorage writes may fail:\n'
+          '${result.stdErr}',
+        );
+      }
+    }
+  }
+
+  bool _declaresAndroidTestUtil() {
+    final appDir = _rootDirectory
+        .childDirectory('android')
+        .childDirectory('app');
+    return [
+      appDir.childFile('build.gradle'),
+      appDir.childFile('build.gradle.kts'),
+    ].any(
+      (f) => f.existsSync() && f.readAsStringSync().contains('androidTestUtil'),
+    );
+  }
+
+  Future<int?> _deviceSdkLevel(Device device) async {
+    final result = await _processManager.run([
+      'adb',
+      ...['-s', device.id],
+      'shell',
+      ...['getprop', 'ro.build.version.sdk'],
+    ], runInShell: true);
+    if (result.exitCode != 0) {
+      return null;
+    }
+    return int.tryParse(result.stdOut.trim());
+  }
+
   /// Runs `adb install -r -t <path>` on [device]. `Adb.install` does not pass
   /// the reinstall/allow-test-package flags, so shell out directly.
-  Future<void> _adbInstall(String path, Device device) async {
+  Future<void> _adbInstall(
+    String path,
+    Device device, {
+    List<String> extraFlags = const [],
+    bool failOnError = true,
+  }) async {
     final result = await _processManager.run([
       'adb',
       ...['-s', device.id],
       'install',
       ...['-r', '-t'],
+      ...extraFlags,
       path,
     ], runInShell: true);
-    if (result.exitCode != 0) {
-      throwToolExit(
-        'Failed to install $path (adb install exited ${result.exitCode}):\n'
-        '${result.stdErr}',
-      );
+    if (result.exitCode == 0) {
+      return;
     }
+    final message =
+        'Failed to install $path (adb install exited ${result.exitCode}):\n'
+        '${result.stdErr}';
+    if (failOnError) {
+      throwToolExit(message);
+    }
+    _logger.warn(message);
   }
 
   /// Resolves the `<package>/<runner>` component for `am instrument` by querying

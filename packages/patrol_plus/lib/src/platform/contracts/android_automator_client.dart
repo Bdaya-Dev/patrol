@@ -10,7 +10,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import 'contracts.dart';
+import 'package:patrol_plus/src/platform/contracts/contracts.dart';
 
 class AndroidAutomatorClientException implements Exception {
   AndroidAutomatorClientException(this.statusCode, this.responseBody);
@@ -141,6 +141,17 @@ class AndroidAutomatorClient {
 
   Future<void> allowPermission() {
     return _sendRequest('allowPermission');
+  }
+
+  Future<AndroidSetFoldPostureResponse> setFoldPosture(
+    AndroidSetFoldPostureRequest request,
+  ) async {
+    final json = await _sendRequest('setFoldPosture', request.toJson());
+    return AndroidSetFoldPostureResponse.fromJson(json);
+  }
+
+  Future<void> resetFoldPosture() {
+    return _sendRequest('resetFoldPosture');
   }
 
   Future<Map<String, dynamic>> _sendRequest(

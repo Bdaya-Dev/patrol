@@ -151,7 +151,9 @@ function serveDir(dir: string): Promise<{ server: http.Server; baseUrl: string }
 
 test(
   "resolveSourceMaps against a REAL dart2js --profile bundle: first-party + pub-cache sources resolve, SDK sources excluded, real hits attribute to greeter.dart",
-  { skip: dartAvailable ? false : "dart SDK not found on PATH — skipping real-dart2js fixture test" },
+  // On CI a missing Dart SDK must fail the test, not skip it: a skip there
+  // reads as green while the real-dart2js coverage path goes unchecked.
+  { skip: dartAvailable || process.env.CI ? false : "dart SDK not found on PATH — skipping real-dart2js fixture test" },
   async t => {
     const { server, baseUrl } = await serveDir(webDir)
     t.after(() => new Promise<void>(resolve => server.close(() => resolve())))
@@ -173,6 +175,7 @@ test(
     await page.waitForFunction(
       () => Array.isArray((window as unknown as { __dartPrintLog?: unknown[] }).__dartPrintLog)
         && ((window as unknown as { __dartPrintLog: unknown[] }).__dartPrintLog.length >= 2),
+      undefined,
       { timeout: 15000 },
     )
 

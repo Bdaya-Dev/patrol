@@ -25,6 +25,7 @@ void main() {
     test('runs only the explorer test and forwards the dart-defines', () {
       final invocation = flutterOptions.toFlutterTestDiscoveryInvocation(
         manifestOutputPath: '/tmp/manifest.json',
+        targetPlatform: TargetPlatform.iOS,
       );
 
       expect(
@@ -42,9 +43,34 @@ void main() {
           'PATROL_TEST_DISCOVERY=true',
           '--dart-define',
           'PATROL_MANIFEST_OUTPUT=/tmp/manifest.json',
+          // The run happens on the host, so the bundle is told which platform
+          // it's discovering for (this backs `patrolTargetPlatform`).
+          '--dart-define',
+          'PATROL_TEST_DISCOVERY_PLATFORM=ios',
           '--dart-define',
           'TARGET_ENV=staging',
         ]),
+      );
+    });
+
+    test('reports the platform each backend builds for', () {
+      String platformDefine(TargetPlatform targetPlatform) {
+        final invocation = flutterOptions.toFlutterTestDiscoveryInvocation(
+          manifestOutputPath: '/tmp/manifest.json',
+          targetPlatform: targetPlatform,
+        );
+        return invocation.firstWhere(
+          (arg) => arg.startsWith('PATROL_TEST_DISCOVERY_PLATFORM='),
+        );
+      }
+
+      expect(
+        platformDefine(TargetPlatform.android),
+        'PATROL_TEST_DISCOVERY_PLATFORM=android',
+      );
+      expect(
+        platformDefine(TargetPlatform.macOS),
+        'PATROL_TEST_DISCOVERY_PLATFORM=macos',
       );
     });
   });
@@ -122,6 +148,48 @@ void main() {
           ]),
         );
       });
+    });
+
+    test('appends the androidTestUtil export when requested', () {
+      const flutterOpts = FlutterAppOptions(
+        command: flutterCommand,
+        target: '/app/patrol_test/app_test.dart',
+        buildMode: BuildMode.debug,
+        flavor: null,
+        buildName: null,
+        buildNumber: null,
+        dartDefines: {},
+        dartDefineFromFilePaths: [],
+      );
+      options = const AndroidAppOptions(
+        flutter: flutterOpts,
+        appServerPort: 1,
+        testServerPort: 2,
+        uninstall: true,
+      );
+
+      final invocation = options.toGradleAssembleTestInvocation(
+        isWindows: false,
+        testUtilExport: (
+          initScript: '/app/build/patrol/export.gradle',
+          outputDir: '/app/build/patrol/android_test_util',
+        ),
+      );
+      expect(
+        invocation,
+        equals([
+          './gradlew',
+          ':app:assembleDebugAndroidTest',
+          '-Ptarget=/app/patrol_test/app_test.dart',
+          '-Papp-server-port=1',
+          '-Ptest-server-port=2',
+          '-Ppatrol-enabled=true',
+          ':app:patrolExportAndroidTestUtil',
+          '--init-script',
+          '/app/build/patrol/export.gradle',
+          '-Ppatrol-test-util-dir=/app/build/patrol/android_test_util',
+        ]),
+      );
     });
 
     group('correctly encodes customized invocation', () {
@@ -301,7 +369,7 @@ void main() {
               ...['-derivedDataPath', '../build/ios_integ'],
               r'OTHER_SWIFT_FLAGS=$(inherited) -D PATROL_ENABLED',
               r'OTHER_LDFLAGS=$(inherited) -weak_framework XCTest -F$(PLATFORM_DIR)/Developer/Library/Frameworks -L$(PLATFORM_DIR)/Developer/usr/lib',
-              r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=0 -D CLEAR_PERMISSIONS=0',
+              r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=0 -D CLEAR_PERMISSIONS=0 -D PATROL_SCREENSHOT_ON_FAILURE=0',
             ]),
           );
         });
@@ -388,7 +456,7 @@ void main() {
               ...['-derivedDataPath', '../build/ios_integ'],
               r'OTHER_SWIFT_FLAGS=$(inherited) -D PATROL_ENABLED',
               r'OTHER_LDFLAGS=$(inherited) -weak_framework XCTest -F$(PLATFORM_DIR)/Developer/Library/Frameworks -L$(PLATFORM_DIR)/Developer/usr/lib',
-              r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=0 -D CLEAR_PERMISSIONS=0',
+              r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=0 -D CLEAR_PERMISSIONS=0 -D PATROL_SCREENSHOT_ON_FAILURE=0',
             ]),
           );
         });
@@ -444,6 +512,7 @@ void main() {
           testServerPort: 8081,
           appServerPort: 8082,
           fullIsolation: true,
+          screenshotOnFailure: true,
         );
       });
 
@@ -484,7 +553,7 @@ void main() {
             ...['-derivedDataPath', '../build/ios_integ'],
             r'OTHER_SWIFT_FLAGS=$(inherited) -D PATROL_ENABLED',
             r'OTHER_LDFLAGS=$(inherited) -weak_framework XCTest -F$(PLATFORM_DIR)/Developer/Library/Frameworks -L$(PLATFORM_DIR)/Developer/usr/lib',
-            r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=1 -D CLEAR_PERMISSIONS=0',
+            r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=1 -D CLEAR_PERMISSIONS=0 -D PATROL_SCREENSHOT_ON_FAILURE=1',
           ]),
         );
       });
@@ -614,7 +683,7 @@ void main() {
           iosSimulatorDevice,
           xcTestRunPath: 'some.xctestrun',
           resultBundlePath: '',
-          onlyTesting: ['testA', 'testB'],
+          onlyTesting: ['RunnerUITests/testA', 'RunnerUITests/testB'],
         );
 
         expect(
@@ -630,6 +699,49 @@ void main() {
           ]),
         );
       });
+    });
+
+    const realDevice = Device(
+      name: 'iPhone',
+      id: iosDeviceId,
+      targetPlatform: TargetPlatform.iOS,
+      real: true,
+    );
+
+    test('one -only-testing per selector, target-prefixed', () {
+      final invocation = options.testWithoutBuildingInvocation(
+        realDevice,
+        xcTestRunPath: 'run.xctestrun',
+        resultBundlePath: '',
+        onlyTesting: [
+          'PatrolGeneratedTests_example_test',
+          'PatrolGeneratedTests_app_test/test_taps',
+        ],
+        staticRunner: true,
+      );
+
+      expect(
+        invocation,
+        containsAllInOrder(<String>[
+          '-only-testing',
+          'RunnerUITests/PatrolGeneratedTests_example_test',
+          '-only-testing',
+          'RunnerUITests/PatrolGeneratedTests_app_test/test_taps',
+        ]),
+      );
+      // The base class holds no tests, so it must not be selected.
+      expect(invocation, isNot(contains('RunnerUITests/RunnerUITests')));
+    });
+
+    test('static runner with nothing selected leaves the run unrestricted', () {
+      final invocation = options.testWithoutBuildingInvocation(
+        realDevice,
+        xcTestRunPath: 'run.xctestrun',
+        resultBundlePath: '',
+        staticRunner: true,
+      );
+
+      expect(invocation, isNot(contains('-only-testing')));
     });
   });
 

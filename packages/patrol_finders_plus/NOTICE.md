@@ -6,15 +6,13 @@ Copyright 2021 LeanCode Sp. z o.o.
 
 This is an independent fork maintained by Bdaya-Dev and is not maintained, supported, or endorsed by LeanCode.
 
-Fork point: 4e19760bdbb498aac2c01d1a771543451e785e33 (upstream master, 2026-08-31).
+Fork point: 6c5bf17b8fd37ac96a44a8f796dbbfd218ca6e4c (upstream master, 2026-12-18).
 
 ## Modified files
 
 - CHANGELOG.md (notice in file)
 - README.md (notice in file)
-- analysis_options.yaml (notice in file)
 - example/README.md (notice in file)
-- example/analysis_options.yaml (notice in file)
 - example/lib/main.dart (notice in file)
 - example/lib/scrolling_screen.dart (notice in file)
 - example/pubspec.yaml (notice in file)
@@ -27,6 +25,7 @@ Fork point: 4e19760bdbb498aac2c01d1a771543451e785e33 (upstream master, 2026-08-3
 - lib/src/custom_finders/patrol_finder.dart (notice in file)
 - lib/src/custom_finders/patrol_tester.dart (notice in file)
 - pubspec.yaml (notice in file)
+- test/action_description_test.dart (notice in file)
 - test/patrol_finder_test.dart (notice in file)
 - test/patrol_tester_test.dart (notice in file)
 - test/smoke_test.dart (notice in file)

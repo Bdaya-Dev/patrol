@@ -380,6 +380,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       testServerPort: super.testServerPort,
       fullIsolation: boolArg('full-isolation'),
       clearIOSPermissions: boolArg('clear-permissions'),
+      screenshotOnFailure: config.screenshotOnFailure,
       emitTestManifest: emitTestManifest,
     );
 
@@ -505,8 +506,9 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
         TargetPlatform.web => null,
       };
 
-      coverageFuture = _coverageTool
-          .run(
+      coverageFuture = () async {
+        try {
+          await _coverageTool.run(
             device: device,
             platform: device.targetPlatform,
             logger: _logger,
@@ -515,10 +517,11 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
             includeWorkspacePackages: coverageWorkspace,
             vmConnectionStream: vmStream,
             packagesRegExps: coveragePackages,
-          )
-          .catchError(
-            (Object e) => _logger.warn('Coverage collection failed: $e'),
           );
+        } on Object catch (err) {
+          _logger.warn('Coverage collection failed: $err');
+        }
+      }();
     }
 
     final allPassed = await _execute(
@@ -671,6 +674,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
           hideTestSteps: hideTestSteps,
           clearTestSteps: clearTestSteps,
           videoConfig: videoConfig,
+          screenshotsOutputDir: screenshotsOutputDir,
         );
         final bundleId = ios.bundleId;
         if (bundleId != null && uninstall) {
