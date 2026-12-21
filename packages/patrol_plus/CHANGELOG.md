@@ -1,6 +1,12 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_plus): a Dart test that failed outside `FlutterError.onError` (a timeout, an
+  error in `setUp`, an error reported after the test body completed) reached the native runner
+  with no details: Android printed `Dart test failed: <name>` followed by `null`, and iOS
+  printed `(null)`. Patrol now sends the errors the test recorded, with their stack traces,
+  capped at 64 KiB. When there are still no details, Android and iOS say the Dart error is in
+  the device log. ([#77](https://github.com/Bdaya-Dev/patrol/issues/77))
 - **BREAKING**(patrol_plus): the web runner writes the json and junit reports to
   `<report-dir>-machine-reports/` instead of inside the html report folder, which the html
   reporter clears when it finishes. See patrol_cli_plus's entry for the paths.

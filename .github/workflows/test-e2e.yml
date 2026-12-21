@@ -207,15 +207,28 @@ jobs:
           flags: patrol_cli
           fail_ci_if_error: false
 
-  # Runs the web_runner Playwright harness's own node:test unit suite
-  # (filterByTags, errorGate, authFlows/oidc, resize/setLocale, coverage
-  # zero-fill/summary, source-map resolution, ...). Previously these files
-  # existed (F-B/F-C/F-D/F-E each added their own) but nothing in CI actually
-  # ran `npm test` in web_runner — the only web-related required check was
-  # patrol_cli's Dart unit-tests above. Node 24 (not the e2e-web job's Node
-  # 20) because `--experimental-strip-types` requires Node 22.6+; Playwright
-  # itself (e2e-web) transpiles .ts via its own bundler and never hits this
-  # flag, so the two jobs' Node versions are independent by design.
+  # Dart unit tests of patrol_plus (packages/patrol_plus/test). No other job
+  # runs them; unit-tests covers patrol_cli_plus only.
+  patrol-plus-unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Set up Melos
+        run: |
+          dart pub global activate melos
+          melos bootstrap
+
+      - name: Run patrol_plus unit tests
+        working-directory: packages/patrol_plus
+        run: flutter test --reporter expanded
+
   # JVM unit tests of the Android plugin (packages/patrol_plus/android/src/test),
   # which upstream ran in its patrol-prepare job (`:patrol:testDebug`) before
   # the fork dropped that workflow. Gradle needs a Flutter app to host the
@@ -247,6 +260,15 @@ jobs:
         working-directory: dev/e2e_app/android
         run: ./gradlew :patrol_plus:testDebugUnitTest
 
+  # Runs the web_runner Playwright harness's own node:test unit suite
+  # (filterByTags, errorGate, authFlows/oidc, resize/setLocale, coverage
+  # zero-fill/summary, source-map resolution, ...). Previously these files
+  # existed (F-B/F-C/F-D/F-E each added their own) but nothing in CI actually
+  # ran `npm test` in web_runner — the only web-related required check was
+  # patrol_cli's Dart unit-tests above. Node 24 (not the e2e-web job's Node
+  # 20) because `--experimental-strip-types` requires Node 22.6+; Playwright
+  # itself (e2e-web) transpiles .ts via its own bundler and never hits this
+  # flag, so the two jobs' Node versions are independent by design.
   web-runner-unit-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10

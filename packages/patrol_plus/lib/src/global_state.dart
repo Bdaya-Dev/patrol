@@ -106,22 +106,38 @@ List<Object> get currentTestErrors => [
   for (final error in Invoker.current!.liveTest.errors) error.error,
 ];
 
-/// The errors the current test has failed with so far, with their stack
-/// traces.
-List<AsyncError> get currentTestAsyncErrors => [
-  ...Invoker.current!.liveTest.errors,
-];
+/// The failure details Patrol reports to the native runner and the CLI for the
+/// test that is finishing, read in its `tearDown`.
+///
+/// [gathered] is what `PatrolBinding`'s `FlutterError.onError` override
+/// collected while the test ran. The test's own recorded errors
+/// (`LiveTest.errors`) are read here rather than passed in, so the binding
+/// cannot forget them. See [failureDetails].
+String? currentTestFailureDetails({
+  required bool passed,
+  required String? gathered,
+}) => failureDetails(
+  passed: passed,
+  gathered: gathered,
+  recorded: Invoker.current!.liveTest.errors,
+);
+
+/// The most failure details Patrol sends for one test: 64 KiB, the same limit
+/// androidx.test applies to a failure's stack trace (`StackTrimmer`'s
+/// `MAX_TRACE_SIZE`). iOS, web and the CLI print the details unbounded.
+const maxFailureDetailsLength = 64 * 1024;
 
 /// The failure details Patrol reports to the native runner and the CLI for a
 /// test that has finished.
 ///
-/// [gathered] is what `PatrolBinding`'s `FlutterError.onError` override
-/// collected while the test ran. Some failures never reach that override: a
-/// test that times out, an error in `setUp`, an error reported after the test
-/// body completed. package:test still records those in the test's own errors,
-/// so [recorded] fills in when [gathered] is empty. Without it the native side
-/// gets no details at all, and Android reports only
-/// `AssertionError: Dart test failed: <name>` followed by `null`.
+/// Some failures never reach the `FlutterError.onError` override that fills
+/// [gathered]: a test that times out, an error in `setUp`, an error reported
+/// after the test body completed. package:test still records those in the
+/// test's own errors, so [recorded] fills in when [gathered] is empty. Without
+/// it the native side gets no details at all, and Android reports only
+/// `AssertionError: Dart test failed: <name>` followed by `null`
+/// (https://github.com/Bdaya-Dev/patrol/issues/77). The result is cut to
+/// [maxFailureDetailsLength].
 String? failureDetails({
   required bool passed,
   required String? gathered,
@@ -130,15 +146,31 @@ String? failureDetails({
   if (passed) {
     return null;
   }
+  final String details;
   if (gathered != null && gathered.isNotEmpty) {
-    return gathered;
-  }
-  if (recorded.isEmpty) {
+    details = gathered;
+  } else if (recorded.isNotEmpty) {
+    details = recorded
+        .map((error) => '${error.error}\n${error.stackTrace}'.trimRight())
+        .join('\n\n');
+  } else {
     return null;
   }
-  return recorded
-      .map((error) => '${error.error}\n${error.stackTrace}'.trimRight())
-      .join('\n\n');
+  return truncateFailureDetails(details);
+}
+
+/// Cuts [details] to [maxLength] characters, saying how much was left out.
+String truncateFailureDetails(
+  String details, {
+  int maxLength = maxFailureDetailsLength,
+}) {
+  if (details.length <= maxLength) {
+    return details;
+  }
+  final omitted = details.length - maxLength;
+  return '${details.substring(0, maxLength)}\n'
+      '... ($omitted more characters left out; the full error is in the '
+      'device log)';
 }
 
 /// Whether [entry] runs: a test that is not skipped, or a group with such a

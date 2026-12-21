@@ -3,10 +3,20 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol_plus/src/global_state.dart'
-    show failureDetails, isRunnable, lastRunnableEntryName;
+    show
+        currentTestFailureDetails,
+        failureDetails,
+        isRunnable,
+        lastRunnableEntryName,
+        maxFailureDetailsLength,
+        truncateFailureDetails;
 import 'package:test_api/src/backend/group.dart';
 import 'package:test_api/src/backend/invoker.dart' show LocalTest;
 import 'package:test_api/src/backend/metadata.dart';
+import 'package:test_api/src/backend/runtime.dart';
+import 'package:test_api/src/backend/state.dart';
+import 'package:test_api/src/backend/suite.dart';
+import 'package:test_api/src/backend/suite_platform.dart';
 
 void main() {
   LocalTest localTest(String name, {bool skip = false}) =>
@@ -88,7 +98,7 @@ void main() {
     // A timeout, a failing setUp or an error reported after the test body
     // completed never reaches FlutterError.onError, so nothing was gathered.
     // The native runner then reported only "Dart test failed: <name>" and
-    // "null" (https://github.com/Bdaya-Dev/patrol/issues/<TBD>).
+    // "null" (https://github.com/Bdaya-Dev/patrol/issues/77).
     test('falls back to the errors the test recorded, with stack traces', () {
       final details = failureDetails(
         passed: false,
@@ -126,4 +136,52 @@ void main() {
       );
     });
   });
+
+  group('failureDetails() size', () {
+    test('cuts details longer than 64 KiB and says how much was left out', () {
+      final details = failureDetails(
+        passed: false,
+        gathered: 'x' * (maxFailureDetailsLength + 10),
+        recorded: const [],
+      )!;
+
+      expect(details, startsWith('x' * maxFailureDetailsLength));
+      expect(details, contains('10 more characters left out'));
+      expect(details.length, lessThan(maxFailureDetailsLength + 200));
+    });
+
+    test('leaves shorter details alone', () {
+      expect(truncateFailureDetails('short', maxLength: 10), 'short');
+    });
+  });
+
+  // PatrolBinding's tearDown sends currentTestFailureDetails(). It must read
+  // the finishing test's own recorded errors: a timeout only ever lands
+  // there. Runs a real package:test test that times out, which never goes
+  // through FlutterError.onError, and reads the details in its tearDown, as
+  // the binding does.
+  test(
+    'currentTestFailureDetails() reads the errors the test recorded',
+    () async {
+      String? details;
+      final timingOut = LocalTest(
+        'times out',
+        Metadata(timeout: const Timeout(Duration(milliseconds: 100))),
+        () async {
+          addTearDown(() {
+            details = currentTestFailureDetails(passed: false, gathered: null);
+          });
+          await Completer<void>().future;
+        },
+      );
+      final liveTest = timingOut.load(
+        Suite(Group.root([timingOut]), SuitePlatform(Runtime.vm)),
+      );
+
+      await liveTest.run();
+
+      expect(liveTest.state.result, Result.error);
+      expect(details, contains('Test timed out after 0.1 seconds'));
+    },
+  );
 }

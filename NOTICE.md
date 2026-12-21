@@ -247,6 +247,7 @@ Fork point: 6c5bf17b8fd37ac96a44a8f796dbbfd218ca6e4c (upstream master, 2026-12-1
 - packages/patrol_plus/darwin/patrol_plus/Package.swift (notice in file)
 - packages/patrol_plus/darwin/patrol_plus/Sources/PatrolImpl/AutomatorServer/Contracts.swift (notice in file)
 - packages/patrol_plus/darwin/patrol_plus/Sources/patrol_plus/include/PatrolIntegrationTestIosRunner.h (notice in file)
+- packages/patrol_plus/darwin/patrol_plus/Sources/patrol_plus/include/PatrolIntegrationTestMacosRunner.h (notice in file)
 - packages/patrol_plus/darwin/patrol_plus/Sources/patrol_plus/include/module.modulemap (cannot carry a comment — listed here)
 - packages/patrol_plus/example/README.md (notice in file)
 - packages/patrol_plus/example/ios/RunnerUITests/RunnerUITests.m (notice in file)
