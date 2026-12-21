@@ -8,6 +8,8 @@ import 'package:meta/meta.dart';
 import 'package:patrol_finders_plus/patrol_finders.dart' as finders;
 import 'package:patrol_log_plus/patrol_log.dart';
 import 'package:patrol_plus/src/binding.dart';
+import 'package:patrol_plus/src/constants.dart' as constants;
+import 'package:patrol_plus/src/custom_finders/patrol_integration_tester.dart';
 import 'package:patrol_plus/src/global_state.dart' as global_state;
 import 'package:patrol_plus/src/native/native_automator_config.dart';
 import 'package:patrol_plus/src/platform/contracts/contracts.dart';
@@ -18,9 +20,6 @@ import 'package:test_api/src/backend/group.dart';
 // Need Test to recreate test hierarchy.
 // ignore: implementation_imports
 import 'package:test_api/src/backend/test.dart';
-
-import 'constants.dart' as constants;
-import 'custom_finders/patrol_integration_tester.dart';
 
 /// Signature for callback to [patrolTest].
 typedef PatrolTesterCallback = Future<void> Function(PatrolIntegrationTester $);
@@ -175,6 +174,7 @@ void patrolTest(
       await platformAutomator.action.maybe(
         android: platformAutomator.android.configure,
         ios: platformAutomator.ios.configure,
+        macos: platformAutomator.macos.configure,
         web: platformAutomator.web.configure,
       );
 
@@ -203,6 +203,7 @@ void patrolTest(
               status: TestEntryStatus.failure,
             ),
           );
+          global_state.markCurrentTestFailureReported();
         }
         rethrow;
       } finally {
@@ -235,6 +236,7 @@ void patrolTest(
             error: caughtException.toString(),
           ),
         );
+        global_state.markCurrentTestFailureReported();
       }
 
       if (constants.hotRestartEnabled) {
@@ -252,18 +254,8 @@ void patrolTest(
 
       if (constants.hotRestartEnabled &&
           global_state.isCurrentTestLastInGroup) {
-        // Patrol log that test is finished
-        // If test fails this code will not be executed
-        patrolLog
-          ..log(
-            LogEntry(
-              message:
-                  'All tests were executed. Press "r" to start again or "q" to quit',
-            ),
-          )
-          ..log(
-            ConfigEntry(config: const {ConfigEntry.developCompletedKey: true}),
-          );
+        // A failing test does not get here.
+        logDevelopRunEnd(patrolLog);
         // Wait indefinitely in develop mode after the last test. The app stays
         // interactive here, so keep reporting exceptions (e.g. from manual taps
         // while iterating) as they happen instead of losing them.
@@ -275,6 +267,21 @@ void patrolTest(
       }
     },
   );
+}
+
+/// Logs that every test of a develop run has run, which `patrol develop` and
+/// `patrol mcp` wait for.
+@internal
+void logDevelopRunEnd(PatrolLogWriter patrolLog) {
+  patrolLog
+    ..log(
+      LogEntry(
+        message:
+            'All tests were executed. Press "r" to start again or "q" to quit',
+      ),
+    )
+    ..log(ConfigEntry(config: const {ConfigEntry.developCompletedKey: true}));
+  global_state.markDevelopRunOutcomeReported();
 }
 
 /// Creates a DartGroupEntry by visiting the subgroups of [parentGroup].
@@ -368,6 +375,44 @@ DartGroupEntry createDartTestGroup(
 
   return groupDTO;
 }
+
+/// Not allowed in a test name, which becomes a file name on the device.
+const _pathSeparator = '/';
+
+/// Returns full names of tests in [group] that contain [_pathSeparator].
+@internal
+List<String> namesWithPathSeparator(DartGroupEntry group) =>
+    _namesWithPathSeparator(group, '');
+
+/// Joins names with a space, like the native side does.
+List<String> _namesWithPathSeparator(DartGroupEntry group, String parentName) {
+  final invalidNames = <String>[];
+
+  for (final entry in group.entries) {
+    final fullName = parentName.isEmpty
+        ? entry.name
+        : '$parentName ${entry.name}';
+
+    switch (entry.type) {
+      case GroupEntryType.test:
+        if (fullName.contains(_pathSeparator)) {
+          invalidNames.add(fullName);
+        }
+      case GroupEntryType.group:
+        invalidNames.addAll(_namesWithPathSeparator(entry, fullName));
+    }
+  }
+
+  return invalidNames;
+}
+
+/// Builds the error message for [invalidNames].
+@internal
+String pathSeparatorNameError(List<String> invalidNames) =>
+    "Test names must not contain '$_pathSeparator', but these do:\n"
+    '${invalidNames.map((e) => '  \u2022 $e').join('\n')}'
+    "\n\nRemove '$_pathSeparator' from the patrolTest() description or from the "
+    'group() name it sits in.';
 
 /// Allows for retrieving the name of a GroupEntry by stripping the names of all ancestor groups.
 ///

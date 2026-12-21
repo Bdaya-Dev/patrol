@@ -10,11 +10,11 @@ import { DartTestEntry, PatrolTestEntry } from "./types"
 async function setup(config: FullConfig) {
   // `locale` is the pinned value resolveLocale() produced in playwright.config.ts
   // (en-US unless --web-locale / PATROL_WEB_LOCALE overrides it).
-  const { baseURL, channel, launchOptions, locale } = config.projects[0].use
+  const { baseURL, channel, launchOptions, locale, ignoreHTTPSErrors } = config.projects[0].use
 
   const browser = await chromium.launch({ ...launchOptions, channel })
 
-  const page = await browser.newPage({ locale })
+  const page = await browser.newPage({ locale, ignoreHTTPSErrors })
 
   if (!baseURL) {
     throw new Error("baseURL is not set")
@@ -52,7 +52,7 @@ async function setup(config: FullConfig) {
 
   // We want to initialize the platform handler and things *before* we potentially miss the boat
   // during load.
-  await page.goto(baseURL, { waitUntil: "domcontentloaded" })
+  await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 300000 })
 
   // Inject a small script to guarantee the variable is set *right now* in case domcontentloaded
   // already cleared the context or something.
@@ -142,6 +142,7 @@ async function discoverTestTree(
 
             return count(response.group) > 0 ? response : false
           },
+          undefined,
           { timeout: initTimeout },
         )
         .then(v => v.jsonValue()),
