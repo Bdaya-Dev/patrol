@@ -99,7 +99,6 @@ Fork point: 6c5bf17b8fd37ac96a44a8f796dbbfd218ca6e4c (upstream master, 2026-12-1
 - packages/patrol_cli_plus/lib/src/commands/build_macos.dart (notice in file)
 - packages/patrol_cli_plus/lib/src/commands/coverage.dart (notice in file)
 - packages/patrol_cli_plus/lib/src/commands/coverage_pull.dart (notice in file)
-- packages/patrol_cli_plus/lib/src/commands/dart_define_utils.dart (notice in file)
 - packages/patrol_cli_plus/lib/src/commands/develop.dart (notice in file)
 - packages/patrol_cli_plus/lib/src/commands/develop_arg_parser.dart (notice in file)
 - packages/patrol_cli_plus/lib/src/commands/develop_options.dart (notice in file)
@@ -406,6 +405,7 @@ Fork point: 6c5bf17b8fd37ac96a44a8f796dbbfd218ca6e4c (upstream master, 2026-12-1
 - docs_app/public/assets/virgin_money_logo.png
 - docs_app/public/assets/webinar_banner.jpg
 - docs_app/public/opengraph-image.jpg
+- packages/patrol_cli_plus/lib/src/commands/dart_define_utils.dart
 - packages/patrol_cli_plus/screenshots/logo.png
 - packages/patrol_finders_plus/screenshots/logo.png
 - packages/patrol_plus/example/assets/image/leancode_logo.svg
