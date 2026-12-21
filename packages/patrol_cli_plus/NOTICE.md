@@ -28,7 +28,6 @@ Fork point: 6c5bf17b8fd37ac96a44a8f796dbbfd218ca6e4c (upstream master, 2026-12-1
 - lib/src/commands/build_macos.dart (notice in file)
 - lib/src/commands/coverage.dart (notice in file)
 - lib/src/commands/coverage_pull.dart (notice in file)
-- lib/src/commands/dart_define_utils.dart (notice in file)
 - lib/src/commands/develop.dart (notice in file)
 - lib/src/commands/develop_arg_parser.dart (notice in file)
 - lib/src/commands/develop_options.dart (notice in file)
@@ -109,6 +108,7 @@ Fork point: 6c5bf17b8fd37ac96a44a8f796dbbfd218ca6e4c (upstream master, 2026-12-1
 
 ## Removed files
 
+- lib/src/commands/dart_define_utils.dart
 - screenshots/logo.png
 
 <!--
