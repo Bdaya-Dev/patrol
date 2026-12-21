@@ -516,7 +516,7 @@ if (tests.length === 0 && allTests.length > 0) {
     patrolTest(name, { tag: tags }, async ({ page }) => {
       patrolTest.skip(skip)
 
-      await page.waitForFunction(() => window.__patrol__runTest, {
+      await page.waitForFunction(() => window.__patrol__runTest, undefined, {
         timeout: 300000,
       })
 

@@ -70,9 +70,14 @@ class FlutterAppOptions {
   /// executes during discovery. That holds regardless of how those hooks were
   /// registered (plain `setUp`, `patrolSetUp`, or a project's own wrapper), so
   /// device-dependent fixtures can't break the host discovery run.
+  ///
+  /// The run happens on the developer's machine, so [targetPlatform] tells the
+  /// bundle which platform the tests are really being built for - that's what
+  /// backs `patrolTargetPlatform`.
   @nonVirtual
   List<String> toFlutterTestDiscoveryInvocation({
     required String manifestOutputPath,
+    required TargetPlatform targetPlatform,
   }) {
     return [
       ...[command.executable, ...command.arguments],
@@ -83,6 +88,10 @@ class FlutterAppOptions {
       ...['--plain-name', 'patrol_test_explorer'],
       ...['--dart-define', 'PATROL_TEST_DISCOVERY=true'],
       ...['--dart-define', 'PATROL_MANIFEST_OUTPUT=$manifestOutputPath'],
+      ...[
+        '--dart-define',
+        'PATROL_TEST_DISCOVERY_PLATFORM=${targetPlatform.name.toLowerCase()}',
+      ],
       for (final dartDefine in dartDefines.entries) ...[
         '--dart-define',
         '${dartDefine.key}=${dartDefine.value}',
@@ -126,14 +135,35 @@ class AndroidAppOptions {
     );
   }
 
-  List<String> toGradleAssembleTestInvocation({required bool isWindows}) {
+  /// When [testUtilExport] is set, the same Gradle run also copies the
+  /// `androidTestUtil` APKs (orchestrator, test-services) into its `outputDir`
+  /// using the init script at its `initScript` path.
+  List<String> toGradleAssembleTestInvocation({
+    required bool isWindows,
+    ({String initScript, String outputDir})? testUtilExport,
+  }) {
     // for example: assembleDevDebugAndroidTest, assembleReleaseAndroidTest
-    return _toGradleInvocation(
+    final cmd = _toGradleInvocation(
       isWindows: isWindows,
       task: 'assemble$_effectiveFlavor${_buildMode}AndroidTest',
       noUninstallAfterTests: !uninstall,
     );
+    if (testUtilExport != null) {
+      cmd.addAll([
+        ':app:$exportAndroidTestUtilTask',
+        '--init-script',
+        testUtilExport.initScript,
+        '-P$androidTestUtilDirProperty=${testUtilExport.outputDir}',
+      ]);
+    }
+    return cmd;
   }
+
+  /// Gradle task registered by the test-util export init script.
+  static const exportAndroidTestUtilTask = 'patrolExportAndroidTestUtil';
+
+  /// Gradle property holding the directory the test-util APKs are copied to.
+  static const androidTestUtilDirProperty = 'patrol-test-util-dir';
 
   List<String> toGradleConnectedTestInvocation({
     required bool isWindows,
@@ -261,6 +291,7 @@ class IOSAppOptions {
     required this.testServerPort,
     this.fullIsolation = false,
     this.clearIOSPermissions = false,
+    this.screenshotOnFailure = false,
     this.emitTestManifest = false,
   });
 
@@ -274,6 +305,10 @@ class IOSAppOptions {
   final int testServerPort;
   final bool fullIsolation;
   final bool clearIOSPermissions;
+
+  /// Whether the native runner captures a failure screenshot when the Dart
+  /// failure hook can't (the app never became ready, or died mid-test).
+  final bool screenshotOnFailure;
 
   /// Whether to discover Dart tests at build time (host `flutter test`) and
   /// embed a manifest into the test bundle, so the native runner can skip the
@@ -340,7 +375,7 @@ class IOSAppOptions {
       ...['-derivedDataPath', '../build/ios_integ'],
       r'OTHER_SWIFT_FLAGS=$(inherited) -D PATROL_ENABLED',
       r'OTHER_LDFLAGS=$(inherited) -weak_framework XCTest -F$(PLATFORM_DIR)/Developer/Library/Frameworks -L$(PLATFORM_DIR)/Developer/usr/lib',
-      'OTHER_CFLAGS=\$(inherited) -D FULL_ISOLATION=${fullIsolation ? 1 : 0} -D CLEAR_PERMISSIONS=${clearIOSPermissions ? 1 : 0}',
+      'OTHER_CFLAGS=\$(inherited) -D FULL_ISOLATION=${fullIsolation ? 1 : 0} -D CLEAR_PERMISSIONS=${clearIOSPermissions ? 1 : 0} -D PATROL_SCREENSHOT_ON_FAILURE=${screenshotOnFailure ? 1 : 0}',
     ];
 
     return cmd;
@@ -350,14 +385,20 @@ class IOSAppOptions {
   /// invocation.
   ///
   /// When [onlyTesting] is non-empty, one `-only-testing` selector is emitted per
-  /// entry (`RunnerUITests/RunnerUITests/<selector>`), restricting the run to
-  /// those specific generated tests; otherwise the whole `RunnerUITests` class
-  /// runs. Per-test selectors require the static codegen (build-time discovery).
+  /// entry (`RunnerUITests/<selector>`, where a selector is `<class>/<method>`),
+  /// restricting the run to those specific generated tests.
+  ///
+  /// Otherwise the whole `RunnerUITests` class runs, except under
+  /// [staticRunner]: the generated tests then live in per-file subclasses, so the
+  /// run is left unrestricted and XCTest picks them all up (the base class holds
+  /// no tests). Per-test selectors require the static codegen (build-time
+  /// discovery).
   List<String> testWithoutBuildingInvocation(
     Device device, {
     required String xcTestRunPath,
     required String resultBundlePath,
     List<String> onlyTesting = const [],
+    bool staticRunner = false,
   }) {
     // Target simulators by their exact UDID. The previous
     // `platform=iOS Simulator,OS=$osVersion,name=$name` specifier failed to
@@ -375,14 +416,15 @@ class IOSAppOptions {
     final cmd = [
       ...['xcodebuild', 'test-without-building'],
       ...['-xctestrun', xcTestRunPath],
-      if (onlyTesting.isEmpty) ...[
-        '-only-testing',
-        'RunnerUITests/RunnerUITests',
-      ] else
+      if (onlyTesting.isNotEmpty)
         for (final selector in onlyTesting) ...[
           '-only-testing',
-          'RunnerUITests/RunnerUITests/$selector',
-        ],
+          'RunnerUITests/$selector',
+        ]
+      else if (!staticRunner) ...[
+        '-only-testing',
+        'RunnerUITests/RunnerUITests',
+      ],
       ...['-destination', destination],
       ...['-destination-timeout', _iosDestinationTimeoutSeconds()],
       ...['-resultBundlePath', resultBundlePath],

@@ -1,0 +1,5 @@
+# Test fixture that web_runner compiles with dart2js for its source-map tests
+# (#28). It is not patrol_plus code, so it opts out of the leancode_lint rules
+# it would otherwise inherit from packages/patrol_plus/analysis_options.yaml.
+linter:
+  rules: {}

@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  UPSTREAM_FORK_POINT: 4e19760bdbb498aac2c01d1a771543451e785e33
+  UPSTREAM_FORK_POINT: 6c5bf17b8fd37ac96a44a8f796dbbfd218ca6e4c
 
 jobs:
   apache-notice:

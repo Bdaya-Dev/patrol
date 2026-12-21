@@ -3,6 +3,7 @@ import 'package:e2e_app/applink_screen.dart';
 import 'package:e2e_app/at_finder_screen.dart';
 import 'package:e2e_app/camera_screen.dart';
 import 'package:e2e_app/external_app_screen.dart';
+import 'package:e2e_app/file_picker_screen.dart';
 import 'package:e2e_app/keys.dart';
 import 'package:e2e_app/loading_screen.dart';
 import 'package:e2e_app/location_screen.dart';
@@ -15,7 +16,11 @@ import 'package:e2e_app/overlay_screen.dart';
 import 'package:e2e_app/permissions_screen.dart';
 import 'package:e2e_app/scrolling_screen.dart';
 import 'package:e2e_app/webview_screen.dart';
+import 'package:flutter/foundation.dart';
+// package:material_ui needs Flutter 3.47+, above the supported minimum.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
@@ -69,8 +74,11 @@ class ExampleHomePage extends StatefulWidget {
 }
 
 class _ExampleHomePageState extends State<ExampleHomePage> {
+  static const _macosChannel = MethodChannel('pl.leancode.patrol.e2e/macos');
+
   final _appLinks = AppLinks();
   var _counter = 0;
+  String? _nativeAlertResult;
 
   void _incrementCounter([int value = 1]) {
     final newValue = _counter + value;
@@ -86,15 +94,25 @@ class _ExampleHomePageState extends State<ExampleHomePage> {
     });
   }
 
+  Future<void> _showNativeAlert() async {
+    final result = await _macosChannel.invokeMethod<String>('showAlert');
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _nativeAlertResult = result;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     _appLinks.uriLinkStream.listen((uri) {
       if (!context.mounted) {
         return;
       }
-      Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => ApplinkScreen(uri: uri)));
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (context) => ApplinkScreen(uri: uri)),
+      );
     });
 
     return Scaffold(
@@ -211,53 +229,63 @@ class _ExampleHomePageState extends State<ExampleHomePage> {
           ),
           TextButton(
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const LoadingScreen()),
+              MaterialPageRoute<void>(
+                builder: (context) => const LoadingScreen(),
+              ),
             ),
             child: const Text('Open loading screen'),
           ),
           TextButton(
             key: K.atFinderScreenButton,
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const AtFinderScreen()),
+              MaterialPageRoute<void>(
+                builder: (context) => const AtFinderScreen(),
+              ),
             ),
             child: const Text('Open at() finder screen'),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const LocationScreen()),
+              MaterialPageRoute<void>(
+                builder: (context) => const LocationScreen(),
+              ),
             ),
             child: const Text('Open location screen'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute<void>(builder: (_) => const MapScreen())),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (context) => const MapScreen()),
+            ),
             child: const Text('Open map screen'),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => const NotificationsScreen(),
+                builder: (context) => const NotificationsScreen(),
               ),
             ),
             child: const Text('Open notifications screen'),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const OverlayScreen()),
+              MaterialPageRoute<void>(
+                builder: (context) => const OverlayScreen(),
+              ),
             ),
             child: const Text('Open overlay screen'),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const ScrollingScreen()),
+              MaterialPageRoute<void>(
+                builder: (context) => const ScrollingScreen(),
+              ),
             ),
             child: const Text('Open scrolling screen'),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => const WebViewScreen(
+                builder: (context) => const WebViewScreen(
                   title: 'WebView (LeanCode)',
                   url: 'https://leancode.co',
                 ),
@@ -268,7 +296,7 @@ class _ExampleHomePageState extends State<ExampleHomePage> {
           TextButton(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => const WebViewScreen(
+                builder: (context) => const WebViewScreen(
                   title: 'WebView (Patrol docs)',
                   url: 'https://patrol.leancode.co',
                 ),
@@ -279,7 +307,7 @@ class _ExampleHomePageState extends State<ExampleHomePage> {
           TextButton(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => const WebViewScreen(
+                builder: (context) => const WebViewScreen(
                   title: 'WebView (StackOverflow)',
                   url: 'https://stackoverflow.com',
                 ),
@@ -290,46 +318,85 @@ class _ExampleHomePageState extends State<ExampleHomePage> {
           TextButton(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => const PermissionsScreen(),
+                builder: (context) => const WebViewScreen(
+                  title: 'WebView (offscreen content)',
+                  asset: 'assets/offscreen_content.html',
+                ),
+              ),
+            ),
+            child: const Text('Open webview (offscreen content)'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (context) => const PermissionsScreen(),
               ),
             ),
             child: const Text('Open permissions screen'),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const UsernamePage()),
+              MaterialPageRoute<void>(
+                builder: (context) => const UsernamePage(),
+              ),
             ),
             child: const Text('Open login flow screen'),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const OverflowScreen()),
+              MaterialPageRoute<void>(
+                builder: (context) => const OverflowScreen(),
+              ),
             ),
             child: const Text('Open overflow screen'),
           ),
           TextButton(
             key: K.cameraFeaturesButton,
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const CameraScreen()),
+              MaterialPageRoute<void>(
+                builder: (context) => const CameraScreen(),
+              ),
             ),
             child: const Text('Open camera related features'),
           ),
           TextButton(
             key: K.textfieldsScreenButton,
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const TextfieldsScreen()),
+              MaterialPageRoute<void>(
+                builder: (context) => const TextfieldsScreen(),
+              ),
             ),
             child: const Text('Open many textfields screen'),
+          ),
+          TextButton(
+            key: K.filePickerScreenButton,
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (context) => const FilePickerScreen(),
+              ),
+            ),
+            child: const Text('Open file picker screen'),
           ),
           TextButton(
             key: K.openExternalAppScreenButton,
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => const ExternalAppScreen(),
+                builder: (context) => const ExternalAppScreen(),
               ),
             ),
             child: const Text('Open external app screen'),
           ),
+          if (defaultTargetPlatform == TargetPlatform.macOS) ...[
+            TextButton(
+              key: K.showNativeAlertButton,
+              onPressed: _showNativeAlert,
+              child: const Text('Show native NSAlert'),
+            ),
+            Text(
+              key: K.nativeAlertResult,
+              'Native alert result: ${_nativeAlertResult ?? '-'}',
+            ),
+          ],
           Text('EXAMPLE_KEY: ${const String.fromEnvironment('EXAMPLE_KEY')}'),
         ],
       ),

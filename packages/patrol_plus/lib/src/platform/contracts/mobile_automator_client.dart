@@ -1,3 +1,4 @@
+// Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 //
 //  Generated code. Do not modify.
 //  source: schema.dart
@@ -9,7 +10,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import 'contracts.dart';
+import 'package:patrol_plus/src/platform/contracts/contracts.dart';
 
 class MobileAutomatorClientException implements Exception {
   MobileAutomatorClientException(this.statusCode, this.responseBody);

@@ -1,8 +1,4 @@
-## 5.7.0
-
- - **FEAT**(patrol_plus,patrol_cli_plus): auto-enable CanvasKit semantics for every web test ([#64](https://github.com/Bdaya-Dev/patrol/issues/64)). ([74406bfe](https://github.com/Bdaya-Dev/patrol/commit/74406bfe46346395c08401bb732273c3e6f0e35a))
- - **FEAT**(patrol_plus,patrol_cli_plus): deployed-URL smoke mode (--web-base-url) ([#62](https://github.com/Bdaya-Dev/patrol/issues/62)). ([5fc9cf7d](https://github.com/Bdaya-Dev/patrol/commit/5fc9cf7db899d9f13aecf5288224483fceb63c59))
-
+<!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
 - **FEAT**(patrol_cli_plus): add `--web-redact-artifacts` (default on;
@@ -10,6 +6,14 @@
   (repeatable, JSON array), and `--web-redact-color`. See `patrol_plus`'s
   matching Unreleased entry for what artifact secret redaction does and
   why.
+
+## 5.7.0
+
+ - **FEAT**(patrol_plus,patrol_cli_plus): auto-enable CanvasKit semantics for every web test ([#64](https://github.com/Bdaya-Dev/patrol/issues/64)). ([74406bfe](https://github.com/Bdaya-Dev/patrol/commit/74406bfe46346395c08401bb732273c3e6f0e35a))
+ - **FEAT**(patrol_plus,patrol_cli_plus): deployed-URL smoke mode (--web-base-url) ([#62](https://github.com/Bdaya-Dev/patrol/issues/62)). ([5fc9cf7d](https://github.com/Bdaya-Dev/patrol/commit/5fc9cf7db899d9f13aecf5288224483fceb63c59))
+
+## Unreleased
+
 - **FEAT**(patrol_cli_plus): deployed-URL smoke mode (F-URL) — add
   `--web-base-url` and `--web-smoke-flow-module`. `--web-base-url` skips
   building and serving a local Flutter web app and runs `patrol test` web
@@ -85,12 +89,85 @@
 
 ## Unreleased
 
-- Add `screenshot_on_failure` option to the pubspec's `patrol` section, forwarded to the app (via a dart-define) for `build` and `test` so patrol can capture native failure screenshots on Android device farms (e.g. BrowserStack, Firebase Test Lab). Not collected by `patrol develop`. Off by default. (#3222)
-- `patrol test` (Android) now pulls native screenshots (failure and on-demand) from the device into `<test-directory>/screenshots` after the run (override with `--screenshots-output-dir`), so they are available from local/emulator runs, not only device farms. (#3222)
-- Allow the latest `package_config` (3.x), `cli_completion` (0.6.x) and `pub_updater` (0.6.x), without raising the minimum Dart SDK. (#3225)
-- Fix an issue when building iOS tests from different directory than project's root - we were looking in a wrong place for .xctestrun file. (#3250)
-- Fix hot restart dying on flavored `patrol develop` — `flutter attach` has no `--flavor`. Regressed in 4.6.1. (#3223)
-- Fix flavored iOS `patrol develop` losing logs — they now come from Patrol's own stream. Simulator unchanged. (#2465)
+- Fix the generated test bundle not compiling when a test file is named after a Dart keyword or a name the bundle uses, e.g. `main.dart` or `Future.dart` with `test_file_suffix: .dart`. (#3328)
+- Replace `custom_lint` with `leancode_lint` 28, which runs as an analyzer plugin, and fix the new lint warnings. No behavior changes. (#3523)
+- When Chromium cannot be installed for web tests because the OS is newer than the Playwright
+  bundled with `patrol`, the error now says to update `patrol` and, on Ubuntu, which
+  `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE` value works as a fallback. On an Ubuntu older than 20.04 it
+  says the OS is too old instead.
+- Add native screenshots on iOS, collected by `patrol test` from the `.xcresult` into
+  `<test-directory>/screenshots`. Requires Xcode 16 or newer. See the
+  [docs](https://patrol.leancode.co/cli-commands/test#on-ios). (#3271)
+- Add `--record-video` on physical iOS devices: `patrol test` takes each test's recording from the
+  `.xcresult`, named and placed like on Android, on simulators too. Requires Xcode 16 or newer and
+  iOS 17 or newer; otherwise simulators are still recorded with `simctl`. `patrol develop` still
+  records simulators only. (#3289)
+- Warn when `--video-size` or `--video-bit-rate` is passed on iOS, where they have no effect. (#3289)
+- `patrol test-without-building` on Android now installs the `androidTestUtil` APKs (orchestrator,
+  test-services) from the last `patrol build android`, so tools that write through `TestStorage`,
+  such as allure-android, work on a fresh device. (#3427)
+- Fix Ctrl+C during a web `patrol test` being ignored until the web app finished building, after
+  which the run hung. It now stops the Flutter web server and exits at any phase of the run. (#3339)
+- Report a dead `flutter attach` or `flutter logs` in `patrol develop`. (#3234)
+
+## 4.10.0
+
+- Read coverage from runs with the test orchestrator's `clearPackageData:true` in
+  `patrol coverage pull`: it merges the per-test runs that `patrol` 4.12.0 or newer writes on
+  Android 12+, and no longer refuses those BrowserStack builds. A session that kept only the first
+  test's run (older Android) still fails. (#3359)
+- Fix `patrol develop --use-prebuilt-apks` failing with `flutter build bundle failed with code 64`
+  on projects with a flavor and a fresh checkout (as on CI): `--flavor` is no longer passed to
+  `flutter build bundle`, which has no such option. (#3297)
+
+## 4.9.0
+
+- Add `patrol coverage pull`, which splits the JaCoCo `.ec` coverage of a patrol Android run into a
+  standard `jacoco.exec` and a Dart `patrol_lcov.info`, merging duplicate records across tests and
+  shards. `--input <file or directory>` reads local `.ec` files (e.g. emulator.wtf or Firebase Test
+  Lab outputs), and `--browserstack-build-id` downloads them from BrowserStack. The Dart coverage
+  comes from `patrol` 4.11.0 or newer. See the
+  [docs](https://patrol.leancode.co/cli-commands/coverage). (#3066)
+- Run a server on the host during iOS simulator runs, which the experimental
+  `$.platform.ios.setFoldPosture` uses to fold a foldable simulator such as the iPhone Duo. Requires
+  `patrol` 4.11.0 or newer. (#3336)
+- Allow `equatable` 3.x by widening the constraint to `>=2.1.0 <4.0.0`, and require `patrol_log`
+  ^0.10.2, which allows it too. Resolution stays on 2.x until `cli_completion` supports 3.x. (#3322)
+- Fix `idevicesyslog` not being scoped to the device under test, so concurrent runs on a host with
+  several real iOS devices attached all streamed the same device's log, corrupting the step
+  display, `--show-flutter-logs` output and the test summary. (#3246)
+- Fix `--flutter-command` and `PATROL_FLUTTER_COMMAND` splitting quoted text on spaces, so a quoted
+  Flutter path with spaces works. Add `splitCommandLine` to the public API. (#3315)
+- Fix `patrol test` on web timing out when the Flutter web server serves https (set up with
+  `web_dev_config.yaml`): the server URL is now detected, and the readiness check accepts a
+  self-signed certificate from that server. (#3314)
+
+## 4.8.0
+
+- Build-time test discovery (experimental) now generates one native test class per Dart test file,
+  which renames every generated native test — regenerate any saved shard lists, native test filters
+  or dashboard mappings. Requires `patrol` 4.10.0 or newer. See the
+  [docs](https://patrol.leancode.co/documentation/ci/build-time-test-discovery).
+- Add `patrol build android --develop`, which builds the APKs a develop session needs so they can
+  be handed to another machine. (#3266)
+- Add `patrol develop --use-prebuilt-apks <dir>` (Android only), which runs a develop session
+  against those APKs instead of building with Gradle. (#3266)
+- Add support for a test file path in `--only`, which runs the whole file.
+- Add native screenshots on Android, enabled with `screenshot_on_failure` in the pubspec's `patrol`
+  section and collected by `patrol test` into `<test-directory>/screenshots`. Requires `patrol`
+  4.10.0 or newer. See the [docs](https://patrol.leancode.co/cli-commands/test#screenshots). (#3222)
+- Allow the latest `package_config`, `cli_completion` and `pub_updater`. (#3225)
+- Constrain `platform` below 3.2.0, which ships a non-backwards-compatible API. (#3288)
+- Report `--only` entries that match nothing instead of dropping them silently.
+- Report a `RunnerUITests.m` that disagrees with the build-time discovery setting, instead of
+  failing the build on a missing `.inc`.
+- Fix `patrolTargetPlatform` reporting the host's platform during build-time discovery. (#3241)
+- Fix `patrol develop` ignoring build-time test discovery.
+- Fix looking for the `.xctestrun` file in the wrong place when building iOS tests from outside the
+  project root. (#3250)
+- Fix hot restart dying on flavored `patrol develop`, which regressed in 4.6.1. (#3223)
+- Fix flavored iOS `patrol develop` losing logs on devices and failing on simulators. (#2465, #3279)
+- Fix `patrol develop` crashing on hosts whose terminal modes can't be changed. (#3278)
 
 ## 4.7.0
 
