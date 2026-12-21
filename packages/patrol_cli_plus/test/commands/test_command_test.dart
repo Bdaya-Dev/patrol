@@ -92,4 +92,82 @@ void main() {
       });
     },
   );
+
+  group('mergeRedactSelectorArgs', () {
+    test('is null when --web-redact-selector was not given', () {
+      expect(mergeRedactSelectorArgs([]), isNull);
+    });
+
+    test('passes a single array through', () {
+      expect(
+        mergeRedactSelectorArgs(['["[data-sensitive]"]']),
+        '["[data-sensitive]"]',
+      );
+    });
+
+    // A second use used to replace the first, so only #cvv was masked.
+    test('combines the arrays of every use, in order', () {
+      expect(
+        mergeRedactSelectorArgs(['["#iban"]', '["#cvv", "input[type=tel]"]']),
+        '["#iban","#cvv","input[type=tel]"]',
+      );
+    });
+
+    test('keeps selectors that contain commas whole', () {
+      expect(mergeRedactSelectorArgs(['["#a, #b"]']), '["#a, #b"]');
+    });
+
+    test('rejects a value that is not JSON', () {
+      expect(
+        () => mergeRedactSelectorArgs(['#iban']),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('#iban'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects JSON that is not an array of strings', () {
+      expect(
+        () => mergeRedactSelectorArgs(['{"selector": "#iban"}']),
+        throwsFormatException,
+      );
+      expect(() => mergeRedactSelectorArgs(['[1]']), throwsFormatException);
+    });
+  });
+
+  group('shouldWarnCustomFlowFillSteps', () {
+    test('warns for a custom auth flow module', () {
+      expect(
+        shouldWarnCustomFlowFillSteps(
+          authFlowModule: 'auth.ts',
+          smokeFlowModule: null,
+        ),
+        isTrue,
+      );
+    });
+
+    test('warns for a custom smoke flow module', () {
+      expect(
+        shouldWarnCustomFlowFillSteps(
+          authFlowModule: null,
+          smokeFlowModule: 'smoke.ts',
+        ),
+        isTrue,
+      );
+    });
+
+    test('stays quiet without a custom module', () {
+      expect(
+        shouldWarnCustomFlowFillSteps(
+          authFlowModule: null,
+          smokeFlowModule: null,
+        ),
+        isFalse,
+      );
+    });
+  });
 }

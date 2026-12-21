@@ -22,7 +22,11 @@
   logs a warning for this reason. Also fixed: an invalid
   `--web-redact-selector` entry now fails the run loudly instead of
   silently disabling masking for every selector, including the default
-  password one. Verified with a real-screenshot, real-pixel test
+  password one. The `--web-auth-flow` prelude also fills the password
+  without putting it into a Playwright step title, which the html report
+  would otherwise show as `Fill "<password>"`; a custom
+  `--web-auth-flow-module` or `--web-smoke-flow-module` that calls
+  `.fill()` on a secret still puts it there. Verified with a real-screenshot, real-pixel test
   (`sensitiveRedaction.browser.test.ts`) against a password input, a
   displayed-text secret, and a canvas-painted secret. On by default;
   disable with `--no-web-redact-artifacts`. New file:

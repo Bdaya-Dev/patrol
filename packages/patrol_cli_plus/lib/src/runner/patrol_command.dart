@@ -504,13 +504,16 @@ abstract class PatrolCommand extends Command<int> {
             'logs a warning for this reason. On by default; use '
             '--no-web-redact-artifacts to disable.',
       )
-      ..addOption(
+      ..addMultiOption(
         'web-redact-selector',
+        // Each value is a JSON array, whose selectors can contain commas.
+        splitCommas: false,
         help:
             'JSON array of additional CSS selectors to redact out of '
             'captured artifacts, beyond the built-in '
-            'input[type="password"]. Has no effect unless '
-            '--web-redact-artifacts is also set (the default).',
+            'input[type="password"]. Repeatable: the arrays of every use are '
+            'combined. Has no effect unless --web-redact-artifacts is also '
+            'set (the default).',
         valueHelp: '\'["[data-sensitive]", "input[type=\\"tel\\"]"]\'',
       )
       ..addOption(

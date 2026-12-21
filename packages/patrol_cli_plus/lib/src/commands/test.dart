@@ -1,5 +1,6 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:glob/glob.dart';
 import 'package:meta/meta.dart';
@@ -456,7 +457,9 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       errorDetection: boolArg('web-error-detection'),
       errorAllow: stringArg('web-error-allow'),
       redactArtifacts: boolArg('web-redact-artifacts'),
-      redactSelectors: stringArg('web-redact-selector'),
+      redactSelectors: mergeRedactSelectorArgs(
+        stringsArg('web-redact-selector'),
+      ),
       redactColor: stringArg('web-redact-color'),
       // Auto-enables CanvasKit semantics on every page before its test body
       // runs (see canvasKitSemantics.ts in web_runner). On by default; set
@@ -504,6 +507,18 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
         'action arguments and DOM snapshots verbatim -- '
         '--web-redact-artifacts only masks pixels in screenshots/video). '
         'Handle this trace file accordingly.',
+      );
+    }
+    if (shouldWarnCustomFlowFillSteps(
+      authFlowModule: webOpts.authFlowModule,
+      smokeFlowModule: webOpts.webSmokeFlowModule,
+    )) {
+      _logger.warn(
+        'A custom --web-auth-flow-module or --web-smoke-flow-module that types '
+        "a secret with Playwright's locator.fill() puts it in the html "
+        'report in plain text: every fill is a step titled Fill "<value>". '
+        'Set secret values from inside the page instead (see fillSecret in '
+        'web_runner/tests/authFlows/fillSecret.ts).',
       );
     }
 
@@ -825,3 +840,49 @@ bool shouldWarnTraceAuthFlowCombo({
       trace != 'off' &&
       (authFlow != null || authFlowModule != null || smokeFlowModule != null);
 }
+
+/// Combines every `--web-redact-selector` value into the single JSON array the
+/// web runner reads from `PATROL_WEB_REDACT_SELECTORS`.
+///
+/// The flag is repeatable. When it was a single-value option, a second use
+/// replaced the first without a warning, so `--web-redact-selector '["#iban"]'
+/// --web-redact-selector '["#cvv"]'` masked only `#cvv`. Returns null when the
+/// flag was not given. Throws a [FormatException] naming the bad value when one
+/// is not a JSON array of strings, so a typo fails the run instead of leaving
+/// a secret unmasked.
+@visibleForTesting
+String? mergeRedactSelectorArgs(List<String> values) {
+  if (values.isEmpty) {
+    return null;
+  }
+  final selectors = <String>[];
+  for (final value in values) {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(value);
+    } on FormatException {
+      throw FormatException(
+        '--web-redact-selector must be a JSON array of CSS selectors, '
+        'got: $value',
+      );
+    }
+    if (decoded is! List || decoded.any((selector) => selector is! String)) {
+      throw FormatException(
+        '--web-redact-selector must be a JSON array of CSS selectors, '
+        'got: $value',
+      );
+    }
+    selectors.addAll(decoded.cast<String>());
+  }
+  return jsonEncode(selectors);
+}
+
+/// Whether `patrol test` should warn that a custom auth or smoke flow module
+/// may leak secrets into the html report through `locator.fill()` step
+/// titles. The built-in `--web-auth-flow` prelude fills its password without
+/// one, so it does not trigger the warning.
+@visibleForTesting
+bool shouldWarnCustomFlowFillSteps({
+  required String? authFlowModule,
+  required String? smokeFlowModule,
+}) => authFlowModule != null || smokeFlowModule != null;

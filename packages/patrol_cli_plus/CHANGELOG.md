@@ -3,7 +3,8 @@
 
 - **FEAT**(patrol_cli_plus): add `--web-redact-artifacts` (default on;
   disable with `--no-web-redact-artifacts`), `--web-redact-selector`
-  (repeatable, JSON array), and `--web-redact-color`. See `patrol_plus`'s
+  (a JSON array; repeat the flag and the arrays are combined), and
+  `--web-redact-color`. See `patrol_plus`'s
   matching Unreleased entry for what artifact secret redaction does and
   why.
 
