@@ -34,23 +34,20 @@ class FakeLocator {
   }
 
   async fill(value: string, opts?: { timeout?: number }): Promise<void> {
+    const failure = this.page.failingSelectors.get(this.selector)
+    // fillSecret (used for the password) calls fill("") for the actionability
+    // wait, then sets the value with evaluate. The fake records that pair as
+    // one "fill" call, with the timeout fillSecret passed here.
+    if (value === "") {
+      this.pendingSecretFillTimeout = opts?.timeout
+      if (failure) throw new Error(failure)
+      return
+    }
     this.page.calls.push({ kind: "fill", selector: this.selector, value, timeout: opts?.timeout })
-    const failure = this.page.failingSelectors.get(this.selector)
     if (failure) throw new Error(failure)
   }
 
-  // fillSecret (used for the password) waits, focuses, then sets the value
-  // with evaluate. The fake records that sequence as one "fill" call, with the
-  // timeout fillSecret passed to waitFor.
   private pendingSecretFillTimeout?: number
-
-  async waitFor(opts?: { timeout?: number }): Promise<void> {
-    this.pendingSecretFillTimeout = opts?.timeout
-    const failure = this.page.failingSelectors.get(this.selector)
-    if (failure) throw new Error(failure)
-  }
-
-  async focus(): Promise<void> {}
 
   async evaluate(_fn: unknown, value: string): Promise<void> {
     this.page.calls.push({ kind: "fill", selector: this.selector, value, timeout: this.pendingSecretFillTimeout })
