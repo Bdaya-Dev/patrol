@@ -114,11 +114,21 @@ class TestCommand extends PatrolCommand {
     final testDirectory = config.testDirectory;
     final testFileSuffix = config.testFileSuffix;
 
+    // F-URL — deployed-URL smoke mode. Read this before any test-directory
+    // access: --web-base-url drives an already-deployed site directly, with
+    // no local Dart test suite to discover or bundle. A project adopting
+    // this flag may not even HAVE a patrol_test/integration_test directory
+    // (its tests may live elsewhere, or there may be none at all) — nothing
+    // below this should require one to exist.
+    final webBaseUrl = stringArg('web-base-url');
+
     final testFinder = _testFinderFactory.create(testDirectory);
     final excludes = stringsArg('exclude').toSet();
 
     final target = stringsArg('target');
-    final targets = target.isNotEmpty
+    final targets = webBaseUrl != null
+        ? const <String>[]
+        : target.isNotEmpty
         ? testFinder.findTests(target, testFileSuffix, excludes)
         : testFinder.findAllTests(
             excludes: excludes,
@@ -199,11 +209,23 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       return 1;
     }
 
+    // F-URL — deployed-URL smoke mode only makes sense for the web platform
+    // (there is no local app to skip building/serving on any other device).
+    if (webBaseUrl != null && !isWeb) {
+      _logger.err(
+        '--web-base-url is only supported when targeting the web platform.',
+      );
+      return 1;
+    }
+
     final entrypoint = _testBundler.getBundledTestFile(
       testDirectory,
       web: isWeb,
     );
-    if (boolArg('generate-bundle')) {
+    // No local Dart test suite to bundle in deployed-URL smoke mode (see the
+    // webBaseUrl guard on `targets` above — createTestBundle throws on an
+    // empty testFilePaths list, which `targets` always is here).
+    if (webBaseUrl == null && boolArg('generate-bundle')) {
       _testBundler.createTestBundle(
         testDirectory,
         targets,
@@ -243,6 +265,16 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       _logger.err(
         'Coverage requires a debug build. '
         'Please remove the --${buildMode.name} flag.',
+      );
+      return 1;
+    }
+
+    // Coverage needs the dart2js/DDC source maps from a LOCAL build, and
+    // --web-base-url intentionally skips building one.
+    if (webBaseUrl != null && coverageMode != CoverageMode.none) {
+      _logger.err(
+        '--coverage is not supported together with --web-base-url. '
+        'Please remove one of the two flags.',
       );
       return 1;
     }
@@ -348,6 +380,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       testServerPort: super.testServerPort,
       fullIsolation: boolArg('full-isolation'),
       clearIOSPermissions: boolArg('clear-permissions'),
+      screenshotOnFailure: config.screenshotOnFailure,
       emitTestManifest: emitTestManifest,
     );
 
@@ -421,6 +454,10 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       // in web_runner + web_test_backend PATROL_WEB_ERROR_* env forwarding).
       errorDetection: boolArg('web-error-detection'),
       errorAllow: stringArg('web-error-allow'),
+      // Auto-enables CanvasKit semantics on every page before its test body
+      // runs (see canvasKitSemantics.ts in web_runner). On by default; set
+      // to false via --no-web-auto-semantics.
+      autoSemantics: boolArg('web-auto-semantics'),
       // F-A cross-origin auth prelude. Null (the default) means no prelude
       // runs (see authFlows/oidc.ts in web_runner + web_test_backend
       // PATROL_WEB_AUTH_FLOW env forwarding).
@@ -434,6 +471,11 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       // PATROL_WEB_AUTH_FLOW_MODULE env forwarding). Mutually exclusive with
       // authFlow — enforced at web_runner setup time, not here.
       authFlowModule: stringArg('web-auth-flow-module'),
+      // F-URL deployed-URL smoke mode. Null (the default) means the normal
+      // local build-and-serve flow runs (see web_test_backend.dart's
+      // playwrightSpecFileFor + execute()).
+      webBaseUrl: webBaseUrl,
+      webSmokeFlowModule: stringArg('web-smoke-flow-module'),
     );
 
     // No need to build web app for testing. It's done in the execute method.
@@ -464,8 +506,9 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
         TargetPlatform.web => null,
       };
 
-      coverageFuture = _coverageTool
-          .run(
+      coverageFuture = () async {
+        try {
+          await _coverageTool.run(
             device: device,
             platform: device.targetPlatform,
             logger: _logger,
@@ -474,10 +517,11 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
             includeWorkspacePackages: coverageWorkspace,
             vmConnectionStream: vmStream,
             packagesRegExps: coveragePackages,
-          )
-          .catchError(
-            (Object e) => _logger.warn('Coverage collection failed: $e'),
           );
+        } on Object catch (err) {
+          _logger.warn('Coverage collection failed: $err');
+        }
+      }();
     }
 
     final allPassed = await _execute(
@@ -630,6 +674,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
           hideTestSteps: hideTestSteps,
           clearTestSteps: clearTestSteps,
           videoConfig: videoConfig,
+          screenshotsOutputDir: screenshotsOutputDir,
         );
         final bundleId = ios.bundleId;
         if (bundleId != null && uninstall) {

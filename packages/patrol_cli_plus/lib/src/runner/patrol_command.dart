@@ -228,15 +228,17 @@ abstract class PatrolCommand extends Command<int> {
     );
   }
 
-  /// Registers `--only`, which selects individual already-built tests by their
-  /// Dart name. Selection happens natively (the name is mapped to the generated
-  /// test method through the build-time manifest), so it needs no rebuild.
+  /// Registers `--only`, which selects already-built tests by their Dart name or
+  /// by test file. Selection happens natively (the entry is mapped to the
+  /// generated test method or class through the build-time manifest), so it needs
+  /// no rebuild.
   void usesOnlyOption() {
     argParser.addMultiOption(
       'only',
       help:
-          'Run only the test(s) with the given exact Dart name (as printed '
-          'during discovery). Repeatable; omit to run every built test.',
+          'Run only the given test(s): either the exact Dart name (as printed '
+          'during discovery) or the path of a test file, which runs that whole '
+          'file. Repeatable; omit to run every built test.',
       valueHelp: 'example_test logs in',
     );
   }
@@ -464,6 +466,19 @@ abstract class PatrolCommand extends Command<int> {
             '--web-error-allow to allowlist expected errors.',
         negatable: false,
       )
+      ..addFlag(
+        'web-auto-semantics',
+        defaultsTo: true,
+        help:
+            'Automatically enable the CanvasKit semantics/accessibility '
+            "tree on every page before a test's body runs, by dispatching a "
+            'click on the flt-semantics-placeholder host element Flutter '
+            'inserts for it. Closes a workaround every consumer of this '
+            'fork has had to hand-roll (the tree is otherwise off by '
+            'default, so queries like page.getByRole() see nothing). '
+            'A no-op on the HTML renderer, where real DOM already exists. '
+            'On by default; use --no-web-auto-semantics to disable.',
+      )
       ..addOption(
         'web-error-allow',
         help:
@@ -523,6 +538,34 @@ abstract class PatrolCommand extends Command<int> {
             'registration with an external email-code fetch). Mutually '
             'exclusive with --web-auth-flow.',
         valueHelp: 'patrol_test/ci/real_dev_register_flow.ts',
+      )
+      ..addOption(
+        'web-base-url',
+        help:
+            'Skip building and serving a local Flutter web app; run web '
+            'tests directly against this ALREADY-DEPLOYED URL instead (e.g. '
+            'a production site or a preview/staging deployment) — useful for '
+            'a canary that verifies the bundle a real hosting/CDN actually '
+            'serves. Because the deployed build was almost certainly not '
+            r'compiled with the Patrol test harness, native finders ($.tap() '
+            'etc.) are UNAVAILABLE in this mode. Patrol instead waits for the '
+            'Flutter engine to mount, auto-enables CanvasKit semantics, '
+            'applies --web-error-detection if set, and — if given — hands '
+            'the real Playwright page to --web-smoke-flow-module for '
+            'app-specific assertions. Mutually exclusive with running a '
+            'local Patrol test suite: --coverage is not supported together '
+            'with this flag.',
+        valueHelp: 'https://staging.example.com',
+      )
+      ..addOption(
+        'web-smoke-flow-module',
+        help:
+            "Path to a Node/TS module (exporting an async 'default' "
+            "function taking {page, log, baseUrl}, or a 'scenarios'/"
+            "'default' array of {name, run} entries) that drives "
+            'app-specific assertions against --web-base-url. Has no effect '
+            'unless --web-base-url is also set.',
+        valueHelp: 'patrol_test/ci/queue_smoke.ts',
       )
       ..addOption(
         'web-channel',
@@ -637,14 +680,17 @@ abstract class PatrolCommand extends Command<int> {
       ..addFlag(
         'record-video',
         help:
-            'Record video of the test execution (Android emulators and iOS '
-            'simulators). May also work on physical Android devices, '
-            'depending on the vendor. iOS physical devices are not '
-            'supported.',
+            'Record a video of each test case. Android: emulators, and '
+            'physical devices depending on the vendor. iOS: simulators and '
+            'physical devices; `patrol test` takes the recordings from the '
+            '`.xcresult` after the run (Xcode 16 and iOS 17 or newer; otherwise '
+            'simulators only), `patrol develop` records simulators only.',
       )
       ..addOption(
         'video-output-dir',
-        help: 'Directory to save recorded videos.',
+        help:
+            'Directory to save recorded videos. Defaults to '
+            '<test-directory>/videos.',
         valueHelp: 'path/to/videos',
       )
       ..addOption(
@@ -660,9 +706,10 @@ abstract class PatrolCommand extends Command<int> {
       ..addOption(
         'screenshots-output-dir',
         help:
-            'Directory to save native screenshots pulled from the device '
-            'after an Android `patrol test` run. Defaults to '
-            '<test-directory>/screenshots.',
+            'Directory to save native screenshots collected after a `patrol '
+            'test` run: pulled from the device on Android, and exported from '
+            'the `.xcresult` bundle on iOS (requires Xcode 16 or newer). '
+            'Defaults to <test-directory>/screenshots.',
         valueHelp: 'path/to/screenshots',
       );
   }

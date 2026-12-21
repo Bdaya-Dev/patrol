@@ -1,3 +1,4 @@
+# Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 name: check skills
 
 on:
@@ -7,6 +8,7 @@ on:
       - 'skills/**'
       - '.agents/skills/**'
       - '.claude/skills'
+      - 'packages/patrol_plus/skills'
       - 'tool/check_skills.sh'
       - '.github/workflows/check-skills.yaml'
 

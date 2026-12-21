@@ -1,40 +1,32 @@
+// Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
+import 'package:dispose_scope/dispose_scope.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:patrol_cli_plus/src/base/exceptions.dart';
 import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
-// BuildMode lives here, not in app_options.dart, which only consumes it.
+import 'package:patrol_cli_plus/src/devices.dart';
 import 'package:patrol_cli_plus/src/ios/ios_test_backend.dart';
 import 'package:patrol_cli_plus/src/runner/flutter_command.dart';
 import 'package:patrol_cli_plus/src/web/web_test_backend.dart';
 import 'package:test/test.dart';
 
-// An RP served at http://localhost cannot be conformance-tested for the
-// OpenID Connect implicit or hybrid flows at all. Dynamic Client Registration
-// 1.0 section 2: "Web Clients using the OAuth Implicit Grant Type MUST only
-// register URLs using the https scheme as redirect_uris; they MUST NOT use
-// localhost as the hostname." A conformance provider enforces this by refusing
-// the authorization request outright rather than redirecting.
-//
-// Flutter can satisfy both halves (`--web-tls-cert-path` /
-// `--web-tls-cert-key-path` and `--web-hostname`); patrol forwarded none of
-// them, so they were unreachable through `patrol test`.
-//
-// The two URL scans are the other half of the same feature. Forwarding the
-// flags without fixing them produces a WORSE failure than the one being fixed:
-// Flutter builds its URLs with the https scheme once TLS is on, an http-only
-// pattern never matches, and the run hangs to the server timeout with no error
-// instead of failing.
+import '../src/mocks.dart';
+import '../src/self_signed_certificate.dart';
 
-WebAppOptions _options({
-  String? certPath,
-  String? certKeyPath,
-  String? hostname,
-  String? resultsDir,
-  String? reportDir,
-}) => WebAppOptions(
-  flutter: const FlutterAppOptions(
+const _webDevice = Device(
+  name: 'Chrome',
+  id: 'chrome',
+  targetPlatform: TargetPlatform.web,
+  real: false,
+);
+
+const _options = WebAppOptions(
+  flutter: FlutterAppOptions(
     command: FlutterCommand('flutter'),
-    target: 'integration_test/app_test.dart',
+    target: 'patrol_test/app_test.dart',
     buildMode: BuildMode.debug,
     flavor: null,
     buildName: null,
@@ -42,294 +34,411 @@ WebAppOptions _options({
     dartDefines: {},
     dartDefineFromFilePaths: [],
   ),
-  webPort: 22433,
-  webTlsCertPath: certPath,
-  webTlsCertKeyPath: certKeyPath,
-  webHostname: hostname,
-  resultsDir: resultsDir,
-  reportDir: reportDir,
 );
 
 void main() {
-  group('buildFlutterWebRunArgs forwards the TLS flags', () {
-    test('both are passed through when set', () {
-      final args = buildFlutterWebRunArgs(
-        _options(certPath: '/certs/rp.pem', certKeyPath: '/certs/rp.key'),
-        useChrome: false,
-        develop: false,
-        coverageEnabled: false,
-      );
+  setUpAll(() => registerFallbackValue(ProcessSignal.sigterm));
 
-      expect(args, contains('--web-tls-cert-path=/certs/rp.pem'));
-      expect(args, contains('--web-tls-cert-key-path=/certs/rp.key'));
-      // The existing behaviour must survive the refactor.
-      expect(args, contains('--web-port=22433'));
-      expect(args, containsAllInOrder(['run', '-d', 'web-server']));
+  group('WebTestBackend.execute', () {
+    late DisposeScope parentDisposeScope;
+    late MockProcessManager processManager;
+    late MockProcess flutterProcess;
+    late Completer<int> flutterExitCode;
+    late WebTestBackend webTestBackend;
+
+    setUp(() {
+      parentDisposeScope = DisposeScope();
+      processManager = MockProcessManager();
+      flutterExitCode = Completer<int>();
+      flutterProcess = _killableProcess(flutterExitCode);
+      final logger = MockLogger();
+      when(() => logger.info(any())).thenReturn(null);
+      when(() => logger.detail(any())).thenReturn(null);
+
+      when(
+        () => processManager.start(any()),
+      ).thenAnswer((_) async => flutterProcess);
+
+      webTestBackend = WebTestBackend(
+        processManager: processManager,
+        parentDisposeScope: parentDisposeScope,
+        logger: logger,
+      );
     });
 
-    test('neither appears when unset', () {
-      final args = buildFlutterWebRunArgs(
-        _options(),
-        useChrome: false,
-        develop: false,
-        coverageEnabled: false,
-      );
+    test(
+      'stops the Flutter web server when interrupted while it builds',
+      () async {
+        final execution = webTestBackend.execute(_options, _webDevice);
+        await untilCalled(() => processManager.start(any()));
 
-      expect(args.where((a) => a.contains('tls')), isEmpty);
+        await parentDisposeScope.dispose();
+
+        await expectLater(execution, throwsA(isA<ToolInterrupted>()));
+        verify(() => flutterProcess.kill(any())).called(greaterThan(0));
+        verify(() => processManager.start(any())).called(1);
+      },
+    );
+
+    test('does not start the Flutter web server when interrupted before '
+        'execution', () async {
+      await parentDisposeScope.dispose();
+
+      await expectLater(
+        webTestBackend.execute(_options, _webDevice),
+        throwsA(isA<ToolInterrupted>()),
+      );
+      verifyNever(() => processManager.start(any()));
     });
 
-    test('a cert without its key is not forwarded half-configured', () {
-      // Flutter itself rejects a half-pair -- `HttpsConfig.parse`
-      // (flutter_tools/lib/src/web/devfs_config.dart) throws an ArgumentError,
-      // and `flutter run` routes both flags through it. So this guard is not
-      // preventing a silent http fallback; it is failing before a process is
-      // spawned, naming patrol's own option names rather than Flutter's, so
-      // the message points at the option the caller actually set.
-      expect(
-        () => buildFlutterWebRunArgs(
-          _options(certPath: '/certs/rp.pem'),
-          useChrome: false,
-          develop: false,
-          coverageEnabled: false,
-        ),
-        throwsA(isA<ArgumentError>()),
+    test('fails when Flutter exits with code 0 before serving', () async {
+      final execution = webTestBackend.execute(_options, _webDevice);
+      await untilCalled(() => processManager.start(any()));
+
+      flutterExitCode.complete(0);
+
+      await expectLater(
+        execution,
+        throwsA(contains('Flutter process exited unexpectedly with code 0')),
       );
     });
   });
 
-  group('buildFlutterWebRunArgs forwards the hostname', () {
-    // https alone is only half of the requirement. OpenID Connect Dynamic
-    // Client Registration 1.0 section 2: "Web Clients using the OAuth Implicit
-    // Grant Type MUST only register URLs using the https scheme as
-    // redirect_uris; they MUST NOT use localhost as the hostname." Serving on
-    // localhost therefore keeps an implicit/hybrid RP non-conformant even once
-    // TLS is on -- a conformance provider is entitled to reject it, and the
-    // suite checking only the scheme today does not make the registration
-    // legal.
-    test('the hostname is passed through when set', () {
-      final args = buildFlutterWebRunArgs(
-        _options(
-          hostname: 'rp.oidc.test',
-          certPath: '/certs/rp.pem',
-          certKeyPath: '/certs/rp.key',
-        ),
-        useChrome: false,
-        develop: false,
-        coverageEnabled: false,
+  group('playwrightUnsupportedPlatformHint', () {
+    test('suggests an update and the matching override on Ubuntu', () {
+      final hint = WebTestBackend.playwrightUnsupportedPlatformHint(
+        'Error: ERROR: Playwright does not support chromium on '
+        'ubuntu26.04-arm64\n    at Registry._installExecutables',
       );
 
-      expect(args, contains('--web-hostname=rp.oidc.test'));
-      // The hostname and the TLS pair have to survive together: the cert is
-      // issued for this name, and the redirect_uri origin is built from it.
-      expect(args, contains('--web-tls-cert-path=/certs/rp.pem'));
-      expect(args, contains('--web-port=22433'));
-    });
-
-    test('no hostname flag appears when unset', () {
-      final args = buildFlutterWebRunArgs(
-        _options(),
-        useChrome: false,
-        develop: false,
-        coverageEnabled: false,
-      );
-
-      // Flutter defaults to localhost; patrol must not force a hostname on
-      // callers that never asked for one.
-      expect(args.where((a) => a.startsWith('--web-hostname')), isEmpty);
-    });
-  });
-
-  group('the develop base-URL scan accepts TLS', () {
-    // Same http-only blindness as parseWebServerUrl, in the develop path's
-    // "Launching Chromium (url = ...)" line. Under TLS this never matched, so
-    // the captured base URL stayed null.
-    test('an https launch URL is recognised', () {
+      expect(hint, contains('cannot install Chromium on ubuntu26.04-arm64'));
+      expect(hint, contains('Update the patrol package'));
       expect(
-        parseLaunchingBaseUrl(
-          'Launching Chromium (url = https://rp.oidc.test:22433, id = chrome)',
-        ),
-        'https://rp.oidc.test:22433',
+        hint,
+        contains('PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-arm64'),
       );
     });
 
-    test('an http launch URL still is', () {
-      expect(
-        parseLaunchingBaseUrl(
-          'Launching Chromium (url = http://localhost:43185, id = chrome)',
-        ),
-        'http://localhost:43185',
+    test('says the OS is too old on Ubuntu older than 20.04', () {
+      final hint = WebTestBackend.playwrightUnsupportedPlatformHint(
+        'Playwright does not support chromium on ubuntu18.04-x64',
       );
+
+      expect(hint, contains('too old'));
+      expect(hint, isNot(contains('Update the patrol package')));
+      expect(hint, isNot(contains('PLAYWRIGHT_HOST_PLATFORM_OVERRIDE')));
     });
 
-    test('a line with no launch URL yields null', () {
-      expect(parseLaunchingBaseUrl('Flutter: some unrelated log line'), isNull);
-    });
-  });
-
-  group('the web server URL scan accepts TLS', () {
-    test('an https server URL is recognised', () {
-      expect(
-        parseWebServerUrl(
-          'lib/main.dart is being served at https://localhost:22433',
-        ),
-        'https://localhost:22433',
+    test('suggests only an update on other platforms', () {
+      final hint = WebTestBackend.playwrightUnsupportedPlatformHint(
+        'Playwright does not support chromium on <unknown>',
       );
+
+      expect(hint, contains('Update the patrol package'));
+      expect(hint, isNot(contains('PLAYWRIGHT_HOST_PLATFORM_OVERRIDE')));
     });
 
-    test('an http server URL still is', () {
+    test('returns null for an unrelated failure', () {
       expect(
-        parseWebServerUrl(
-          'lib/main.dart is being served at http://localhost:22433',
-        ),
-        'http://localhost:22433',
-      );
-    });
-
-    test('a line with no server URL yields null', () {
-      expect(parseWebServerUrl('Flutter: some unrelated log line'), isNull);
-    });
-
-    test('a ws:// devtools line is not mistaken for the server', () {
-      // The scan runs over every stdout line, and the DevTools notice arrives
-      // on the same stream.
-      expect(
-        parseWebServerUrl(
-          '[CHROME]: DevTools listening on ws://127.0.0.1:38861/devtools/browser/431953d3',
-        ),
+        WebTestBackend.playwrightUnsupportedPlatformHint('ECONNRESET'),
         isNull,
       );
     });
   });
 
-  group(
-    'resolveTestResultsDir/resolveTestReportDir anchor relative paths to the invoking cwd',
-    () {
-      test(
-        'a relative --web-results-dir resolves against Directory.current, not left bare',
-        () {
-          final resolved = resolveTestResultsDir(
-            _options(resultsDir: 'my-results'),
-          );
+  group('WebTestBackend.execute in the Playwright phase', () {
+    late DisposeScope parentDisposeScope;
+    late MockProcessManager processManager;
+    late MockLogger logger;
+    late MockProcess playwrightProcess;
+    late Completer<int> playwrightExitCode;
+    late Directory projectDir;
+    late WebTestBackend webTestBackend;
 
-          // Forwarding 'my-results' verbatim would have Playwright (whose own
-          // cwd is web_runner/, not the caller's project) resolve it there
-          // instead -- the exact bug this guards against.
-          expect(p.isAbsolute(resolved), isTrue);
-          expect(
-            resolved,
-            equals(p.join(Directory.current.path, 'my-results')),
-          );
-        },
+    /// A project whose package config resolves `patrol_plus` to a web_runner with
+    /// the files the backend requires.
+    Directory createProject() {
+      final dir = Directory.systemTemp.createTempSync('patrol_web_test_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      for (final file in [
+        'package.json',
+        'playwright.config.ts',
+        'tests/test.spec.ts',
+        'tests/develop.ts',
+        'tests/smokeTest.spec.ts',
+      ]) {
+        File('${dir.path}/patrol/web_runner/$file').createSync(recursive: true);
+      }
+      File('${dir.path}/.dart_tool/package_config.json')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          jsonEncode({
+            'configVersion': 2,
+            'packages': [
+              {
+                'name': 'patrol_plus',
+                'rootUri': Directory('${dir.path}/patrol').uri.toString(),
+                'packageUri': 'lib/',
+              },
+            ],
+          }),
+        );
+      return dir;
+    }
+
+    Future<void> execute() => IOOverrides.runZoned(
+      () => webTestBackend.execute(_options, _webDevice),
+      getCurrentDirectory: () => projectDir,
+    );
+
+    Future<Process> startPlaywright() => processManager.start(
+      any(that: contains('playwright')),
+      workingDirectory: any(named: 'workingDirectory'),
+      environment: any(named: 'environment'),
+      runInShell: any(named: 'runInShell'),
+    );
+
+    setUp(() {
+      parentDisposeScope = DisposeScope();
+      processManager = MockProcessManager();
+      logger = MockLogger();
+      when(() => logger.info(any())).thenReturn(null);
+      when(() => logger.detail(any())).thenReturn(null);
+      when(() => logger.warn(any())).thenReturn(null);
+      projectDir = createProject();
+
+      final flutterProcess = _killableProcess(
+        Completer<int>(),
+        stdout: 'lib/main.dart is being served at http://localhost:8080\n',
+      );
+      when(
+        () => processManager.start(any(that: contains('web-server'))),
+      ).thenAnswer((_) async => flutterProcess);
+      when(
+        () => processManager.run(
+          any(),
+          workingDirectory: any(named: 'workingDirectory'),
+          runInShell: any(named: 'runInShell'),
+        ),
+      ).thenAnswer((_) async => ProcessResult(0, 0, '', ''));
+
+      playwrightExitCode = Completer<int>();
+      playwrightProcess = _killableProcess(playwrightExitCode);
+
+      webTestBackend = _ReadyWebTestBackend(
+        processManager: processManager,
+        parentDisposeScope: parentDisposeScope,
+        logger: logger,
+      );
+    });
+
+    test(
+      'kills Playwright and reports the interrupt after the summary',
+      () async {
+        when(startPlaywright).thenAnswer((_) async => playwrightProcess);
+        final execution = execute();
+        await untilCalled(() => playwrightProcess.exitCode);
+        final interrupted = expectLater(
+          execution,
+          throwsA(isA<ToolInterrupted>()),
+        );
+
+        await parentDisposeScope.dispose();
+
+        await interrupted;
+        verify(() => playwrightProcess.kill(any())).called(1);
+        verify(
+          () => logger.info(any(that: contains('Test summary:'))),
+        ).called(1);
+      },
+    );
+
+    test('kills Playwright when interrupted while it starts', () async {
+      final playwrightStarted = Completer<Process>();
+      when(startPlaywright).thenAnswer((_) => playwrightStarted.future);
+      final execution = execute();
+      await untilCalled(startPlaywright);
+
+      await parentDisposeScope.dispose();
+      playwrightStarted.complete(playwrightProcess);
+
+      await expectLater(execution, throwsA(isA<ToolInterrupted>()));
+      verify(() => playwrightProcess.kill(any())).called(1);
+    });
+  });
+
+  group('extractWebServerUrl', () {
+    test('returns the http URL of the web server', () {
+      const line = 'lib/main.dart is being served at http://localhost:62133';
+      expect(
+        WebTestBackend.extractWebServerUrl(line),
+        'http://localhost:62133',
+      );
+    });
+
+    test('returns the https URL when the web server serves TLS', () {
+      const line =
+          '/project/test_bundle.dart is being served at https://localhost:8443';
+      expect(
+        WebTestBackend.extractWebServerUrl(line),
+        'https://localhost:8443',
+      );
+    });
+
+    test('returns null for a line without a URL', () {
+      const line = 'Launching test_bundle.dart on Web Server in debug mode...';
+      expect(WebTestBackend.extractWebServerUrl(line), isNull);
+    });
+
+    test('returns null for the DevTools websocket URL', () {
+      const line =
+          '[CHROME]: DevTools listening on '
+          'ws://127.0.0.1:38861/devtools/browser/431953d3-ef67-428f-9321';
+      expect(WebTestBackend.extractWebServerUrl(line), isNull);
+    });
+  });
+
+  group('verifyServerReady', () {
+    late MockLogger logger;
+    late WebTestBackend backend;
+
+    /// Starts a server on 127.0.0.1 that responds with 200, or redirects
+    /// requests for `/` to the URI that [redirect] returns for them. With
+    /// [secure], it serves https with a self-signed certificate.
+    Future<HttpServer> startServer({
+      bool secure = false,
+      Uri Function(Uri requestedUri)? redirect,
+    }) async {
+      final server = secure
+          ? await HttpServer.bindSecure(
+              InternetAddress.loopbackIPv4,
+              0,
+              selfSignedSecurityContext(),
+            )
+          : await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) {
+        if (redirect != null && request.uri.path == '/') {
+          request.response.redirect(redirect(request.requestedUri));
+        } else {
+          request.response.close();
+        }
+      });
+      return server;
+    }
+
+    setUp(() {
+      logger = MockLogger();
+      backend = WebTestBackend(
+        processManager: MockProcessManager(),
+        parentDisposeScope: DisposeScope(),
+        logger: logger,
+      );
+    });
+
+    /// Fails unless the check failed on the TLS handshake, so that any other
+    /// error (e.g. `localhost` not reaching the server) can't pass for it.
+    void expectCertificateRejected() => verify(
+      () => logger.detail(any(that: contains('HandshakeException'))),
+    ).called(1);
+
+    test('returns true for a responding http server', () async {
+      final server = await startServer();
+
+      expect(
+        await backend.verifyServerReady('http://127.0.0.1:${server.port}'),
+        isTrue,
+      );
+    });
+
+    test(
+      'accepts the self-signed certificate of the https server it checks',
+      () async {
+        final server = await startServer(secure: true);
+
+        expect(
+          await backend.verifyServerReady('https://127.0.0.1:${server.port}'),
+          isTrue,
+        );
+      },
+    );
+
+    test('follows a redirect to the same host and port', () async {
+      final server = await startServer(
+        secure: true,
+        redirect: (uri) => uri.replace(path: '/redirected'),
       );
 
-      test(
-        'a relative --web-report-dir resolves against Directory.current, not left bare',
-        () {
-          final resolved = resolveTestReportDir(
-            _options(reportDir: 'my-report'),
-          );
-
-          expect(p.isAbsolute(resolved), isTrue);
-          expect(resolved, equals(p.join(Directory.current.path, 'my-report')));
-        },
+      expect(
+        await backend.verifyServerReady('https://127.0.0.1:${server.port}'),
+        isTrue,
       );
+    });
 
-      test(
-        'an already-absolute --web-results-dir is passed through unchanged',
-        () {
-          final absolute = Platform.isWindows
-              ? r'C:\ci\artifacts\results'
-              : '/ci/artifacts/results';
+    test(
+      'rejects a self-signed certificate after a redirect to another host',
+      () async {
+        // The same server, reached as localhost instead of 127.0.0.1.
+        final server = await startServer(
+          secure: true,
+          redirect: (uri) =>
+              uri.replace(host: 'localhost', path: '/redirected'),
+        );
 
-          expect(
-            resolveTestResultsDir(_options(resultsDir: absolute)),
-            equals(absolute),
-          );
-        },
-      );
+        expect(
+          await backend.verifyServerReady('https://127.0.0.1:${server.port}'),
+          isFalse,
+        );
+        expectCertificateRejected();
+      },
+    );
 
-      test(
-        'unset --web-results-dir/--web-report-dir fall back to Directory.current defaults',
-        () {
-          expect(
-            resolveTestResultsDir(_options()),
-            equals('${Directory.current.path}/test-results'),
-          );
-          expect(
-            resolveTestReportDir(_options()),
-            equals('${Directory.current.path}/playwright-report'),
-          );
-        },
-      );
-    },
+    test(
+      'rejects a self-signed certificate after a redirect to another port',
+      () async {
+        final otherServer = await startServer(secure: true);
+        final server = await startServer(
+          secure: true,
+          redirect: (uri) => uri.replace(port: otherServer.port),
+        );
+
+        expect(
+          await backend.verifyServerReady('https://127.0.0.1:${server.port}'),
+          isFalse,
+        );
+        expectCertificateRejected();
+      },
+    );
+  });
+}
+
+MockProcess _killableProcess(Completer<int> exitCode, {String? stdout}) {
+  final process = MockProcess();
+  when(() => process.stdout).thenAnswer(
+    (_) => stdout == null
+        ? const Stream.empty()
+        : Stream<List<int>>.value(utf8.encode(stdout)),
   );
+  when(() => process.stderr).thenAnswer((_) => const Stream.empty());
+  when(() => process.exitCode).thenAnswer((_) => exitCode.future);
+  when(() => process.kill(any())).thenAnswer((invocation) {
+    final signal = invocation.positionalArguments.first as ProcessSignal;
+    if (!exitCode.isCompleted) {
+      exitCode.complete(-signal.signalNumber);
+    }
+    return true;
+  });
+  return process;
+}
 
-  group(
-    'nodeDependenciesUpToDate decides whether to skip npm install / playwright install',
-    () {
-      test(
-        'up to date: node_modules exists and the lockfile snapshot matches',
-        () {
-          expect(
-            nodeDependenciesUpToDate(
-              nodeModulesExists: true,
-              currentLockFileBytes: [1, 2, 3],
-              previousSnapshotBytes: [1, 2, 3],
-            ),
-            isTrue,
-          );
-        },
-      );
+class _ReadyWebTestBackend extends WebTestBackend {
+  _ReadyWebTestBackend({
+    required super.processManager,
+    required super.parentDisposeScope,
+    required super.logger,
+  });
 
-      test('needs install: lockfile content changed since the last snapshot '
-          '(e.g. patrol_plus itself was upgraded, pinning different deps)', () {
-        expect(
-          nodeDependenciesUpToDate(
-            nodeModulesExists: true,
-            currentLockFileBytes: [1, 2, 3],
-            previousSnapshotBytes: [9, 9, 9],
-          ),
-          isFalse,
-        );
-      });
-
-      test('needs install: node_modules is missing entirely', () {
-        expect(
-          nodeDependenciesUpToDate(
-            nodeModulesExists: false,
-            currentLockFileBytes: [1, 2, 3],
-            previousSnapshotBytes: [1, 2, 3],
-          ),
-          isFalse,
-        );
-      });
-
-      test(
-        'needs install: no prior snapshot (first run against this web_runner copy)',
-        () {
-          expect(
-            nodeDependenciesUpToDate(
-              nodeModulesExists: true,
-              currentLockFileBytes: [1, 2, 3],
-              previousSnapshotBytes: null,
-            ),
-            isFalse,
-          );
-        },
-      );
-
-      test('needs install: package-lock.json is missing', () {
-        // Never treat "no lockfile to compare" as "nothing changed" --
-        // absence must never read as up-to-date.
-        expect(
-          nodeDependenciesUpToDate(
-            nodeModulesExists: true,
-            currentLockFileBytes: null,
-            previousSnapshotBytes: [1, 2, 3],
-          ),
-          isFalse,
-        );
-      });
-    },
-  );
+  @override
+  Future<bool> verifyServerReady(String url, {String? tlsCertPath}) =>
+      Future.value(true);
 }

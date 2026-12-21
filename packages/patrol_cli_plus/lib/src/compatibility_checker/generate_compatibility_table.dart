@@ -1,9 +1,10 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 import 'dart:io';
+
 import 'package:path/path.dart' as path;
 import 'package:patrol_cli_plus/src/base/logger.dart';
+import 'package:patrol_cli_plus/src/compatibility_checker/version_compatibility.dart';
 import 'package:version/version.dart';
-import 'version_compatibility.dart';
 
 /// Generates a compatibility table in MDX format and saves it to both
 /// docs/documentation/compatibility-table.mdx and docs/compatibility-table.mdx
@@ -78,7 +79,8 @@ Future<void> generateCompatibilityTable() async {
     )
     ..writeln(
       '- The minimum Flutter version is required for both packages to work correctly',
-    );
+    )
+    ..write(_optInFeaturesSection);
 
   // Get the root directory of the project
   final currentDir = Directory.current;
@@ -102,3 +104,37 @@ Future<void> generateCompatibilityTable() async {
 void main() {
   generateCompatibilityTable();
 }
+
+/// Opt-in features ship as a matching pair of `patrol` and `patrol_cli_plus`
+/// changes, so they need a higher minimum than the open range in the table
+/// above. Enabling one on a version that lacks it fails the build rather than
+/// the compatibility check, so it can't be expressed as a table row — keep this
+/// list up to date by hand when such a feature lands.
+const _optInFeaturesSection = r'''
+
+## Opt-in features
+
+The table above is about general compatibility — it's what `patrol_cli_plus` checks
+before a run, and it covers the default, runtime-discovery flow.
+
+Some features are opt-in and ship as a matching pair of `patrol` and `patrol_cli_plus`
+changes, so they need a higher minimum than the table's open range. Enabling one
+on a version that doesn't have it fails the build (or silently does nothing)
+rather than failing the compatibility check, so those minimums are listed
+separately here:
+
+| Feature | Minimum `patrol_cli_plus` | Minimum `patrol` |
+|---------|----------------------|------------------|
+| [Build-time test discovery](/documentation/ci/build-time-test-discovery) — one native class per test file, `PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE` runner macro | 4.8.0 | 4.10.0 |
+| Build-time test discovery — first release, `PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BEGIN`/`_END` runner macro | 4.7.0 | 4.9.0 |
+| [Native screenshots on Android](/cli-commands/test#on-android) — `screenshot_on_failure`, `$.takeNativeScreenshot('tag')` | 4.8.0 | 4.10.0 |
+| [Native screenshots on iOS](/cli-commands/test#on-ios) — `screenshot_on_failure`, `$.takeNativeScreenshot('tag')`, extracted from the `.xcresult` by `patrol test` | Unreleased | Unreleased |
+| [Screenshots on web](/cli-commands/test#on-web) — `screenshot_on_failure`, `$.takeNativeScreenshot('tag')`, PNGs in the per-test Playwright output directory | 4.8.0 | 4.12.0 |
+| Foldable iOS simulators (experimental) — `$.platform.ios.setFoldPosture`, `$.platform.ios.setHingeAngle` | 4.9.0 | 4.11.0 |
+| Dart coverage on Android device farms — `PATROL_BS_COVERAGE`, [`patrol coverage pull`](/cli-commands/coverage) | 4.9.0 | 4.11.0 |
+| [Dart coverage with `clearPackageData:true`](/documentation/integrations/browserstack#dart-code-coverage-android) — per-test runs on Android 12+, merged by `patrol coverage pull` | 4.10.0 | 4.12.0 |
+
+The two build-time discovery rows are alternatives, not a range: the runner macro
+changed in the second one, so `patrol_cli_plus` 4.8.0 and newer no longer accept the
+`STATIC_BEGIN`/`_END` form. Use the newest pair.
+''';
