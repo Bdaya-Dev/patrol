@@ -3,6 +3,47 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-21
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`patrol_cli_plus` - `v5.7.1`](#patrol_cli_plus---v571)
+ - [`patrol_log_plus` - `v5.1.1`](#patrol_log_plus---v511)
+ - [`patrol_plus` - `v5.8.1`](#patrol_plus---v581)
+ - [`patrol_finders_plus` - `v5.1.1`](#patrol_finders_plus---v511)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `patrol_finders_plus` - `v5.1.1`
+
+---
+
+#### `patrol_cli_plus` - `v5.7.1`
+
+ - **FIX**: adapt fork code to the upstream sync. ([03a236ff](https://github.com/Bdaya-Dev/patrol/commit/03a236ff1adad0a22cd086b5febc30dd2f478ebf))
+
+#### `patrol_log_plus` - `v5.1.1`
+
+ - **FIX**: adapt fork code to the upstream sync. ([03a236ff](https://github.com/Bdaya-Dev/patrol/commit/03a236ff1adad0a22cd086b5febc30dd2f478ebf))
+
+#### `patrol_plus` - `v5.8.1`
+
+ - **FIX**(patrol_plus): correct the SwiftPM product comment and log the fix. ([28c2a5fa](https://github.com/Bdaya-Dev/patrol/commit/28c2a5fa1d7d9c6a103df0f4704bfefab10fcc23))
+ - **FIX**(patrol_plus): make desktop findElements return elements on Windows. ([29d41854](https://github.com/Bdaya-Dev/patrol/commit/29d4185439d2bafc201b8bb63fbe88eb015adcea))
+ - **FIX**: build the e2e app with Flutter 3.50 on iOS, macOS and Windows. ([e7a488a8](https://github.com/Bdaya-Dev/patrol/commit/e7a488a8c037f83f5d0c2ff9faae4663032b92c7))
+ - **FIX**: adapt fork code to the upstream sync. ([03a236ff](https://github.com/Bdaya-Dev/patrol/commit/03a236ff1adad0a22cd086b5febc30dd2f478ebf))
+
+
 ## 2026-10-27
 
 ### Changes
