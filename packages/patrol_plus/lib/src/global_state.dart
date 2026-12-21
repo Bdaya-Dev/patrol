@@ -1,6 +1,8 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 // This file wraps the Invoker API, which is internal to package:test.
 
+import 'dart:async';
+
 import 'package:patrol_plus/src/common.dart';
 
 /// We need [Group] to check test hierarchy.
@@ -103,6 +105,41 @@ bool get isCurrentTestFailureUnreported =>
 List<Object> get currentTestErrors => [
   for (final error in Invoker.current!.liveTest.errors) error.error,
 ];
+
+/// The errors the current test has failed with so far, with their stack
+/// traces.
+List<AsyncError> get currentTestAsyncErrors => [
+  ...Invoker.current!.liveTest.errors,
+];
+
+/// The failure details Patrol reports to the native runner and the CLI for a
+/// test that has finished.
+///
+/// [gathered] is what `PatrolBinding`'s `FlutterError.onError` override
+/// collected while the test ran. Some failures never reach that override: a
+/// test that times out, an error in `setUp`, an error reported after the test
+/// body completed. package:test still records those in the test's own errors,
+/// so [recorded] fills in when [gathered] is empty. Without it the native side
+/// gets no details at all, and Android reports only
+/// `AssertionError: Dart test failed: <name>` followed by `null`.
+String? failureDetails({
+  required bool passed,
+  required String? gathered,
+  required List<AsyncError> recorded,
+}) {
+  if (passed) {
+    return null;
+  }
+  if (gathered != null && gathered.isNotEmpty) {
+    return gathered;
+  }
+  if (recorded.isEmpty) {
+    return null;
+  }
+  return recorded
+      .map((error) => '${error.error}\n${error.stackTrace}'.trimRight())
+      .join('\n\n');
+}
 
 /// Whether [entry] runs: a test that is not skipped, or a group with such a
 /// test. The test explorer does not count.
