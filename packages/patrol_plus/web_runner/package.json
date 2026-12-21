@@ -7,16 +7,16 @@
     "format": "prettier --check .",
     "lint:fix": "eslint . --fix",
     "format:fix": "prettier --write .",
-    "test": "node --test --experimental-strip-types tests/filterByTags.test.ts tests/resolveLocale.test.ts tests/errorGate.test.ts tests/actions/resizeWindow.test.ts tests/actions/setLocale.test.ts tests/actions/inFlowSafety.browser.test.ts tests/zeroFillLcov.test.ts tests/coverageSummary.test.ts tests/sourceMapResolver.test.ts tests/coverageEntryFilter.test.ts tests/sourceMapResolver.dart2js.browser.test.ts tests/authFlows/oidc.test.ts tests/authFlows/sessionCache.test.ts tests/authFlows/module.test.ts tests/smokeFlow.test.ts"
+    "test": "node --test --experimental-strip-types tests/filterByTags.test.ts tests/resolveLocale.test.ts tests/errorGate.test.ts tests/actions/resizeWindow.test.ts tests/actions/setLocale.test.ts tests/actions/inFlowSafety.browser.test.ts tests/zeroFillLcov.test.ts tests/coverageSummary.test.ts tests/sourceMapResolver.test.ts tests/coverageEntryFilter.test.ts tests/sourceMapResolver.dart2js.browser.test.ts tests/authFlows/oidc.test.ts tests/authFlows/sessionCache.test.ts tests/authFlows/module.test.ts tests/smokeFlow.test.ts tests/canvasKitSemantics.test.ts"
   },
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@playwright/test": "1.56.0",
+    "@playwright/test": "1.61.1",
     "monocart-coverage-reports": "2.12.3",
     "pino": "9.14.0",
     "pino-pretty": "11.3.0",
-    "playwright": "1.56.0"
+    "playwright": "1.61.1"
   },
   "devDependencies": {
     "@leancodepl/eslint-config": "9.7.0",

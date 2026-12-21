@@ -1,5 +1,6 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
-import 'package:patrol_plus/src/platform/web/web_automator.dart' as web_automator;
+import 'package:patrol_plus/src/platform/web/web_automator.dart'
+    as web_automator;
 import 'package:patrol_plus/src/platform/web/web_automator_config.dart';
 
 /// An empty implementation of [web_automator.WebAutomator] for unsupported platforms.

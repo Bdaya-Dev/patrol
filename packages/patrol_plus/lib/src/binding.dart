@@ -6,19 +6,34 @@ import 'dart:io' as io;
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:patrol_log_plus/patrol_log.dart';
 import 'package:patrol_plus/patrol.dart';
+import 'package:patrol_plus/src/bs_coverage.dart';
+import 'package:patrol_plus/src/constants.dart' as constants;
 import 'package:patrol_plus/src/devtools_service_extensions/devtools_service_extensions.dart';
 import 'package:patrol_plus/src/global_state.dart' as global_state;
-import 'package:patrol_plus/src/platform/current.dart' as current_platform;
-
-import 'constants.dart' as constants;
 
 const _success = 'success';
 
 bool get _isDevelopMode => constants.hotRestartEnabled;
+
+/// Profile and release builds drop `toString()` from Flutter's own classes, so
+/// there [FlutterErrorDetails.toString] returns
+/// "Instance of 'FlutterErrorDetails'". Build the message from the exception
+/// and the stack trace instead.
+String _describeError(FlutterErrorDetails details) {
+  if (kDebugMode) {
+    return details.toString();
+  }
+
+  final stack = details.stack;
+  return stack == null
+      ? details.exceptionAsString()
+      : '${details.exceptionAsString()}\n$stack';
+}
 
 void _defaultPrintLogger(String message) {
   // TODO: Use a logger instead of print
@@ -60,93 +75,152 @@ class PatrolBinding extends LiveTestWidgetsFlutterBinding {
       _currentDartTest = global_state.currentTestFullName;
     });
 
+    if (_isDevelopMode) {
+      // The last patrolTest that runs reports the end of a develop run and
+      // keeps the app alive for Hot Restart. This does both when no test did:
+      // every test was skipped, or the last one is not a patrolTest. A failed
+      // setUpAll skips the tests of its group but still runs this.
+      tearDownAll(() async {
+        if (global_state.isDevelopRunOutcomeReported) {
+          return;
+        }
+        if (global_state.anyTestRuns && !global_state.didDevelopTestRun) {
+          PatrolLogWriter().log(
+            TestEntry(
+              name: '(setUpAll)',
+              status: TestEntryStatus.failure,
+              error: 'a setUpAll failed, so its tests did not run',
+            ),
+          );
+          global_state.markDevelopRunOutcomeReported();
+          return;
+        }
+        logDevelopRunEnd(PatrolLogWriter());
+        while (true) {
+          global_state.heartbeat();
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+      });
+    }
+
     tearDown(() async {
-      if (_isDevelopMode) {
-        // Sending results ends the test, which we don't want for Hot Restart
-        return;
-      }
-
-      final testName = global_state.currentTestIndividualName;
-      if (testName == 'patrol_test_explorer') {
-        return;
-      } else {
-        logger(
-          'tearDown(): count: ${_testResults.length}, results: $_testResults',
-        );
-      }
-
-      final nameOfRequestedTest = await patrolAppService.testExecutionRequested;
-
-      if (nameOfRequestedTest == _currentDartTest) {
-        if (const bool.fromEnvironment('COVERAGE_ENABLED')) {
-          try {
-            try {
-              final serviceInfo = await Service.getInfo();
-              final serverUri = serviceInfo.serverUri;
-              if (serverUri != null) {
-                final infoFile = io.File('/tmp/patrol_vm_service.json');
-                await infoFile.writeAsString(
-                  jsonEncode({'uri': serverUri.toString()}),
-                );
-                logger('Wrote VM service URI to ${infoFile.path}');
-              }
-            } catch (e) {
-              logger('VM service info file write skipped: $e');
-            }
-
-            final testCompleter = Completer<void>();
-
-            registerExtension('ext.patrol.coverageReady', (
-              method,
-              parameters,
-            ) async {
-              return ServiceExtensionResponse.result(jsonEncode({
-                'mainIsolateId': Service.getIsolateId(Isolate.current),
-              }));
-            });
-
-            registerExtension('ext.patrol.markTestCompleted', (
-              method,
-              parameters,
-            ) async {
-              testCompleter.complete();
-              return ServiceExtensionResponse.result(jsonEncode({}));
-            });
-
-            await testCompleter.future.timeout(
-              const Duration(seconds: 10),
-              onTimeout: () {
-                logger(
-                  'Coverage collection timed out after 10s — '
-                  'CoverageTool may not be connected. Proceeding.',
-                );
-              },
-            );
-          } catch (e) {
-            logger('Coverage protocol unavailable (web?): $e');
+      // _wrapTestBodyWithExceptionGatherer() intentionally leaves its
+      // FlutterError.onError override installed past the end of the test
+      // body: errors can still be reported asynchronously while the test
+      // framework tears down the widget tree (e.g. a widget's dispose()
+      // throwing, or an unmanaged RestorationBucket assertion firing once
+      // its owner is unmounted). package:test's own LiveTest result already
+      // reflects such late errors (see global_state.isCurrentTestPassing
+      // below), but until this callback runs, Patrol's _testResults map -
+      // used only to produce a human-readable `details` message - would
+      // have missed them, silently reporting `details: null` for a test
+      // that (correctly) failed. So we only stop gathering exceptions once
+      // we're done reading _testResults, right before returning.
+      try {
+        if (_isDevelopMode) {
+          if (!global_state.isInternalTestExplorer(
+            global_state.currentTestIndividualName,
+          )) {
+            global_state.markDevelopTestRan();
           }
+          _reportUnreportedDevelopFailure();
+          // Sending results ends the test, which we don't want for Hot Restart
+          return;
         }
 
-        logger(
-          'finished test $_currentDartTest. Will report its status back to the native side',
-        );
+        final testName = global_state.currentTestIndividualName;
+        if (testName == 'patrol_test_explorer') {
+          return;
+        } else {
+          logger(
+            'tearDown(): count: ${_testResults.length}, results: $_testResults',
+          );
+        }
 
-        final passed = global_state.isCurrentTestPassing;
-        logger(
-          'tearDown(): test "$testName" in group "$_currentDartTest", passed: $passed',
-        );
+        final nameOfRequestedTest =
+            await patrolAppService.testExecutionRequested;
 
-        await patrolAppService.markDartTestAsCompleted(
-          dartFileName: _currentDartTest!,
-          passed: passed,
-          details: _testResults[_currentDartTest!] is Failure
-              ? (_testResults[_currentDartTest!] as Failure?)?.details
-              : null,
-        );
-      } else {
-        logger(
-          'finished test $_currentDartTest, but it was not requested, so its status will not be reported back to the native side',
-        );
+        if (nameOfRequestedTest == _currentDartTest) {
+          if (const bool.fromEnvironment('COVERAGE_ENABLED')) {
+            try {
+              try {
+                final serviceInfo = await Service.getInfo();
+                final serverUri = serviceInfo.serverUri;
+                if (serverUri != null) {
+                  final infoFile = io.File('/tmp/patrol_vm_service.json');
+                  await infoFile.writeAsString(
+                    jsonEncode({'uri': serverUri.toString()}),
+                  );
+                  logger('Wrote VM service URI to ${infoFile.path}');
+                }
+              } catch (e) {
+                logger('VM service info file write skipped: $e');
+              }
+
+              final testCompleter = Completer<void>();
+
+              registerExtension('ext.patrol.coverageReady', (
+                method,
+                parameters,
+              ) async {
+                return ServiceExtensionResponse.result(
+                  jsonEncode({
+                    'mainIsolateId': Service.getIsolateId(Isolate.current),
+                  }),
+                );
+              });
+
+              registerExtension('ext.patrol.markTestCompleted', (
+                method,
+                parameters,
+              ) async {
+                testCompleter.complete();
+                return ServiceExtensionResponse.result(jsonEncode({}));
+              });
+
+              await testCompleter.future.timeout(
+                const Duration(seconds: 10),
+                onTimeout: () {
+                  logger(
+                    'Coverage collection timed out after 10s — '
+                    'CoverageTool may not be connected. Proceeding.',
+                  );
+                },
+              );
+            } catch (e) {
+              logger('Coverage protocol unavailable (web?): $e');
+            }
+          }
+
+          logger(
+            'finished test $_currentDartTest. Will report its status back to the native side',
+          );
+
+          final passed = global_state.isCurrentTestPassing;
+          logger(
+            'tearDown(): test "$testName" in group "$_currentDartTest", passed: $passed',
+          );
+
+          await BrowserStackCoverage.recordTestCompleted(
+            testName: testName,
+            testFilePath: _currentDartTest!,
+            passed: passed,
+          );
+
+          await patrolAppService.markDartTestAsCompleted(
+            dartFileName: _currentDartTest!,
+            passed: passed,
+            details: _testResults[_currentDartTest!] is Failure
+                ? (_testResults[_currentDartTest!] as Failure?)?.details
+                : null,
+          );
+        } else {
+          logger(
+            'finished test $_currentDartTest, but it was not requested, so its status will not be reported back to the native side',
+          );
+        }
+      } finally {
+        _stopGatheringExceptions();
       }
     });
   }
@@ -204,7 +278,33 @@ class PatrolBinding extends LiveTestWidgetsFlutterBinding {
   /// [Failure].
   final _testResults = <String, Object>{};
 
+  /// Restores whatever [FlutterError.onError] handler was installed before
+  /// [_wrapTestBodyWithExceptionGatherer] ran for the current test.
+  ///
+  /// Defaults to a no-op because in Hot Restart / develop mode
+  /// [_wrapTestBodyWithExceptionGatherer] is never invoked (see [runTest]).
+  void Function() _stopGatheringExceptions = () {};
+
   final DevtoolsServiceExtensions _serviceExtensions;
+
+  /// Logs the failure of a test whose body did not log it, such as one whose
+  /// `setUp` threw: `patrol mcp` ends a develop run on a failure entry.
+  void _reportUnreportedDevelopFailure() {
+    if (global_state.isInternalTestExplorer(
+          global_state.currentTestIndividualName,
+        ) ||
+        !global_state.isCurrentTestFailureUnreported) {
+      return;
+    }
+    PatrolLogWriter().log(
+      TestEntry(
+        name: global_state.currentTestFullName,
+        status: TestEntryStatus.failure,
+        error: global_state.currentTestErrors.join('\n'),
+      ),
+    );
+    global_state.markCurrentTestFailureReported();
+  }
 
   /// Temporary workaround for DevTools extension changing this value and not
   /// resetting it.
@@ -269,6 +369,12 @@ class PatrolBinding extends LiveTestWidgetsFlutterBinding {
 
   /// Wraps the test body with a function that gathers exceptions and reports
   /// them to the native side of Patrol.
+  ///
+  /// The installed [FlutterError.onError] override is deliberately *not*
+  /// restored when [testBody] returns: errors reported after that point but
+  /// before our `tearDown()` callback runs (e.g. during widget-tree
+  /// disposal) must still be captured, or [Failure.details] silently ends up
+  /// null for a test that otherwise correctly failed. See [_stopGatheringExceptions].
   Future<void> _wrapTestBodyWithExceptionGatherer(
     Future<void> Function() testBody,
   ) async {
@@ -276,12 +382,12 @@ class PatrolBinding extends LiveTestWidgetsFlutterBinding {
     FlutterError.onError = (details) {
       if (_currentDartTest case final testName?) {
         final previousDetails = switch (_testResults[testName]) {
-          Failure(:final details?) => FlutterErrorDetails(exception: details),
+          Failure(:final details?) => _describeError(
+            FlutterErrorDetails(exception: details),
+          ),
           _ => null,
         };
-        final detailsAsString = (kReleaseMode && current_platform.isIOS)
-            ? '${details.exceptionAsString()}\n${details.stack}'
-            : details.toString();
+        final detailsAsString = _describeError(details);
 
         _testResults[testName] = Failure(
           testName,
@@ -291,10 +397,9 @@ class PatrolBinding extends LiveTestWidgetsFlutterBinding {
         previousOnError?.call(details);
       }
     };
+    _stopGatheringExceptions = () => FlutterError.onError = previousOnError;
 
     await testBody();
-
-    FlutterError.onError = previousOnError;
   }
 
   @override
@@ -337,7 +442,7 @@ class PatrolBinding extends LiveTestWidgetsFlutterBinding {
                       child: Text(
                         _currentDartTest!,
                         textDirection: TextDirection.ltr,
-                        style: const TextStyle(color: Colors.red),
+                        style: const TextStyle(color: Color(0xFFF44336)),
                       ),
                     ),
                   );

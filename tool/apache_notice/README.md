@@ -43,7 +43,7 @@ Full flags:
 --fix                   Insert missing headers and (re)write NOTICE.md files.
 --repo <path>           Path into the repo to operate on (default: cwd).
 --fork-point <sha>      Commit the fork diverged from upstream at.
-                        (default: 4e19760bdbb498aac2c01d1a771543451e785e33)
+                        (default: 6c5bf17b8fd37ac96a44a8f796dbbfd218ca6e4c)
 --attribution <name>    Attribution name for headers/NOTICE text.
                         (default: Bdaya-Dev)
 ```

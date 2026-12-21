@@ -27,6 +27,7 @@ void main() {
     test('runs only the explorer test and forwards the dart-defines', () {
       final invocation = flutterOptions.toFlutterTestDiscoveryInvocation(
         manifestOutputPath: '/tmp/manifest.json',
+        targetPlatform: TargetPlatform.iOS,
       );
 
       expect(
@@ -44,9 +45,34 @@ void main() {
           'PATROL_TEST_DISCOVERY=true',
           '--dart-define',
           'PATROL_MANIFEST_OUTPUT=/tmp/manifest.json',
+          // The run happens on the host, so the bundle is told which platform
+          // it's discovering for (this backs `patrolTargetPlatform`).
+          '--dart-define',
+          'PATROL_TEST_DISCOVERY_PLATFORM=ios',
           '--dart-define',
           'TARGET_ENV=staging',
         ]),
+      );
+    });
+
+    test('reports the platform each backend builds for', () {
+      String platformDefine(TargetPlatform targetPlatform) {
+        final invocation = flutterOptions.toFlutterTestDiscoveryInvocation(
+          manifestOutputPath: '/tmp/manifest.json',
+          targetPlatform: targetPlatform,
+        );
+        return invocation.firstWhere(
+          (arg) => arg.startsWith('PATROL_TEST_DISCOVERY_PLATFORM='),
+        );
+      }
+
+      expect(
+        platformDefine(TargetPlatform.android),
+        'PATROL_TEST_DISCOVERY_PLATFORM=android',
+      );
+      expect(
+        platformDefine(TargetPlatform.macOS),
+        'PATROL_TEST_DISCOVERY_PLATFORM=macos',
       );
     });
   });
@@ -124,6 +150,48 @@ void main() {
           ]),
         );
       });
+    });
+
+    test('appends the androidTestUtil export when requested', () {
+      const flutterOpts = FlutterAppOptions(
+        command: flutterCommand,
+        target: '/app/patrol_test/app_test.dart',
+        buildMode: BuildMode.debug,
+        flavor: null,
+        buildName: null,
+        buildNumber: null,
+        dartDefines: {},
+        dartDefineFromFilePaths: [],
+      );
+      options = const AndroidAppOptions(
+        flutter: flutterOpts,
+        appServerPort: 1,
+        testServerPort: 2,
+        uninstall: true,
+      );
+
+      final invocation = options.toGradleAssembleTestInvocation(
+        isWindows: false,
+        testUtilExport: (
+          initScript: '/app/build/patrol/export.gradle',
+          outputDir: '/app/build/patrol/android_test_util',
+        ),
+      );
+      expect(
+        invocation,
+        equals([
+          './gradlew',
+          ':app:assembleDebugAndroidTest',
+          '-Ptarget=/app/patrol_test/app_test.dart',
+          '-Papp-server-port=1',
+          '-Ptest-server-port=2',
+          '-Ppatrol-enabled=true',
+          ':app:patrolExportAndroidTestUtil',
+          '--init-script',
+          '/app/build/patrol/export.gradle',
+          '-Ppatrol-test-util-dir=/app/build/patrol/android_test_util',
+        ]),
+      );
     });
 
     group('correctly encodes customized invocation', () {
@@ -517,7 +585,7 @@ void main() {
               ...['-derivedDataPath', '../build/ios_integ'],
               r'OTHER_SWIFT_FLAGS=$(inherited) -D PATROL_ENABLED',
               r'OTHER_LDFLAGS=$(inherited) -weak_framework XCTest -F$(PLATFORM_DIR)/Developer/Library/Frameworks -L$(PLATFORM_DIR)/Developer/usr/lib',
-              r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=0 -D CLEAR_PERMISSIONS=0',
+              r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=0 -D CLEAR_PERMISSIONS=0 -D PATROL_SCREENSHOT_ON_FAILURE=0',
             ]),
           );
         });
@@ -604,7 +672,7 @@ void main() {
               ...['-derivedDataPath', '../build/ios_integ'],
               r'OTHER_SWIFT_FLAGS=$(inherited) -D PATROL_ENABLED',
               r'OTHER_LDFLAGS=$(inherited) -weak_framework XCTest -F$(PLATFORM_DIR)/Developer/Library/Frameworks -L$(PLATFORM_DIR)/Developer/usr/lib',
-              r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=0 -D CLEAR_PERMISSIONS=0',
+              r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=0 -D CLEAR_PERMISSIONS=0 -D PATROL_SCREENSHOT_ON_FAILURE=0',
             ]),
           );
         });
@@ -660,6 +728,7 @@ void main() {
           testServerPort: 8081,
           appServerPort: 8082,
           fullIsolation: true,
+          screenshotOnFailure: true,
         );
       });
 
@@ -700,7 +769,7 @@ void main() {
             ...['-derivedDataPath', '../build/ios_integ'],
             r'OTHER_SWIFT_FLAGS=$(inherited) -D PATROL_ENABLED',
             r'OTHER_LDFLAGS=$(inherited) -weak_framework XCTest -F$(PLATFORM_DIR)/Developer/Library/Frameworks -L$(PLATFORM_DIR)/Developer/usr/lib',
-            r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=1 -D CLEAR_PERMISSIONS=0',
+            r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=1 -D CLEAR_PERMISSIONS=0 -D PATROL_SCREENSHOT_ON_FAILURE=1',
           ]),
         );
       });
@@ -830,7 +899,7 @@ void main() {
           iosSimulatorDevice,
           xcTestRunPath: 'some.xctestrun',
           resultBundlePath: '',
-          onlyTesting: ['testA', 'testB'],
+          onlyTesting: ['RunnerUITests/testA', 'RunnerUITests/testB'],
         );
 
         expect(
@@ -846,6 +915,49 @@ void main() {
           ]),
         );
       });
+    });
+
+    const realDevice = Device(
+      name: 'iPhone',
+      id: iosDeviceId,
+      targetPlatform: TargetPlatform.iOS,
+      real: true,
+    );
+
+    test('one -only-testing per selector, target-prefixed', () {
+      final invocation = options.testWithoutBuildingInvocation(
+        realDevice,
+        xcTestRunPath: 'run.xctestrun',
+        resultBundlePath: '',
+        onlyTesting: [
+          'PatrolGeneratedTests_example_test',
+          'PatrolGeneratedTests_app_test/test_taps',
+        ],
+        staticRunner: true,
+      );
+
+      expect(
+        invocation,
+        containsAllInOrder(<String>[
+          '-only-testing',
+          'RunnerUITests/PatrolGeneratedTests_example_test',
+          '-only-testing',
+          'RunnerUITests/PatrolGeneratedTests_app_test/test_taps',
+        ]),
+      );
+      // The base class holds no tests, so it must not be selected.
+      expect(invocation, isNot(contains('RunnerUITests/RunnerUITests')));
+    });
+
+    test('static runner with nothing selected leaves the run unrestricted', () {
+      final invocation = options.testWithoutBuildingInvocation(
+        realDevice,
+        xcTestRunPath: 'run.xctestrun',
+        resultBundlePath: '',
+        staticRunner: true,
+      );
+
+      expect(invocation, isNot(contains('-only-testing')));
     });
   });
 
@@ -1217,6 +1329,33 @@ void main() {
       });
     });
 
+    group('carries the auto-semantics config for the Playwright runner', () {
+      const flutterOpts = FlutterAppOptions(
+        command: flutterCommand,
+        target: 'patrol_test/app_test.dart',
+        buildMode: BuildMode.profile,
+        flavor: null,
+        buildName: null,
+        buildNumber: null,
+        dartDefines: {},
+        dartDefineFromFilePaths: [],
+      );
+
+      test('autoSemantics defaults to true (on by default)', () {
+        options = const WebAppOptions(flutter: flutterOpts);
+        expect(options.autoSemantics, isTrue);
+      });
+
+      test('autoSemantics is carried through (from '
+          '--no-web-auto-semantics)', () {
+        options = const WebAppOptions(
+          flutter: flutterOpts,
+          autoSemantics: false,
+        );
+        expect(options.autoSemantics, isFalse);
+      });
+    });
+
     group('carries the cross-origin auth-flow spec for the Playwright '
         'runner (F-A)', () {
       const flutterOpts = FlutterAppOptions(
@@ -1344,17 +1483,17 @@ void main() {
         dartDefineFromFilePaths: [],
       );
 
-      test(
-        'omits unset options (only the always-on error-gate flag remains)',
-        () {
-          options = const WebAppOptions(flutter: flutterOpts);
+      test('omits unset options (only the always-on flags remain)', () {
+        options = const WebAppOptions(flutter: flutterOpts);
 
-          expect(
-            options.toEnvironmentVariables(),
-            equals({'PATROL_WEB_ERROR_DETECTION': 'false'}),
-          );
-        },
-      );
+        expect(
+          options.toEnvironmentVariables(),
+          equals({
+            'PATROL_WEB_ERROR_DETECTION': 'false',
+            'PATROL_WEB_AUTO_SEMANTICS': 'true',
+          }),
+        );
+      });
 
       test('includes only the options that were set', () {
         options = const WebAppOptions(
@@ -1371,6 +1510,7 @@ void main() {
             'PATROL_WEB_HEADLESS': 'true',
             'PATROL_WEB_CHANNEL': 'chrome',
             'PATROL_WEB_ERROR_DETECTION': 'false',
+            'PATROL_WEB_AUTO_SEMANTICS': 'true',
           }),
         );
       });
@@ -1417,6 +1557,7 @@ void main() {
           grepInvert: '@slow',
           errorDetection: true,
           errorAllow: 'is unimplemented,UNIMPLEMENTED',
+          autoSemantics: false,
           authFlow: '{"loginUrlPattern":"https://idp.example"}',
           authStateFile: '.patrol_auth_state.json',
           authFlowModule: 'patrol_test/ci/flow.ts',
@@ -1467,6 +1608,7 @@ void main() {
             'PATROL_WEB_GREP_INVERT': '@slow',
             'PATROL_WEB_ERROR_DETECTION': 'true',
             'PATROL_WEB_ERROR_ALLOW': 'is unimplemented,UNIMPLEMENTED',
+            'PATROL_WEB_AUTO_SEMANTICS': 'false',
             'PATROL_WEB_AUTH_FLOW': '{"loginUrlPattern":"https://idp.example"}',
             'PATROL_WEB_AUTH_STATE_FILE': '.patrol_auth_state.json',
             'PATROL_WEB_AUTH_FLOW_MODULE': 'patrol_test/ci/flow.ts',

@@ -6,18 +6,14 @@ Copyright 2021 LeanCode Sp. z o.o.
 
 This is an independent fork maintained by Bdaya-Dev and is not maintained, supported, or endorsed by LeanCode.
 
-Fork point: 4e19760bdbb498aac2c01d1a771543451e785e33 (upstream master, 2026-08-31).
+Fork point: 6c5bf17b8fd37ac96a44a8f796dbbfd218ca6e4c (upstream master, 2026-12-18).
 
 ## Modified files
 
 - CHANGELOG.md (notice in file)
 - README.md (notice in file)
-- lib/src/entries/config_entry.dart (notice in file)
+- example/patrol_log_example.dart (notice in file)
 - lib/src/entries/entry.dart (notice in file)
-- lib/src/entries/error_entry.dart (notice in file)
-- lib/src/entries/log_entry.dart (notice in file)
-- lib/src/entries/test_entry.dart (notice in file)
-- lib/src/entries/warning_entry.dart (notice in file)
 - lib/src/patrol_log_reader.dart (notice in file)
 - lib/src/patrol_log_writer.dart (notice in file)
 - lib/src/patrol_single_test_entry.dart (notice in file)

@@ -1,3 +1,4 @@
+<!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## 5.1.0
 
  - **FEAT**: sync upstream leancodepl/patrol to 4e19760bd (2026-08-31) ([#53](https://github.com/Bdaya-Dev/patrol/issues/53)). ([68a4712d](https://github.com/Bdaya-Dev/patrol/commit/68a4712d08a74c013499d2ba9f77a6271023efa5))
@@ -15,6 +16,16 @@
 
 - Fork of `patrol_log` as `patrol_log_plus` for independent pub.dev publishing.
 - Bump version to 5.0.0 to align with the patrol_plus ecosystem.
+
+## Unreleased
+
+- Replace `custom_lint` with `leancode_lint` 28, which runs as an analyzer plugin, and fix the new lint warnings. No behavior changes. (#3523)
+
+## 0.10.2
+
+- Allow `equatable` 3.x by widening the constraint to `>=2.1.0 <4.0.0`. Apps still on `equatable` 2.x keep resolving. (#3322)
+- Add an example that pipes `PatrolLogWriter` output into `PatrolLogReader`. (#3324)
+- Remove `@override` from `Entry` subclasses' `fromJson` factories, which Dart 3.13 reports as `invalid_annotation_target`. (#3324)
 
 ## 0.10.1
 
