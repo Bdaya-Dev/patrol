@@ -6,6 +6,18 @@
   output (`stats.{expected,unexpected,flaky,skipped}`) instead of
   `PATROL_LOG`-derived counts alone. See `patrol_plus`'s matching Unreleased
   entry for the full rationale and live repro.
+- **FIX**(patrol_cli_plus): a relative `--web-results-dir` or `--web-report-dir` now resolves
+  against the directory you run `patrol_plus test` from. Before, Playwright resolved it against
+  its own `web_runner/` directory inside the pub cache.
+- **BREAKING**(patrol_cli_plus): with `--web-reporter json` or `junit`, the reports are now
+  written to `<report-dir>-machine-reports/results.json` and `results.xml` (by default
+  `playwright-report-machine-reports/`), next to the html report folder instead of inside it.
+  The html reporter clears its own folder when it finishes, which used to delete them. Point any
+  CI step that collects `playwright-report/results.xml` at the new path.
+- **FIX**(patrol_cli_plus): `npm install` in the web runner is skipped when its
+  `package-lock.json` is unchanged since the last successful install.
+  `npx playwright install chromium` still runs every time; it returns at once when the browser
+  is already installed.
 
 ## 5.7.0
 

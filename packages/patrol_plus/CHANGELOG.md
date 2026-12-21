@@ -12,6 +12,9 @@
   completes (logging success) followed by a throwing `test.afterEach`
   reports Playwright's `stats.unexpected: 1`, which a `PATROL_LOG`-only
   reader would have missed entirely.
+- **BREAKING**(patrol_plus): the web runner writes the json and junit reports to
+  `<report-dir>-machine-reports/` instead of inside the html report folder, which the html
+  reporter clears when it finishes. See patrol_cli_plus's entry for the paths.
 - **FIX**(patrol_plus): apps that build with Swift Package Manager failed to resolve packages
   with `product 'patrol-plus' required by package 'fluttergeneratedpluginswiftpackage' ... not
   found in package 'patrol_plus'`, because Flutter links a plugin's SwiftPM product by its
