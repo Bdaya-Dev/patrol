@@ -357,4 +357,36 @@ void main() {
       });
     },
   );
+
+  group('nodeSetupCommands', () {
+    // A restored pub cache keeps web_runner/node_modules and its lockfile
+    // snapshot, but the Playwright browser lives in ms-playwright (or
+    // PLAYWRIGHT_BROWSERS_PATH), which a fresh runner may not have. Skipping
+    // the browser install with npm install left launch failing with
+    // "Executable doesn't exist".
+    test(
+      'still installs the Playwright browser when npm deps are up to date',
+      () {
+        expect(nodeSetupCommands(npmDependenciesUpToDate: true), [
+          ['npx', 'playwright', 'install', 'chromium'],
+        ]);
+      },
+    );
+
+    test('runs npm install first, then the browser install, otherwise', () {
+      expect(nodeSetupCommands(npmDependenciesUpToDate: false), [
+        ['npm', 'install'],
+        ['npx', 'playwright', 'install', 'chromium'],
+      ]);
+    });
+  });
+
+  group('machineReportsDirFor', () {
+    test('is a sibling of the html report folder, not inside it', () {
+      expect(
+        machineReportsDirFor('/ci/playwright-report'),
+        '/ci/playwright-report-machine-reports',
+      );
+    });
+  });
 }

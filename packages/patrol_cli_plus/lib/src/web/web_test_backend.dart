@@ -55,6 +55,28 @@ String resolveTestReportDir(WebAppOptions options) {
       : '${Directory.current.path}/playwright-report';
 }
 
+/// Where the json and junit reporters write, mirroring
+/// `machineReportsDirFor` in `web_runner/tests/reporterConfig.ts`: a sibling
+/// of the html report folder, because the html reporter wipes its own folder
+/// when it finishes.
+@visibleForTesting
+String machineReportsDirFor(String reportDir) => '$reportDir-machine-reports';
+
+/// The commands `_ensureNodeDependencies` runs, in order.
+///
+/// `npm install` is skipped when [npmDependenciesUpToDate]. `npx playwright
+/// install chromium` always runs: it returns at once when the browser is
+/// already installed, and the browser lives outside `web_runner/` (in
+/// `ms-playwright` or `PLAYWRIGHT_BROWSERS_PATH`), so an up-to-date
+/// `node_modules` says nothing about it. A restored pub cache on a fresh CI
+/// runner has the first without the second.
+@visibleForTesting
+List<List<String>> nodeSetupCommands({required bool npmDependenciesUpToDate}) =>
+    [
+      if (!npmDependenciesUpToDate) ['npm', 'install'],
+      ['npx', 'playwright', 'install', 'chromium'],
+    ];
+
 /// The `flutter run` command line that serves the app under test.
 ///
 /// Extracted from [WebTestBackend] so the flag set can be asserted without
@@ -854,7 +876,7 @@ class WebTestBackend {
         'PATROL_TEST_RESULTS_DIR': testResultsDir,
         'PATROL_TEST_REPORT_DIR': testReportDir,
         'PATROL_WEB_JSON_OUTPUT_NAME': 'results.json',
-        'PATROL_WEB_JSON_OUTPUT_DIR': testReportDir,
+        'PATROL_WEB_JSON_OUTPUT_DIR': machineReportsDirFor(testReportDir),
       },
       runInShell: true,
     );
@@ -1029,15 +1051,11 @@ class WebTestBackend {
 
   Future<void> _ensureNodeDependencies(String webRunnerPath) async {
     // webRunnerPath is the patrol_plus package's OWN, persistent web_runner/
-    // directory (resolved via _getWebRunnerPath from the package config) --
-    // not a fresh temp dir per run. So `npm install` and
-    // `playwright install chromium` running unconditionally here pay their
-    // full cost on every single `patrol test -d chrome` invocation, even
-    // when nothing changed since the last one. Both are skipped once
-    // node_modules/package-lock.json's content exactly matches what the
-    // last successful install snapshotted -- if the lockfile (hence every
-    // pinned dependency version, including playwright's) is unchanged,
-    // whatever was installed for it last time still is.
+    // directory (resolved via _getWebRunnerPath from the package config), not
+    // a fresh temp dir per run. `npm install` is skipped once
+    // node_modules/package-lock.json's content matches what the last
+    // successful install snapshotted. `playwright install chromium` always
+    // runs; see nodeSetupCommands for why.
     final lockFile = File(p.join(webRunnerPath, 'package-lock.json'));
     final nodeModulesDir = Directory(p.join(webRunnerPath, 'node_modules'));
     final snapshotFile = File(
@@ -1051,77 +1069,66 @@ class WebTestBackend {
         ? snapshotFile.readAsBytesSync()
         : null;
 
-    if (nodeDependenciesUpToDate(
+    final npmUpToDate = nodeDependenciesUpToDate(
       nodeModulesExists: nodeModulesDir.existsSync(),
       currentLockFileBytes: currentLockFileBytes,
       previousSnapshotBytes: previousSnapshotBytes,
-    )) {
+    );
+    if (npmUpToDate) {
       _logger.detail(
-        'Node.js + Playwright browser dependencies already up to date '
-        '(package-lock.json unchanged since the last install) -- skipping '
-        'npm install and playwright install.',
-      );
-      return;
-    }
-
-    _logger.info('Installing Node.js dependencies...');
-
-    final nodeResult = await _processManager.run(
-      ['npm', 'install'],
-      workingDirectory: webRunnerPath,
-      runInShell: true,
-    );
-
-    if (nodeResult.exitCode != 0) {
-      throw ProcessException(
-        'npm',
-        ['install'],
-        'Failed to install Node.js dependencies:\n'
-            'STDOUT: ${nodeResult.stdout}\n'
-            'STDERR: ${nodeResult.stderr}',
-        nodeResult.exitCode,
+        'Node.js dependencies already up to date (package-lock.json '
+        'unchanged since the last install) -- skipping npm install.',
       );
     }
 
-    _logger
-      ..info('Node.js dependencies installed successfully.')
-      ..info('Installing Playwright dependencies...');
-    final result = await _processManager.run(
-      ['npx', 'playwright', 'install', 'chromium'],
-      workingDirectory: webRunnerPath,
-      runInShell: true,
-    );
-
-    if (result.exitCode != 0) {
-      final hint = playwrightUnsupportedPlatformHint(
-        '${result.stdout}\n${result.stderr}',
+    for (final command in nodeSetupCommands(
+      npmDependenciesUpToDate: npmUpToDate,
+    )) {
+      final isNpmInstall = command.first == 'npm';
+      _logger.info(
+        isNpmInstall
+            ? 'Installing Node.js dependencies...'
+            : 'Installing Playwright dependencies...',
       );
-      throw ProcessException(
-        'npx',
-        ['playwright', 'install', 'chromium'],
-        '${hint == null ? '' : '$hint\n'}'
-            'Failed to install Playwright dependencies:\n'
-            'STDOUT: ${result.stdout}\n'
-            'STDERR: ${result.stderr}',
-        result.exitCode,
+      final result = await _processManager.run(
+        command,
+        workingDirectory: webRunnerPath,
+        runInShell: true,
       );
-    }
-
-    // Snapshot the lockfile we just installed against, so the next
-    // invocation can detect "nothing changed" and skip both steps above.
-    // Written only on full success of BOTH installs -- a failed run must
-    // never be mistaken for an up-to-date one. node_modules is guaranteed
-    // to exist at this point (npm install just succeeded above).
-    if (currentLockFileBytes != null) {
-      snapshotFile.writeAsBytesSync(currentLockFileBytes);
+      if (result.exitCode != 0) {
+        final hint = isNpmInstall
+            ? null
+            : playwrightUnsupportedPlatformHint(
+                '${result.stdout}\n${result.stderr}',
+              );
+        throw ProcessException(
+          command.first,
+          command.sublist(1),
+          '${hint == null ? '' : '$hint\n'}'
+          'Failed to install '
+          '${isNpmInstall ? 'Node.js' : 'Playwright'} dependencies:\n'
+          'STDOUT: ${result.stdout}\n'
+          'STDERR: ${result.stderr}',
+          result.exitCode,
+        );
+      }
+      if (isNpmInstall) {
+        _logger.info('Node.js dependencies installed successfully.');
+        // Snapshot the lockfile npm just installed against, so the next run
+        // can skip npm install. Written only after npm install succeeded;
+        // node_modules exists at this point.
+        if (currentLockFileBytes != null) {
+          snapshotFile.writeAsBytesSync(currentLockFileBytes);
+        }
+      }
     }
   }
 }
 
 const _nodeDepsSnapshotFileName = '.patrol_lockfile_snapshot';
 
-/// Pure decision for [WebTestBackend._ensureNodeDependencies]: both
-/// `npm install` and `playwright install chromium` are skippable exactly
+/// Pure decision for [WebTestBackend._ensureNodeDependencies]: `npm install`
+/// is skippable exactly
 /// when node_modules already exists AND the lockfile's current content is
 /// byte-identical to what the last successful install snapshotted. Either
 /// bytes being null (lockfile or snapshot missing) always means "install"
