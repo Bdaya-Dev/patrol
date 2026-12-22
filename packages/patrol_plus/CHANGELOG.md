@@ -1,6 +1,17 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_plus): fix #61 — web test summary could report a failed run
+  as green. `playwright.config.ts` now always includes an internal,
+  always-on JSON reporter (independent of whatever `--web-reporter` the
+  caller chose) that gives `patrol_cli_plus` Playwright's own ground-truth
+  `stats.{expected,unexpected,flaky,skipped}` counts. A harness-level
+  failure (e.g. the F-B error gate throwing from fixture teardown AFTER the
+  Dart test body already logged a `PATROL_LOG` success entry) is now
+  correctly reported as a failure — confirmed live: a test whose body
+  completes (logging success) followed by a throwing `test.afterEach`
+  reports Playwright's `stats.unexpected: 1`, which a `PATROL_LOG`-only
+  reader would have missed entirely.
 - **BREAKING**(patrol_plus): the web runner writes the json and junit reports to
   `<report-dir>-machine-reports/` instead of inside the html report folder, which the html
   reporter clears when it finishes. See patrol_cli_plus's entry for the paths.
