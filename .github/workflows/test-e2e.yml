@@ -306,6 +306,13 @@ jobs:
         working-directory: packages/patrol_plus/web_runner
         run: npm run lint
 
+      # eslint ignores playwright.config.ts and Playwright's loader strips
+      # types, so a type error there (such as a missing type import after a
+      # merge) only shows up here.
+      - name: Type-check web_runner
+        working-directory: packages/patrol_plus/web_runner
+        run: npm run typecheck
+
       # NOT running `npm run format` (prettier --check) here: a fresh checkout
       # already fails it on 13 pre-existing files this PR never touched (this
       # PR's own new files ARE prettier-clean -- verified locally). That's
