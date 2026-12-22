@@ -550,7 +550,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       }();
     }
 
-    final allPassed = await _execute(
+    final allPassed = await execute(
       flutterOpts,
       androidOpts,
       iosOpts,
@@ -563,9 +563,16 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       showFlutterLogs: boolArg('show-flutter-logs'),
       hideTestSteps: boolArg('hide-test-steps'),
       clearTestSteps: boolArg('clear-test-steps'),
-      testDirectory: testDirectory,
       screenshotsOutputDir:
           stringArg('screenshots-output-dir') ?? '$testDirectory/screenshots',
+      videoConfig: VideoRecordingConfig(
+        enabled: boolArg('record-video'),
+        outputDirectory:
+            stringArg('video-output-dir') ?? '$testDirectory/videos',
+        size: stringArg('video-size'),
+        bitRate: int.tryParse(stringArg('video-bit-rate') ?? ''),
+      ),
+      webIsolation: stringArg('web-isolation') ?? 'context',
     );
 
     if (coverageFuture != null) {
@@ -647,7 +654,10 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
     }
   }
 
-  Future<bool> _execute(
+  /// Runs the tests on [device], then uninstalls the app when [uninstall] is
+  /// set. Returns whether the tests passed.
+  @visibleForTesting
+  Future<bool> execute(
     FlutterAppOptions flutterOpts,
     AndroidAppOptions android,
     IOSAppOptions ios,
@@ -660,18 +670,12 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
     required bool showFlutterLogs,
     required bool hideTestSteps,
     required bool clearTestSteps,
-    required String testDirectory,
     required String screenshotsOutputDir,
+    required VideoRecordingConfig videoConfig,
+    required String webIsolation,
   }) async {
     Future<void> Function() action;
     Future<void> Function()? finalizer;
-
-    final videoConfig = VideoRecordingConfig(
-      enabled: boolArg('record-video'),
-      outputDirectory: stringArg('video-output-dir') ?? '$testDirectory/videos',
-      size: stringArg('video-size'),
-      bitRate: int.tryParse(stringArg('video-bit-rate') ?? ''),
-    );
 
     switch (device.targetPlatform) {
       case TargetPlatform.android:
@@ -718,7 +722,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
           hideTestSteps: hideTestSteps,
           clearTestSteps: clearTestSteps,
           coverageEnabled: coverageEnabled,
-          webIsolation: stringArg('web-isolation') ?? 'context',
+          webIsolation: webIsolation,
         );
       case TargetPlatform.linux:
       case TargetPlatform.windows:
