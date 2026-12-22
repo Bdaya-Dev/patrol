@@ -13,16 +13,19 @@ set -uo pipefail
 base="${1:-}"
 head="${2:-}"
 
+# File names stay NUL-delimited in a temp file: git C-quotes names that
+# contain a quote, tab or backslash unless -z is used.
+list=$(mktemp) || { echo true; exit 0; }
+trap 'rm -f "$list"' EXIT
+
 if [[ "$base" == "--stdin" ]]; then
-  # Test mode: read the changed-file list from stdin.
-  files=$(cat)
+  # Test mode: newline-separated file list on stdin.
+  tr '\n' '\0' > "$list"
 elif [[ -z "$base" || -z "$head" ]]; then
   echo "missing base/head, running Apple jobs" >&2
   echo true
   exit 0
-fi
-
-if [[ "$base" != "--stdin" ]] && ! files=$(git -c core.quotePath=false diff --no-renames --name-only "$base...$head" 2>/dev/null); then
+elif ! git diff --no-renames --name-only -z "$base...$head" > "$list" 2>/dev/null; then
   echo "git diff failed, running Apple jobs" >&2
   echo true
   exit 0
@@ -59,7 +62,7 @@ is_trigger() {
 }
 
 result=false
-while IFS= read -r f; do
+while IFS= read -r -d '' f; do
   [[ -z "$f" ]] && continue
   if is_ignored "$f"; then
     echo "ignored: $f" >&2
@@ -69,6 +72,6 @@ while IFS= read -r f; do
   else
     echo "other:   $f" >&2
   fi
-done <<< "$files"
+done < "$list"
 
 echo "$result"
