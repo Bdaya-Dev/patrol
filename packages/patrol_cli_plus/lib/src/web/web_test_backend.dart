@@ -51,8 +51,22 @@ String resolveTestResultsDir(WebAppOptions options) {
 @visibleForTesting
 String resolveTestReportDir(WebAppOptions options) {
   return options.reportDir != null
-      ? _resolveRelativeToCwd(options.reportDir!)
+      ? stripTrailingSeparators(_resolveRelativeToCwd(options.reportDir!))
       : '${Directory.current.path}/playwright-report';
+}
+
+/// [path] without trailing `/` or `\` separators, except that a root (`/`,
+/// `C:\`) is left alone. The CLI may run on Windows while a path uses either
+/// separator, so both are stripped whatever the host. `--web-report-dir /ci/report/` must give
+/// `/ci/report`, or [machineReportsDirFor] would put the machine reports
+/// inside the html report folder.
+@visibleForTesting
+String stripTrailingSeparators(String path) {
+  final stripped = path.replaceFirst(RegExp(r'[/\\]+$'), '');
+  if (stripped.isEmpty || RegExp(r'^[A-Za-z]:$').hasMatch(stripped)) {
+    return path;
+  }
+  return stripped;
 }
 
 /// Where the json and junit reporters write, mirroring
@@ -60,7 +74,8 @@ String resolveTestReportDir(WebAppOptions options) {
 /// of the html report folder, because the html reporter wipes its own folder
 /// when it finishes.
 @visibleForTesting
-String machineReportsDirFor(String reportDir) => '$reportDir-machine-reports';
+String machineReportsDirFor(String reportDir) =>
+    '${stripTrailingSeparators(reportDir)}-machine-reports';
 
 /// The commands `_ensureNodeDependencies` runs, in order.
 ///

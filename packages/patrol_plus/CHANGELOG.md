@@ -1,6 +1,9 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_plus): the web runner drops trailing `/` or `\` separators from the html
+  report folder before it derives the json and junit folder, so a report folder given as
+  `/ci/report/` no longer puts those reports inside the html folder, which gets cleared.
 - **FIX**(patrol_plus): fix #61 — web test summary could report a failed run
   as green. `playwright.config.ts` now always includes an internal,
   always-on JSON reporter (independent of whatever `--web-reporter` the

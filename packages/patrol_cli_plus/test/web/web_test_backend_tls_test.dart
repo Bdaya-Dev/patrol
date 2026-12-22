@@ -462,5 +462,39 @@ void main() {
         '/ci/playwright-report-machine-reports',
       );
     });
+
+    // A trailing separator used to give /ci/report/-machine-reports, a
+    // folder inside the html report, which the html reporter clears.
+    test('is a sibling when the report folder ends with a separator', () {
+      expect(machineReportsDirFor('/ci/report/'), '/ci/report-machine-reports');
+      expect(
+        machineReportsDirFor(r'C:\ci\report\'),
+        r'C:\ci\report-machine-reports',
+      );
+      expect(
+        machineReportsDirFor('/ci/report//'),
+        '/ci/report-machine-reports',
+      );
+    });
+  });
+
+  group('stripTrailingSeparators', () {
+    test('strips trailing forward and back slashes', () {
+      expect(stripTrailingSeparators('/ci/report/'), '/ci/report');
+      expect(stripTrailingSeparators(r'C:\ci\report\'), r'C:\ci\report');
+      expect(stripTrailingSeparators('/ci/report'), '/ci/report');
+    });
+
+    test('leaves a root alone', () {
+      expect(stripTrailingSeparators('/'), '/');
+      expect(stripTrailingSeparators(r'C:\'), r'C:\');
+    });
+  });
+
+  test('resolveTestReportDir drops a trailing separator', () {
+    expect(
+      resolveTestReportDir(_options(reportDir: '/ci/report/')),
+      '/ci/report',
+    );
   });
 }

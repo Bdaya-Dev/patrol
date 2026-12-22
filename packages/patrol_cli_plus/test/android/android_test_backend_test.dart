@@ -570,13 +570,14 @@ void main() {
 
         final path = androidTestBackend.writeDartDefinesInitScriptIfNeeded(
           options,
+          DisposeScope(),
         );
 
         expect(path, isNull);
       });
 
       test('writes a Gradle init script reading dartDefinesGradleEnvVar when '
-          'there are dart-defines to deliver', () {
+          'there are dart-defines to deliver', () async {
         const flutterOptions = FlutterAppOptions(
           command: FlutterCommand('flutter'),
           target: 'patrol_test/test_bundle.dart',
@@ -594,8 +595,10 @@ void main() {
           uninstall: false,
         );
 
+        final scope = DisposeScope();
         final path = androidTestBackend.writeDartDefinesInitScriptIfNeeded(
           options,
+          scope,
         );
 
         if (path == null) {
@@ -604,6 +607,12 @@ void main() {
         final contents = fs.file(path).readAsStringSync();
         expect(contents, contains(dartDefinesGradleEnvVar));
         expect(contents, contains('project.ext.set("dart-defines"'));
+
+        // The script's temp directory goes away with the scope, which the
+        // backend disposes after Gradle has exited.
+        final dir = fs.file(path).parent;
+        await scope.dispose();
+        expect(dir.existsSync(), isFalse);
       });
     });
 

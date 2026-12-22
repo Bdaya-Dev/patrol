@@ -95,6 +95,7 @@ class AndroidTestBackend {
       // there's no need to rewrite it per-invocation.
       final dartDefinesInitScriptPath = _writeDartDefinesInitScriptIfNeeded(
         options,
+        scope,
       );
 
       // Build-time test discovery + static JUnit codegen (experimental,
@@ -226,11 +227,19 @@ class AndroidTestBackend {
   /// `null`, adding no `--init-script` to the invocation at all, when there
   /// are no dart-defines to deliver (the common case; skips the extra
   /// Gradle init-script evaluation cost for nothing).
+  ///
+  /// The temp directory is deleted when [scope] is disposed, after Gradle has
+  /// exited.
   @visibleForTesting
-  String? writeDartDefinesInitScriptIfNeeded(AndroidAppOptions options) =>
-      _writeDartDefinesInitScriptIfNeeded(options);
+  String? writeDartDefinesInitScriptIfNeeded(
+    AndroidAppOptions options,
+    DisposeScope scope,
+  ) => _writeDartDefinesInitScriptIfNeeded(options, scope);
 
-  String? _writeDartDefinesInitScriptIfNeeded(AndroidAppOptions options) {
+  String? _writeDartDefinesInitScriptIfNeeded(
+    AndroidAppOptions options,
+    DisposeScope scope,
+  ) {
     if (options.toGradleDartDefinesEnvironment().isEmpty) {
       return null;
     }
@@ -238,6 +247,11 @@ class AndroidTestBackend {
     final dir = _rootDirectory.fileSystem.systemTempDirectory.createTempSync(
       'patrol_dart_defines_init_',
     );
+    scope.addDispose(() {
+      if (dir.existsSync()) {
+        dir.deleteSync(recursive: true);
+      }
+    });
     final file = dir.childFile('patrol_dart_defines.init.gradle')
       ..writeAsStringSync(dartDefinesGradleInitScriptContents);
     return file.path;
@@ -628,7 +642,7 @@ allprojects { project ->
                 isWindows: _platform.isWindows,
                 onlyTestClass: onlyTestClass,
                 dartDefinesGradleInitScriptPath:
-                    _writeDartDefinesInitScriptIfNeeded(options),
+                    _writeDartDefinesInitScriptIfNeeded(options, scope),
               ),
               runInShell: true,
               environment: {

@@ -1,6 +1,11 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_cli_plus): `--web-report-dir` with a trailing `/` or `\` put the json and
+  junit reports inside the html report folder (`/ci/report/-machine-reports`), and the html
+  reporter clears that folder when it finishes. Trailing separators are now dropped, so the
+  reports go to `/ci/report-machine-reports`. The temporary Gradle init script for
+  dart-defines is also deleted once the build or test run ends.
 - **FIX**(patrol_cli_plus): fix #61 — derive the web test summary and
   pass/fail decision from Playwright's own ground-truth JSON reporter
   output (`stats.{expected,unexpected,flaky,skipped}`) instead of

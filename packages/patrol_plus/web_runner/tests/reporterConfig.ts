@@ -13,7 +13,19 @@ import type { ReporterDescription } from "@playwright/test"
  * entirely -- nothing else ever clears it.
  */
 export function machineReportsDirFor(outputFolder: string): string {
-  return `${outputFolder}-machine-reports`
+  return `${stripTrailingSeparators(outputFolder)}-machine-reports`
+}
+
+/**
+ * [dir] without trailing `/` or `\` separators, so that `--web-report-dir
+ * /ci/report/` gives `/ci/report-machine-reports` and not
+ * `/ci/report/-machine-reports`, which is inside the html report folder. A
+ * root (`/`, `C:\`) is left alone. Both separators are stripped on every
+ * host, matching `stripTrailingSeparators` in the CLI.
+ */
+export function stripTrailingSeparators(dir: string): string {
+  const stripped = dir.replace(/[/\\]+$/, "")
+  return stripped === "" || /^[A-Za-z]:$/.test(stripped) ? dir : stripped
 }
 
 export function mapReporters(
