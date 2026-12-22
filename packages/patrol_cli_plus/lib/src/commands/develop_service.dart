@@ -426,11 +426,7 @@ class DevelopService {
       case TargetPlatform.windows:
     }
 
-    try {
-      await action?.call();
-    } catch (_) {
-      // ignore any failures, we don't care
-    }
+    await uninstallBeforeRun(action, logger: _logger);
   }
 
   /// `flutter logs` resolves the iOS app package without a build

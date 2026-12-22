@@ -147,5 +147,67 @@ void main() {
         ),
       ).called(1);
     });
+
+    // This failure used to be swallowed without a word.
+    test('a failing uninstall before the tests is a warning', () async {
+      await command.preExecute(
+        _android,
+        IOSAppOptions(
+          flutter: _flutter,
+          scheme: 'Runner',
+          configuration: 'Debug',
+          simulator: true,
+          osVersion: 'latest',
+          appServerPort: 8080,
+          testServerPort: 8081,
+        ),
+        MacOSAppOptions(
+          flutter: _flutter,
+          scheme: 'Runner',
+          configuration: 'Debug',
+          appServerPort: 8080,
+          testServerPort: 8081,
+        ),
+        _device,
+        true,
+      );
+
+      verify(
+        () => logger.warn(
+          any(that: contains('Could not uninstall the app before the tests')),
+        ),
+      ).called(1);
+    });
+
+    test('a device with nothing to uninstall stays quiet', () async {
+      await command.preExecute(
+        _android,
+        IOSAppOptions(
+          flutter: _flutter,
+          scheme: 'Runner',
+          configuration: 'Debug',
+          simulator: true,
+          osVersion: 'latest',
+          appServerPort: 8080,
+          testServerPort: 8081,
+        ),
+        MacOSAppOptions(
+          flutter: _flutter,
+          scheme: 'Runner',
+          configuration: 'Debug',
+          appServerPort: 8080,
+          testServerPort: 8081,
+        ),
+        const Device(
+          name: 'macOS',
+          id: 'macos',
+          targetPlatform: TargetPlatform.macOS,
+          real: true,
+        ),
+        true,
+      );
+
+      verifyNever(() => logger.warn(any()));
+    });
   });
 }

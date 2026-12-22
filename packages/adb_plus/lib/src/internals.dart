@@ -1,4 +1,6 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io' as io;
 
 import 'package:adb_plus/src/exceptions.dart';
@@ -13,9 +15,11 @@ const _attemptTimeout = Duration(seconds: 10);
 ///
 /// A call that hasn't answered after [attemptTimeout] counts as "not ready" and
 /// the next call starts, so one hung `adb` call can't use up all of [timeout].
+/// [isReady] gets that time limit, so it can stop whatever it started when the
+/// limit passes.
 Future<void> waitUntilReady(
   String what,
-  Future<bool> Function() isReady, {
+  Future<bool> Function(Duration limit) isReady, {
   required Duration timeout,
   Duration interval = _interval,
   Duration attemptTimeout = _attemptTimeout,
@@ -26,7 +30,7 @@ Future<void> waitUntilReady(
     final limit = remaining < attemptTimeout ? remaining : attemptTimeout;
     final ready =
         remaining > Duration.zero &&
-        await isReady().timeout(limit, onTimeout: () => false);
+        await isReady(limit).timeout(limit, onTimeout: () => false);
     if (ready) {
       return;
     }
@@ -39,15 +43,29 @@ Future<void> waitUntilReady(
   }
 }
 
+/// Starts a process, like [io.Process.start].
+typedef ProcessStarter =
+    Future<io.Process> Function(String executable, List<String> arguments);
+
 /// This class makes it easy to swap out the implementation of the some ADB
 /// commands.
 class AdbInternals {
   /// Creates a new [AdbInternals] instance.
-  const AdbInternals({this.readyTimeout = const Duration(minutes: 2)});
+  const AdbInternals({
+    this.readyTimeout = const Duration(minutes: 2),
+    this.attemptTimeout = _attemptTimeout,
+    this.startProcess = io.Process.start,
+  });
 
   /// How long to wait for the ADB server or a device service before throwing
   /// [AdbTimeout].
   final Duration readyTimeout;
+
+  /// How long one readiness check may take before it is stopped and retried.
+  final Duration attemptTimeout;
+
+  /// Starts the `adb` processes of the device service checks.
+  final ProcessStarter startProcess;
 
   /// Calls `adb devices` and returns its stdout.
   Future<String> devices() async {
@@ -71,7 +89,7 @@ class AdbInternals {
     } on io.ProcessException catch (err) {
       throw AdbExecutableNotFound(message: err.message);
     }
-    await waitUntilReady('The ADB server', () async {
+    await waitUntilReady('The ADB server', (_) async {
       final result = await io.Process.run('adb', [
         'start-server',
       ], runInShell: true);
@@ -93,18 +111,43 @@ class AdbInternals {
   Future<void> _waitForService(String name, {required String? device}) =>
       waitUntilReady(
         'The $name service on ${device ?? 'the device'}',
-        () async {
-          final result = await io.Process.run('adb', [
-            if (device != null) ...['-s', device],
-            'shell',
-            'service',
-            'check',
-            name,
-          ], runInShell: true);
-          return isServiceFound(result.stdOut, name);
-        },
+        (limit) => _checkService(name, device: device, limit: limit),
         timeout: readyTimeout,
+        attemptTimeout: attemptTimeout,
       );
+
+  /// Runs `adb shell service check <name>` and kills it if it hasn't exited
+  /// within [limit]. A hung check left running would outlive the CLI, and a
+  /// long wait starts a new one every [attemptTimeout]. `adb` is started
+  /// directly, without a shell, so the kill reaches it.
+  Future<bool> _checkService(
+    String name, {
+    required String? device,
+    required Duration limit,
+  }) async {
+    final process = await startProcess('adb', [
+      if (device != null) ...['-s', device],
+      'shell',
+      'service',
+      'check',
+      name,
+    ]);
+    final stdout = process.stdout.transform(utf8.decoder).join();
+    unawaited(process.stderr.drain<void>());
+    var timedOut = false;
+    await process.exitCode.timeout(
+      limit,
+      onTimeout: () {
+        timedOut = true;
+        process.kill();
+        return -1;
+      },
+    );
+    if (timedOut) {
+      return false;
+    }
+    return isServiceFound(await stdout, name);
+  }
 }
 
 /// Whether [output] of `service check <name>` reports [name] as registered.

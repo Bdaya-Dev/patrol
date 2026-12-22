@@ -6,7 +6,8 @@
   The check ran `adb shell service list`, which calls into every registered service, so one
   service that didn't answer hung it, and that first call used the whole timeout. The check now
   runs `service check <name>`, which asks only about that service, and a call that hasn't
-  answered after 10 s is retried.
+  answered after 10 s is killed and retried. `adb` is started directly, without a shell, so
+  the kill reaches it and a hung check no longer outlives the CLI.
 
 ## 5.1.0
 

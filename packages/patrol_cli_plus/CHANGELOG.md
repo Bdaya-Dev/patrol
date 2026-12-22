@@ -6,7 +6,8 @@
   ready after 120 s`), and in `patrol_plus develop` that error replaced the error of a failed
   run. The uninstall after a run only tidies the device: the next run with `--uninstall`
   removes the apps before it installs them anyway. Both commands now log a failed uninstall as
-  a warning, and the test result decides the exit code.
+  a warning, and the test result decides the exit code. A failed uninstall before the tests,
+  which used to be ignored silently, is now a warning too.
 - **FIX**(patrol_cli_plus): fix #61 — derive the web test summary and
   pass/fail decision from Playwright's own ground-truth JSON reporter
   output (`stats.{expected,unexpected,flaky,skipped}`) instead of

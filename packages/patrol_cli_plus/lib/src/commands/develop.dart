@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:meta/meta.dart';
 import 'package:patrol_cli_plus/src/analytics/analytics.dart';
 import 'package:patrol_cli_plus/src/android/android_test_backend.dart';
 import 'package:patrol_cli_plus/src/base/exceptions.dart';
@@ -291,8 +292,8 @@ class DevelopCommand extends PatrolCommand {
 
     try {
       await _build(androidOpts, iosOpts, macosOpts, webOpts, device);
-      await _preExecute(androidOpts, iosOpts, device, uninstall);
-      await _execute(
+      await preExecute(androidOpts, iosOpts, device, uninstall);
+      await execute(
         flutterOpts,
         androidOpts,
         iosOpts,
@@ -345,7 +346,8 @@ class DevelopCommand extends PatrolCommand {
   }
 
   /// Uninstall the apps before running the tests.
-  Future<void> _preExecute(
+  @visibleForTesting
+  Future<void> preExecute(
     AndroidAppOptions androidOpts,
     IOSAppOptions iosOpts,
     Device device,
@@ -356,7 +358,7 @@ class DevelopCommand extends PatrolCommand {
     }
     _logger.detail('Will uninstall apps before running tests');
 
-    late Future<void> Function()? action;
+    Future<void> Function()? action;
     switch (device.targetPlatform) {
       case TargetPlatform.android:
         final packageName = androidOpts.packageName;
@@ -378,14 +380,11 @@ class DevelopCommand extends PatrolCommand {
       case TargetPlatform.windows:
     }
 
-    try {
-      await action?.call();
-    } catch (_) {
-      // ignore any failures, we don't care
-    }
+    await uninstallBeforeRun(action, logger: _logger);
   }
 
-  Future<void> _execute(
+  @visibleForTesting
+  Future<void> execute(
     FlutterAppOptions flutterOpts,
     AndroidAppOptions android,
     IOSAppOptions iosOpts,

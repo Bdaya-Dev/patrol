@@ -1,5 +1,7 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io' as io;
 
 import 'package:adb_plus/adb.dart';
 import 'package:adb_plus/src/internals.dart';
@@ -12,7 +14,7 @@ void main() {
 
       await waitUntilReady(
         'The service',
-        () async => ++checks == 3,
+        (_) async => ++checks == 3,
         timeout: const Duration(seconds: 5),
         interval: Duration.zero,
       );
@@ -24,7 +26,7 @@ void main() {
       await expectLater(
         waitUntilReady(
           'The package service on emulator-5554',
-          () async => false,
+          (_) async => false,
           timeout: const Duration(milliseconds: 50),
           interval: const Duration(milliseconds: 10),
         ),
@@ -45,7 +47,7 @@ void main() {
 
       await waitUntilReady(
         'The package service',
-        () => ++checks == 1 ? Completer<bool>().future : Future.value(true),
+        (_) => ++checks == 1 ? Completer<bool>().future : Future.value(true),
         timeout: const Duration(seconds: 2),
         interval: Duration.zero,
         attemptTimeout: const Duration(milliseconds: 20),
@@ -58,7 +60,7 @@ void main() {
       await expectLater(
         waitUntilReady(
           'The package service',
-          () => Completer<bool>().future,
+          (_) => Completer<bool>().future,
           timeout: const Duration(milliseconds: 50),
         ),
         throwsA(isA<AdbTimeout>()),
@@ -86,4 +88,100 @@ void main() {
       );
     });
   });
+
+  group('ensurePackageServiceRunning', () {
+    test('kills every check that does not answer in time', () async {
+      final started = <_FakeProcess>[];
+      final internals = AdbInternals(
+        readyTimeout: const Duration(milliseconds: 300),
+        attemptTimeout: const Duration(milliseconds: 50),
+        startProcess: (executable, arguments) async {
+          expect(executable, 'adb');
+          expect(arguments, [
+            '-s',
+            'emulator-5554',
+            'shell',
+            'service',
+            'check',
+            'package',
+          ]);
+          final process = _FakeProcess();
+          started.add(process);
+          return process;
+        },
+      );
+
+      await expectLater(
+        internals.ensurePackageServiceRunning(device: 'emulator-5554'),
+        throwsA(isA<AdbTimeout>()),
+      );
+      // Let the last check's own timeout fire.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+
+      expect(started.length, greaterThan(1));
+      expect(started.where((p) => !p.killed), isEmpty);
+    });
+
+    test('returns once a check reports the service', () async {
+      var calls = 0;
+      final internals = AdbInternals(
+        attemptTimeout: const Duration(milliseconds: 50),
+        startProcess: (executable, arguments) async {
+          calls++;
+          return calls == 1
+              ? _FakeProcess()
+              : _FakeProcess.exited('Service package: found\n');
+        },
+      );
+
+      await internals.ensurePackageServiceRunning(device: null);
+
+      expect(calls, 2);
+    });
+  });
+}
+
+/// A process that never exits until it is killed, or one that has already
+/// exited with the given output.
+class _FakeProcess implements io.Process {
+  _FakeProcess();
+
+  _FakeProcess.exited(String output) {
+    _stdout
+      ..add(utf8.encode(output))
+      ..close();
+    _stderr.close();
+    _exitCode.complete(0);
+  }
+
+  final _stdout = StreamController<List<int>>();
+  final _stderr = StreamController<List<int>>();
+  final _exitCode = Completer<int>();
+  bool killed = false;
+
+  @override
+  Stream<List<int>> get stdout => _stdout.stream;
+
+  @override
+  Stream<List<int>> get stderr => _stderr.stream;
+
+  @override
+  Future<int> get exitCode => _exitCode.future;
+
+  @override
+  bool kill([io.ProcessSignal signal = io.ProcessSignal.sigterm]) {
+    killed = true;
+    if (!_exitCode.isCompleted) {
+      _stdout.close();
+      _stderr.close();
+      _exitCode.complete(-15);
+    }
+    return true;
+  }
+
+  @override
+  int get pid => 0;
+
+  @override
+  io.IOSink get stdin => throw UnimplementedError();
 }

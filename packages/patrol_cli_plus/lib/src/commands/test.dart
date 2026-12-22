@@ -516,7 +516,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       );
     }
 
-    await _preExecute(androidOpts, iosOpts, macosOpts, device, uninstall);
+    await preExecute(androidOpts, iosOpts, macosOpts, device, uninstall);
 
     // Web uses V8 JS coverage collected inside the Playwright runner (see
     // web_test_backend), so the Dart-side CoverageTool only runs for VM
@@ -584,7 +584,8 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
   }
 
   /// Uninstall the apps before running the tests.
-  Future<void> _preExecute(
+  @visibleForTesting
+  Future<void> preExecute(
     AndroidAppOptions androidOpts,
     IOSAppOptions iosOpts,
     MacOSAppOptions macosOpts,
@@ -596,7 +597,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
     }
     _logger.detail('Will uninstall apps before running tests');
 
-    late Future<void> Function()? action;
+    Future<void> Function()? action;
     switch (device.targetPlatform) {
       case TargetPlatform.android:
         final packageName = androidOpts.packageName;
@@ -619,11 +620,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       // No uninstall needed for macOS, web, and desktop
     }
 
-    try {
-      await action?.call();
-    } catch (_) {
-      // ignore any failures, we don't care
-    }
+    await uninstallBeforeRun(action, logger: _logger);
   }
 
   Future<void> _build(
