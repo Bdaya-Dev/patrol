@@ -42,6 +42,35 @@ concurrency:
 # cannot reference env vars — this is a GitHub Actions limitation.
 
 jobs:
+  # Decides whether the macOS and iOS jobs run. GitHub's macOS runners are
+  # scarce, so a pull request that cannot affect Apple platforms (web runner,
+  # web-only CLI code, docs) skips them. Pushes to master and manual runs
+  # always run them. A skipped job is reported as skipped, not as a pass.
+  # Trigger and ignore patterns live in .github/scripts/apple-e2e-changed.sh.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      apple: ${{ steps.filter.outputs.apple }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$EVENT" == "pull_request" ]]; then
+            apple=$(.github/scripts/apple-e2e-changed.sh "$BASE_SHA" "$HEAD_SHA")
+          else
+            apple=true
+          fi
+          echo "apple=$apple" >> "$GITHUB_OUTPUT"
+          echo "Apple e2e jobs run: $apple" >> "$GITHUB_STEP_SUMMARY"
+
   e2e-desktop:
     uses: ./.github/workflows/patrol-test.yml
     with:
@@ -82,6 +111,8 @@ jobs:
       verbose: true
 
   e2e-ios:
+    needs: changes
+    if: needs.changes.outputs.apple == 'true'
     uses: ./.github/workflows/patrol-test.yml
     with:
       platforms: 'ios'
@@ -95,6 +126,8 @@ jobs:
       verbose: true
 
   e2e-macos:
+    needs: changes
+    if: needs.changes.outputs.apple == 'true'
     uses: ./.github/workflows/patrol-test.yml
     with:
       platforms: 'macos'
