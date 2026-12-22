@@ -42,13 +42,9 @@ class VmServiceExtensionSource implements ServiceExtensionSource {
   final VmService _service;
 
   @override
-  Future<void> subscribe() async {
-    try {
-      await _service.streamListen(EventStreams.kIsolate);
-    } on RPCError {
-      // Already subscribed.
-    }
-  }
+  Future<void> subscribe() => subscribeIgnoringAlreadySubscribed(
+    () => _service.streamListen(EventStreams.kIsolate),
+  );
 
   @override
   Stream<ServiceExtensionAdded> get added => _service.onIsolateEvent
@@ -81,8 +77,27 @@ class VmServiceExtensionSource implements ServiceExtensionSource {
   Future<void> get closed => _service.onDone;
 }
 
+/// Runs [listen] (a `streamListen` call) and treats only the VM service's
+/// "stream already subscribed" error (code 103) as success.
+///
+/// Any other error is rethrown. Swallowing it would leave the caller waiting
+/// for events that never arrive until its timeout, 30 minutes by default.
+Future<void> subscribeIgnoringAlreadySubscribed(
+  Future<Object?> Function() listen,
+) async {
+  try {
+    await listen();
+  } on RPCError catch (e) {
+    if (e.code != RPCErrorKind.kStreamAlreadySubscribed.code) {
+      rethrow;
+    }
+  }
+}
+
 /// Returns the id of the isolate that registers [extension], or null if the
 /// connection closes or [timeout] passes first.
+///
+/// Throws at once if [ServiceExtensionSource.subscribe] fails.
 ///
 /// Waits for the VM's `ServiceExtensionAdded` event instead of polling
 /// `getVM`/`getIsolate`. Each `getIsolate` answer lists every library the app

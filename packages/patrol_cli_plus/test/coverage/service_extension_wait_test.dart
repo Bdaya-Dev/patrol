@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:patrol_cli_plus/src/coverage/service_extension_wait.dart';
 import 'package:test/test.dart';
+import 'package:vm_service/vm_service.dart';
 
 class _FakeSource implements ServiceExtensionSource {
   final events = StreamController<ServiceExtensionAdded>.broadcast();
@@ -11,8 +12,15 @@ class _FakeSource implements ServiceExtensionSource {
   int subscribeCalls = 0;
   int lookups = 0;
 
+  Exception? subscribeError;
+
   @override
-  Future<void> subscribe() async => subscribeCalls++;
+  Future<void> subscribe() async {
+    subscribeCalls++;
+    if (subscribeError != null) {
+      throw subscribeError!;
+    }
+  }
 
   @override
   Stream<ServiceExtensionAdded> get added => events.stream;
@@ -163,6 +171,103 @@ void main() {
       lookupGate.complete();
 
       expect(await wait, 'isolates/5');
+    });
+    test('stops listening to the event stream once it returns', () async {
+      final source = _FakeSource();
+      final wait = waitForServiceExtension(source, extension: _ready);
+
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(source.events.hasListener, isTrue);
+      source.events.add(
+        const ServiceExtensionAdded(isolateId: 'isolates/1', extension: _ready),
+      );
+      await wait;
+
+      expect(source.events.hasListener, isFalse);
+    });
+
+    test('stops listening after a timeout too', () async {
+      final source = _FakeSource();
+
+      await waitForServiceExtension(
+        source,
+        extension: _ready,
+        timeout: const Duration(milliseconds: 30),
+      );
+
+      expect(source.events.hasListener, isFalse);
+    });
+
+    test('a failed subscription fails at once instead of waiting', () async {
+      final source = _FakeSource()
+        ..subscribeError = RPCError('streamListen', -32000, 'boom');
+
+      await expectLater(
+        waitForServiceExtension(
+          source,
+          extension: _ready,
+        ).timeout(const Duration(seconds: 2)),
+        throwsA(isA<RPCError>()),
+      );
+      expect(source.lookups, 0);
+    });
+  });
+
+  group('subscribeIgnoringAlreadySubscribed', () {
+    test('accepts a stream that is already subscribed (code 103)', () async {
+      await subscribeIgnoringAlreadySubscribed(
+        () async => throw RPCError(
+          'streamListen',
+          RPCErrorKind.kStreamAlreadySubscribed.code,
+        ),
+      );
+    });
+
+    test('rethrows any other RPC error', () async {
+      await expectLater(
+        subscribeIgnoringAlreadySubscribed(
+          () async => throw RPCError(
+            'streamListen',
+            RPCErrorKind.kFeatureDisabled.code,
+          ),
+        ),
+        throwsA(
+          isA<RPCError>().having(
+            (e) => e.code,
+            'code',
+            RPCErrorKind.kFeatureDisabled.code,
+          ),
+        ),
+      );
+    });
+
+    test('rethrows every code other than 103', () async {
+      for (final kind in RPCErrorKind.values.where(
+        (k) => k != RPCErrorKind.kStreamAlreadySubscribed,
+      )) {
+        await expectLater(
+          subscribeIgnoringAlreadySubscribed(
+            () async => throw RPCError('streamListen', kind.code),
+          ),
+          throwsA(isA<RPCError>()),
+          reason: kind.name,
+        );
+      }
+    });
+
+    test('rethrows errors that are not RPC errors', () async {
+      await expectLater(
+        subscribeIgnoringAlreadySubscribed(
+          () async => throw StateError('socket closed'),
+        ),
+        throwsStateError,
+      );
+    });
+
+    test('completes when the subscription succeeds', () async {
+      var calls = 0;
+      await subscribeIgnoringAlreadySubscribed(() async => calls++);
+      expect(calls, 1);
     });
   });
 }

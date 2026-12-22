@@ -1,3 +1,4 @@
+import 'package:mason_logger/mason_logger.dart' show Level;
 import 'package:patrol_cli_plus/src/coverage/collect_stats.dart';
 import 'package:test/test.dart';
 
@@ -47,7 +48,7 @@ void main() {
       }, elapsed: Duration.zero);
 
       expect(small.jsonBytes, greaterThan(0));
-      expect(large.jsonBytes, greaterThan(small.jsonBytes * 1000));
+      expect(large.jsonBytes, greaterThan(small.jsonBytes! * 1000));
     });
 
     test('counts bytes, not characters', () {
@@ -104,5 +105,48 @@ void main() {
       'coverage.collect() took 2750 ms for 12 scripts, 340 hit entries, '
       '~10.0 KiB of JSON',
     );
+  });
+
+  group('measureSize: false', () {
+    test('does not encode the report', () {
+      // An Object() cannot be JSON-encoded, so encoding would throw.
+      final stats = CoverageCollectStats.of(
+        {
+          'coverage': [
+            {
+              'source': 'package:a/a.dart',
+              'hits': [1, 1],
+              'extra': Object(),
+            },
+          ],
+        },
+        elapsed: Duration.zero,
+        measureSize: false,
+      );
+
+      expect(stats.jsonBytes, isNull);
+      expect(stats.scripts, 1);
+      expect(stats.hitEntries, 1);
+    });
+
+    test('describe() leaves the size out', () {
+      const stats = CoverageCollectStats(
+        elapsed: Duration(milliseconds: 5),
+        scripts: 1,
+        hitEntries: 2,
+        jsonBytes: null,
+      );
+      expect(
+        stats.describe(),
+        'coverage.collect() took 5 ms for 1 scripts, 2 hit entries',
+      );
+    });
+  });
+
+  test('logsCollectStats is true only for the verbose level', () {
+    expect(logsCollectStats(Level.verbose), isTrue);
+    for (final level in Level.values.where((l) => l != Level.verbose)) {
+      expect(logsCollectStats(level), isFalse, reason: '$level');
+    }
   });
 }

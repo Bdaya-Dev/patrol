@@ -227,10 +227,15 @@ class CoverageTool {
     // library of the app, and polling every 500 ms during the test moved that
     // over the adb forward, and gave up after 15 s, so a test longer than that
     // never had its coverage collected.
-    final readyIsolateId = await waitForServiceExtension(
-      VmServiceExtensionSource(serviceClient),
-      extension: 'ext.patrol.coverageReady',
-    );
+    String? readyIsolateId;
+    try {
+      readyIsolateId = await waitForServiceExtension(
+        VmServiceExtensionSource(serviceClient),
+        extension: 'ext.patrol.coverageReady',
+      );
+    } on Exception catch (e) {
+      _logger.warn('Could not wait for ext.patrol.coverageReady: $e');
+    }
     String? mainIsolateId;
     if (readyIsolateId != null) {
       try {
@@ -299,9 +304,11 @@ class CoverageTool {
         '$e',
       );
     }
-    _logger.detail(
-      CoverageCollectStats.of(data, elapsed: stopwatch.elapsed).describe(),
-    );
+    if (logsCollectStats(_logger.level)) {
+      _logger.detail(
+        CoverageCollectStats.of(data, elapsed: stopwatch.elapsed).describe(),
+      );
+    }
 
     // Always send markTestCompleted so the binding unblocks, even if
     // coverage collection failed or timed out.
