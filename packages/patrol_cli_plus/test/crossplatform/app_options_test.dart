@@ -566,6 +566,13 @@ void main() {
           ]),
         );
         expect(invocation.where((arg) => arg == '--init-script'), hasLength(2));
+        // Each script directly after its own --init-script.
+        for (final script in [
+          '/tmp/dart_defines.init.gradle',
+          '/app/build/patrol/export_android_test_util.gradle',
+        ]) {
+          expect(invocation[invocation.indexOf(script) - 1], '--init-script');
+        }
         expect(
           invocation,
           contains(

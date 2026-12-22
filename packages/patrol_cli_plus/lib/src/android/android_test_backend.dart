@@ -228,8 +228,8 @@ class AndroidTestBackend {
   /// are no dart-defines to deliver (the common case; skips the extra
   /// Gradle init-script evaluation cost for nothing).
   ///
-  /// The temp directory is deleted when [scope] is disposed, after Gradle has
-  /// exited.
+  /// The temp directory is deleted when [scope] is disposed, which for the
+  /// backend's own scope is when the command ends.
   @visibleForTesting
   String? writeDartDefinesInitScriptIfNeeded(
     AndroidAppOptions options,
@@ -248,8 +248,14 @@ class AndroidTestBackend {
       'patrol_dart_defines_init_',
     );
     scope.addDispose(() {
-      if (dir.existsSync()) {
-        dir.deleteSync(recursive: true);
+      // DisposeScope stops at the first dispose that throws, so a folder that
+      // can't be deleted must not keep the others from being disposed.
+      try {
+        if (dir.existsSync()) {
+          dir.deleteSync(recursive: true);
+        }
+      } on FileSystemException catch (err) {
+        _logger.detail('Could not delete ${dir.path}: $err');
       }
     });
     final file = dir.childFile('patrol_dart_defines.init.gradle')
