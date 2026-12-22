@@ -34,6 +34,21 @@ jobs:
         with:
           channel: stable
 
+      # melos-action bootstraps the workspace, which points every sibling
+      # dependency at its local path, so `dart pub publish` succeeds even when
+      # the sibling versions this package needs are not on pub.dev, and the
+      # published package cannot be resolved by anyone (patrol_plus 5.8.0).
+      # Resolve the package on its own, from pub.dev only, before publishing.
+      - name: Check that the package resolves from pub.dev
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF#refs/tags/}"
+          package="${tag%-v*}"
+          cd "packages/${package}"
+          rm -f pubspec_overrides.yaml
+          flutter pub get
+
       - uses: bluefireteam/melos-action@v3
         with:
           publish: true
