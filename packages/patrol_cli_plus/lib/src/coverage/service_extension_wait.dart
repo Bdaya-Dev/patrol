@@ -1,0 +1,145 @@
+// Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
+import 'dart:async';
+
+import 'package:vm_service/vm_service.dart';
+
+/// A service extension registered on an isolate.
+class ServiceExtensionAdded {
+  const ServiceExtensionAdded({
+    required this.isolateId,
+    required this.extension,
+  });
+
+  final String isolateId;
+  final String extension;
+}
+
+/// The part of a VM service connection [waitForServiceExtension] needs.
+///
+/// Kept small so the wait logic can be tested without a VM service.
+abstract interface class ServiceExtensionSource {
+  /// Starts delivery of [added] events. Safe to call more than once.
+  Future<void> subscribe();
+
+  /// `ServiceExtensionAdded` events, in the order the VM sent them.
+  Stream<ServiceExtensionAdded> get added;
+
+  /// Id of an isolate that has already registered [extension], or null.
+  Future<String?> findIsolateWithExtension(String extension);
+
+  /// Completes when the connection closes (the app exited or was killed).
+  Future<void> get closed;
+}
+
+/// [ServiceExtensionSource] backed by a real [VmService] connection.
+class VmServiceExtensionSource implements ServiceExtensionSource {
+  VmServiceExtensionSource(this._service);
+
+  final VmService _service;
+
+  @override
+  Future<void> subscribe() async {
+    try {
+      await _service.streamListen(EventStreams.kIsolate);
+    } on RPCError {
+      // Already subscribed.
+    }
+  }
+
+  @override
+  Stream<ServiceExtensionAdded> get added => _service.onIsolateEvent
+      .where(
+        (event) =>
+            event.kind == EventKind.kServiceExtensionAdded &&
+            event.isolate?.id != null &&
+            event.extensionRPC != null,
+      )
+      .map(
+        (event) => ServiceExtensionAdded(
+          isolateId: event.isolate!.id!,
+          extension: event.extensionRPC!,
+        ),
+      );
+
+  @override
+  Future<String?> findIsolateWithExtension(String extension) async {
+    final vm = await _service.getVM();
+    for (final isolateRef in vm.isolates ?? <IsolateRef>[]) {
+      final isolate = await _service.getIsolate(isolateRef.id!);
+      if (isolate.extensionRPCs?.contains(extension) ?? false) {
+        return isolateRef.id;
+      }
+    }
+    return null;
+  }
+
+  @override
+  Future<void> get closed => _service.onDone;
+}
+
+/// Returns the id of the isolate that registers [extension], or null if the
+/// connection closes or [timeout] passes first.
+///
+/// Waits for the VM's `ServiceExtensionAdded` event instead of polling
+/// `getVM`/`getIsolate`. Each `getIsolate` answer lists every library the app
+/// loaded, so polling every 500 ms moves a lot of data over the adb forward
+/// during the test itself, and it gave up after 15 s, long before a longer test
+/// registers the extension in its tear-down. One lookup after subscribing
+/// covers an extension that was registered before the subscription.
+Future<String?> waitForServiceExtension(
+  ServiceExtensionSource source, {
+  required String extension,
+  Duration timeout = const Duration(minutes: 30),
+  int lookupAttempts = 3,
+  Duration lookupRetryDelay = const Duration(milliseconds: 500),
+}) async {
+  final result = Completer<String?>();
+
+  await source.subscribe();
+  final subscription = source.added
+      .where((event) => event.extension == extension)
+      .listen((event) {
+        if (!result.isCompleted) {
+          result.complete(event.isolateId);
+        }
+      });
+  unawaited(
+    source.closed.then<void>(
+      (_) {
+        if (!result.isCompleted) {
+          result.complete(null);
+        }
+      },
+      onError: (Object _) {
+        if (!result.isCompleted) {
+          result.complete(null);
+        }
+      },
+    ),
+  );
+
+  // After subscribing, so an extension added in between is not missed. A VM
+  // that is not ready yet fails the lookup; try a few times, then rely on the
+  // event.
+  for (
+    var attempt = 0;
+    attempt < lookupAttempts && !result.isCompleted;
+    attempt++
+  ) {
+    try {
+      final existing = await source.findIsolateWithExtension(extension);
+      if (existing != null && !result.isCompleted) {
+        result.complete(existing);
+      }
+      break;
+    } on Object {
+      await Future<void>.delayed(lookupRetryDelay);
+    }
+  }
+
+  try {
+    return await result.future.timeout(timeout, onTimeout: () => null);
+  } finally {
+    await subscription.cancel();
+  }
+}

@@ -11,6 +11,7 @@ import 'package:glob/glob.dart';
 import 'package:patrol_cli_plus/src/base/logger.dart';
 import 'package:patrol_cli_plus/src/coverage/coverage_common.dart';
 import 'package:patrol_cli_plus/src/coverage/device_to_host_port_transformer.dart';
+import 'package:patrol_cli_plus/src/coverage/service_extension_wait.dart';
 import 'package:patrol_cli_plus/src/coverage/vm_connection_details.dart';
 import 'package:patrol_cli_plus/src/devices.dart';
 import 'package:patrol_cli_plus/src/runner/flutter_command.dart';
@@ -45,6 +46,10 @@ class CoverageTool {
   final Adb _adb;
   final Logger _logger;
   final DisposeScope _disposeScope;
+
+  /// How long to wait for a test to finish and register
+  /// ext.patrol.coverageReady. The wait also ends when the app exits.
+  static const coverageReadyTimeout = Duration(minutes: 30);
 
   Future<void> run({
     required Device device,
@@ -220,37 +225,35 @@ class CoverageTool {
     );
     _disposeScope.addDispose(serviceClient.dispose);
 
-    // Poll for ext.patrol.coverageReady service extension.
-    // Unlike postEvent (fire-and-forget), registered extensions are
-    // discoverable via isolate.extensionRPCs after the fact.
+    // Wait for the app to register ext.patrol.coverageReady (it does so in the
+    // test's tear-down). This listens for the VM's ServiceExtensionAdded event
+    // instead of polling getVM/getIsolate: each getIsolate answer lists every
+    // library of the app, and polling every 500 ms during the test moved that
+    // over the adb forward, and gave up after 15 s, so a test longer than that
+    // never had its coverage collected.
+    final readyIsolateId = await waitForServiceExtension(
+      VmServiceExtensionSource(serviceClient),
+      extension: 'ext.patrol.coverageReady',
+      timeout: coverageReadyTimeout,
+    );
     String? mainIsolateId;
-    final deadline = DateTime.now().add(const Duration(seconds: 15));
-    while (DateTime.now().isBefore(deadline)) {
+    if (readyIsolateId != null) {
       try {
-        final vm = await serviceClient.getVM();
-        for (final isolateRef in vm.isolates ?? <IsolateRef>[]) {
-          final isolate = await serviceClient.getIsolate(isolateRef.id!);
-          if (isolate.extensionRPCs?.contains('ext.patrol.coverageReady') ??
-              false) {
-            final response = await serviceClient.callServiceExtension(
-              'ext.patrol.coverageReady',
-              isolateId: isolateRef.id,
-            );
-            mainIsolateId = response.json?['mainIsolateId'] as String?;
-            break;
-          }
-        }
-      } on Exception {
-        // VM might not be ready yet
+        final response = await serviceClient.callServiceExtension(
+          'ext.patrol.coverageReady',
+          isolateId: readyIsolateId,
+        );
+        mainIsolateId = response.json?['mainIsolateId'] as String?;
+      } on Exception catch (e) {
+        _logger.warn('ext.patrol.coverageReady call failed: $e');
       }
-      if (mainIsolateId != null) {
-        break;
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 500));
     }
 
     if (mainIsolateId == null) {
-      _logger.warn('ext.patrol.coverageReady not found within 15s');
+      _logger.warn(
+        'ext.patrol.coverageReady not registered before the app exited or '
+        '${coverageReadyTimeout.inMinutes} min passed',
+      );
       await serviceClient.dispose();
       return {};
     }

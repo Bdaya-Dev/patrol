@@ -1,6 +1,12 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_cli_plus): `patrol_plus test --coverage` no longer polls the VM service
+  (`getVM` plus `getIsolate` on every isolate, every 500 ms) while a test runs. It waits for the
+  app's `ServiceExtensionAdded` event for `ext.patrol.coverageReady` instead. The polling gave up
+  after 15 s, so a test that runs longer never had its coverage collected, and its traffic over
+  the adb forward ran during the test itself. The wait ends when the app exits, or after 30 min.
+
 - **FIX**(patrol_cli_plus): fix #61 — derive the web test summary and
   pass/fail decision from Playwright's own ground-truth JSON reporter
   output (`stats.{expected,unexpected,flaky,skipped}`) instead of
