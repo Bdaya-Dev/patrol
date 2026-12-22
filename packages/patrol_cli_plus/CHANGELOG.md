@@ -7,6 +7,11 @@
   `--web-redact-color`. See `patrol_plus`'s
   matching Unreleased entry for what artifact secret redaction does and
   why.
+- **FIX**(patrol_cli_plus): fix #61 — derive the web test summary and
+  pass/fail decision from Playwright's own ground-truth JSON reporter
+  output (`stats.{expected,unexpected,flaky,skipped}`) instead of
+  `PATROL_LOG`-derived counts alone. See `patrol_plus`'s matching Unreleased
+  entry for the full rationale and live repro.
 - **FIX**(patrol_cli_plus): a relative `--web-results-dir` or `--web-report-dir` now resolves
   against the directory you run `patrol_plus test` from. Before, Playwright resolved it against
   its own `web_runner/` directory inside the pub cache.
