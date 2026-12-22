@@ -122,6 +122,17 @@ String? currentTestFailureDetails({
   recorded: Invoker.current!.liveTest.errors,
 );
 
+/// `error.toString()`, or a placeholder when it throws. The details are read in
+/// `tearDown` right before the test is reported to the native side, so an
+/// exception here would skip that report and leave the runner waiting.
+String _describe(Object error) {
+  try {
+    return error.toString();
+  } catch (e) {
+    return '${error.runtimeType} (its toString() threw ${e.runtimeType})';
+  }
+}
+
 /// The most failure details Patrol sends for one test: 64 KiB, the same limit
 /// androidx.test applies to a failure's stack trace (`StackTrimmer`'s
 /// `MAX_TRACE_SIZE`). iOS, web and the CLI print the details unbounded.
@@ -151,7 +162,10 @@ String? failureDetails({
     details = gathered;
   } else if (recorded.isNotEmpty) {
     details = recorded
-        .map((error) => '${error.error}\n${error.stackTrace}'.trimRight())
+        .map(
+          (error) =>
+              '${_describe(error.error)}\n${error.stackTrace}'.trimRight(),
+        )
         .join('\n\n');
   } else {
     return null;

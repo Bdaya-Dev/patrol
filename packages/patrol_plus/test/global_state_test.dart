@@ -129,6 +129,23 @@ void main() {
       expect(details, contains('second'));
     });
 
+    // tearDown reads the details right before it reports the test to the
+    // native side, so a throw here would skip that report.
+    test('survives an error whose toString() throws', () {
+      final details = failureDetails(
+        passed: false,
+        gathered: null,
+        recorded: [
+          AsyncError(_ThrowingToString(), stackTrace),
+          AsyncError(StateError('second'), stackTrace),
+        ],
+      );
+
+      expect(details, contains('_ThrowingToString'));
+      expect(details, contains('second'));
+      expect(details, contains('app_test.dart:12:5'));
+    });
+
     test('is null when a failed test recorded no error at all', () {
       expect(
         failureDetails(passed: false, gathered: null, recorded: const []),
@@ -208,4 +225,9 @@ void main() {
       expect(details, contains('Test timed out after 0.1 seconds'));
     },
   );
+}
+
+class _ThrowingToString {
+  @override
+  String toString() => throw StateError('toString() failed');
 }

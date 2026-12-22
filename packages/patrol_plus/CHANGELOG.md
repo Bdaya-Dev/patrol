@@ -6,7 +6,8 @@
   with no details: Android printed `Dart test failed: <name>` followed by `null`, and iOS
   printed `(null)`. Patrol now sends the errors the test recorded, with their stack traces,
   capped at 64 KiB. When there are still no details, Android and iOS say the Dart error is in
-  the device log. ([#77](https://github.com/Bdaya-Dev/patrol/issues/77))
+  the device log. An error whose `toString()` throws is reported by its type.
+  ([#77](https://github.com/Bdaya-Dev/patrol/issues/77))
 - **FIX**(patrol_plus): fix #61 — web test summary could report a failed run
   as green. `playwright.config.ts` now always includes an internal,
   always-on JSON reporter (independent of whatever `--web-reporter` the
