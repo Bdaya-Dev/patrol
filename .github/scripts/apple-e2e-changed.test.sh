@@ -40,13 +40,19 @@ trap 'rm -rf "$tmp"' EXIT
   git mv packages/patrol_plus/darwin/a.swift packages/patrol_plus/web_runner/a.swift
   git commit -q -am rename
   git rm -q "packages/patrol_plus/darwin/ü.swift" && git commit -q -m delete
+  mkdir -p packages/patrol_cli_plus/lib/src/common
+  echo d > "packages/patrol_cli_plus/lib/src/common/ü.dart"
+  git add -A && git commit -q -m add-nonascii-cli
 ) >/dev/null 2>&1
 base=$(git -C "$tmp" rev-list --max-parents=0 HEAD)
-first=$(git -C "$tmp" rev-parse HEAD~1)
+first=$(git -C "$tmp" rev-parse HEAD~2)
+second=$(git -C "$tmp" rev-parse HEAD~1)
 head=$(git -C "$tmp" rev-parse HEAD)
 run() { (cd "$tmp" && "$script" "$1" "$2" 2>/dev/null); }
 [[ "$(run "$base" "$first")" == true ]] && echo "ok   rename out of darwin" || { echo "FAIL rename out of darwin"; fail=1; }
-[[ "$(run "$first" "$head")" == true ]] && echo "ok   delete non-ASCII darwin file" || { echo "FAIL delete non-ASCII"; fail=1; }
+[[ "$(run "$first" "$second")" == true ]] && echo "ok   delete non-ASCII darwin file" || { echo "FAIL delete non-ASCII"; fail=1; }
+# Only core.quotePath=false makes this path match the lib/src trigger.
+[[ "$(run "$second" "$head")" == true ]] && echo "ok   non-ASCII file under cli lib/src" || { echo "FAIL non-ASCII file under cli lib/src"; fail=1; }
 [[ "$(run "" "")" == true ]] && echo "ok   missing SHAs run jobs" || { echo "FAIL missing SHAs"; fail=1; }
 
 exit $fail
