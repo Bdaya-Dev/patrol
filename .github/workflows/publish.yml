@@ -22,9 +22,16 @@ permissions:
   contents: write
   id-token: write
 
+# Two runs for the same tag (a tag push and a dispatch, or two dispatches)
+# must not upload at the same time; the second waits for the first.
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:

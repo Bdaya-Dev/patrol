@@ -35,6 +35,8 @@ permissions:
 jobs:
   tag:
     runs-on: ubuntu-latest
+    # Tagging plus up to five sequential publish runs and pub.dev waits.
+    timeout-minutes: 120
     if: github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release-')
     steps:
       - uses: actions/checkout@v6
@@ -75,54 +77,14 @@ jobs:
       # above never triggered publish.yml (see the permissions note), and
       # only the packages someone dispatched by hand got published: the 5.8.0
       # release shipped patrol_plus 5.8.0 and patrol_cli_plus 5.7.0, which
-      # need adb_plus, patrol_log_plus and patrol_finders_plus 5.1.0, none of
-      # which reached pub.dev, so neither resolved.
+      # need adb_plus, patrol_log_plus and patrol_finders_plus 5.1.0. None of
+      # those reached pub.dev until they were published by hand on
+      # 2026-12-22, so until then neither resolved. The logic is in
+      # tool/release/publish_in_order.sh; its --dry-run only prints the plan.
+      - name: Plan the publish
+        run: tool/release/publish_in_order.sh --dry-run
+
       - name: Publish to pub.dev in dependency order
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          # A package comes after every sibling package it depends on.
-          order="adb_plus patrol_log_plus patrol_finders_plus patrol_plus patrol_cli_plus"
-
-          for pubspec in packages/*/pubspec.yaml; do
-            grep -qE '^publish_to:[[:space:]]*none' "$pubspec" && continue
-            name=$(grep -m1 -E '^name:' "$pubspec" | sed -E 's/^name:[[:space:]]*//')
-            case " $order " in
-              *" $name "*) ;;
-              *) echo "::error::$name is publishable but missing from the publish order"; exit 1 ;;
-            esac
-          done
-
-          on_pub_dev() {
-            curl -fs -o /dev/null "https://pub.dev/api/packages/$1/versions/$2"
-          }
-
-          for name in $order; do
-            version=$(grep -m1 -E '^version:' "packages/$name/pubspec.yaml" | sed -E 's/^version:[[:space:]]*([0-9][^[:space:]#]*).*/\1/')
-            if on_pub_dev "$name" "$version"; then
-              echo "$name $version is already on pub.dev."
-              continue
-            fi
-            tag="${name}-v${version}"
-            git rev-parse -q --verify "refs/tags/${tag}" >/dev/null || { echo "::error::missing tag ${tag}"; exit 1; }
-
-            echo "Publishing ${tag}"
-            since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-            gh workflow run publish.yml --ref "${tag}"
-            run_id=""
-            for _ in $(seq 1 30); do
-              run_id=$(gh run list --workflow publish.yml --event workflow_dispatch --branch "${tag}" -L 5 \
-                --json databaseId,createdAt -q "[.[] | select(.createdAt >= \"${since}\")][0].databaseId // empty")
-              [ -n "${run_id}" ] && break
-              sleep 10
-            done
-            [ -n "${run_id}" ] || { echo "::error::publish.yml run for ${tag} did not start"; exit 1; }
-            gh run watch "${run_id}" --interval 60 --exit-status
-
-            for _ in $(seq 1 20); do
-              on_pub_dev "$name" "$version" && break
-              sleep 30
-            done
-            on_pub_dev "$name" "$version" || { echo "::error::${name} ${version} is not on pub.dev after publishing"; exit 1; }
-          done
+        run: tool/release/publish_in_order.sh
