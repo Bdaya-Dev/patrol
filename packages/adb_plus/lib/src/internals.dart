@@ -5,22 +5,28 @@ import 'package:adb_plus/src/exceptions.dart';
 import 'package:adb_plus/src/extensions.dart';
 
 const _interval = Duration(milliseconds: 100);
+const _attemptTimeout = Duration(seconds: 10);
 
 /// Calls [isReady], pausing [interval] between calls, until it returns true.
 /// Throws [AdbTimeout] naming [what] once [timeout] has passed, including while
 /// a call is still pending.
+///
+/// A call that hasn't answered after [attemptTimeout] counts as "not ready" and
+/// the next call starts, so one hung `adb` call can't use up all of [timeout].
 Future<void> waitUntilReady(
   String what,
   Future<bool> Function() isReady, {
   required Duration timeout,
   Duration interval = _interval,
+  Duration attemptTimeout = _attemptTimeout,
 }) async {
   final stopwatch = Stopwatch()..start();
   while (true) {
     final remaining = timeout - stopwatch.elapsed;
+    final limit = remaining < attemptTimeout ? remaining : attemptTimeout;
     final ready =
         remaining > Duration.zero &&
-        await isReady().timeout(remaining, onTimeout: () => false);
+        await isReady().timeout(limit, onTimeout: () => false);
     if (ready) {
       return;
     }
@@ -75,35 +81,33 @@ class AdbInternals {
 
   /// Ensures that the `activity` service is running on the device.
   Future<void> ensureActivityServiceRunning({required String? device}) =>
-      _waitForService(
-        'activity: [android.app.IActivityManager]',
-        name: 'activity',
-        device: device,
-      );
+      _waitForService('activity', device: device);
 
   /// Ensures that the `package` service is running on the device.
   Future<void> ensurePackageServiceRunning({required String? device}) =>
-      _waitForService(
-        'package: [android.content.pm.IPackageManager]',
-        name: 'package',
-        device: device,
-      );
+      _waitForService('package', device: device);
 
-  Future<void> _waitForService(
-    String trigger, {
-    required String name,
-    required String? device,
-  }) => waitUntilReady(
-    'The $name service on ${device ?? 'the device'}',
-    () async {
-      final result = await io.Process.run('adb', [
-        if (device != null) ...['-s', device],
-        'shell',
-        'service',
-        'list',
-      ], runInShell: true);
-      return result.stdOut.contains(trigger);
-    },
-    timeout: readyTimeout,
-  );
+  // `service check <name>` asks servicemanager about that one service.
+  // `service list` also calls into every registered service to read its
+  // interface name, so a single service that doesn't answer hangs it.
+  Future<void> _waitForService(String name, {required String? device}) =>
+      waitUntilReady(
+        'The $name service on ${device ?? 'the device'}',
+        () async {
+          final result = await io.Process.run('adb', [
+            if (device != null) ...['-s', device],
+            'shell',
+            'service',
+            'check',
+            name,
+          ], runInShell: true);
+          return isServiceFound(result.stdOut, name);
+        },
+        timeout: readyTimeout,
+      );
 }
+
+/// Whether [output] of `service check <name>` reports [name] as registered.
+/// It prints `Service <name>: found` or `Service <name>: not found`.
+bool isServiceFound(String output, String name) =>
+    output.contains('Service $name: found');

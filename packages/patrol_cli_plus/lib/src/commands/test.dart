@@ -2,10 +2,12 @@
 import 'dart:async';
 
 import 'package:glob/glob.dart';
+import 'package:meta/meta.dart';
 import 'package:patrol_cli_plus/src/analytics/analytics.dart';
 import 'package:patrol_cli_plus/src/android/android_test_backend.dart';
 import 'package:patrol_cli_plus/src/base/extensions/core.dart';
 import 'package:patrol_cli_plus/src/base/logger.dart';
+import 'package:patrol_cli_plus/src/commands/uninstall_after_run.dart';
 import 'package:patrol_cli_plus/src/compatibility_checker/compatibility_checker.dart';
 import 'package:patrol_cli_plus/src/coverage/coverage_mode.dart';
 import 'package:patrol_cli_plus/src/coverage/coverage_tool.dart';
@@ -729,25 +731,12 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
         );
     }
 
-    var allPassed = true;
-    try {
-      await action();
-    } catch (err, st) {
-      _logger
-        ..err('$err')
-        ..detail('$st')
-        ..err(defaultFailureMessage);
-      allPassed = false;
-    } finally {
-      try {
-        await finalizer?.call();
-      } catch (err) {
-        _logger.err('Failed to call finalizer: $err');
-        rethrow;
-      }
-    }
-
-    return allPassed;
+    return await runThenUninstall(
+      action,
+      uninstall: finalizer,
+      logger: _logger,
+      failureMessage: defaultFailureMessage,
+    );
   }
 
   void useCoverageOptions() {
@@ -792,4 +781,30 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
         defaultsTo: 'context',
       );
   }
+}
+
+/// Runs the tests with [action], then [uninstall], and returns whether the
+/// tests passed.
+///
+/// A failed uninstall is logged as a warning; see [uninstallAfterRun].
+@visibleForTesting
+Future<bool> runThenUninstall(
+  Future<void> Function() action, {
+  required Future<void> Function()? uninstall,
+  required Logger logger,
+  required String failureMessage,
+}) async {
+  var allPassed = true;
+  try {
+    await action();
+  } catch (err, st) {
+    logger
+      ..err('$err')
+      ..detail('$st')
+      ..err(failureMessage);
+    allPassed = false;
+  } finally {
+    await uninstallAfterRun(uninstall, logger: logger);
+  }
+  return allPassed;
 }

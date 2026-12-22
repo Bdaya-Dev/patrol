@@ -38,6 +38,22 @@ void main() {
       );
     });
 
+    test('starts a new check when one never answers', () async {
+      // `adb shell service list` hung once on an API 35 emulator and used up
+      // the whole timeout; the next call would have answered.
+      var checks = 0;
+
+      await waitUntilReady(
+        'The package service',
+        () => ++checks == 1 ? Completer<bool>().future : Future.value(true),
+        timeout: const Duration(seconds: 2),
+        interval: Duration.zero,
+        attemptTimeout: const Duration(milliseconds: 20),
+      );
+
+      expect(checks, 2);
+    });
+
     test('gives up while a check is still pending', () async {
       await expectLater(
         waitUntilReady(
@@ -46,6 +62,27 @@ void main() {
           timeout: const Duration(milliseconds: 50),
         ),
         throwsA(isA<AdbTimeout>()),
+      );
+    });
+  });
+
+  group('isServiceFound', () {
+    test('is true for a registered service', () {
+      expect(isServiceFound('Service package: found\n', 'package'), isTrue);
+    });
+
+    test('is false for a missing service', () {
+      expect(
+        isServiceFound('Service package: not found\n', 'package'),
+        isFalse,
+      );
+    });
+
+    test('is false for another service or an adb error', () {
+      expect(isServiceFound('Service activity: found\n', 'package'), isFalse);
+      expect(
+        isServiceFound("error: device 'emulator-5554' not found", 'package'),
+        isFalse,
       );
     });
   });

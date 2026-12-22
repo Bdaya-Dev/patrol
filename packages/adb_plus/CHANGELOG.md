@@ -1,4 +1,13 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
+## Unreleased
+
+- **FIX**(adb_plus): `Adb.uninstall` and the other calls that wait for the `package` or
+  `activity` service could wait the full 2 minutes and throw `AdbTimeout` on a healthy device.
+  The check ran `adb shell service list`, which calls into every registered service, so one
+  service that didn't answer hung it, and that first call used the whole timeout. The check now
+  runs `service check <name>`, which asks only about that service, and a call that hasn't
+  answered after 10 s is retried.
+
 ## 5.1.0
 
  - **FEAT**: sync upstream leancodepl/patrol to 4e19760bd (2026-08-31) ([#53](https://github.com/Bdaya-Dev/patrol/issues/53)). ([68a4712d](https://github.com/Bdaya-Dev/patrol/commit/68a4712d08a74c013499d2ba9f77a6271023efa5))
