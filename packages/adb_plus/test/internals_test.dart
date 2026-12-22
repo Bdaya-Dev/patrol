@@ -138,17 +138,68 @@ void main() {
 
       expect(calls, 2);
     });
+
+    // A killed check's output is never read. Bytes that are not UTF-8 must
+    // not turn into an uncaught FormatException that ends the CLI.
+    test(
+      'a hung check printing invalid UTF-8 raises no uncaught error',
+      () async {
+        final uncaught = <Object>[];
+        final internals = AdbInternals(
+          readyTimeout: const Duration(milliseconds: 200),
+          attemptTimeout: const Duration(milliseconds: 50),
+          startProcess: (executable, arguments) async =>
+              _FakeProcess(output: const [0xFF, 0xFE]),
+        );
+
+        Object? thrown;
+        await runZonedGuarded(() async {
+          try {
+            await internals.ensurePackageServiceRunning(device: null);
+          } catch (err) {
+            thrown = err;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }, (err, _) => uncaught.add(err));
+
+        expect(thrown, isA<AdbTimeout>());
+        expect(uncaught, isEmpty);
+      },
+    );
+
+    test(
+      'a check that reports the service before a bad byte is ready',
+      () async {
+        final internals = AdbInternals(
+          startProcess: (executable, arguments) async =>
+              _FakeProcess.exitedWithBytes([
+                ...utf8.encode('Service package: found'),
+                0xFF,
+                0x0A,
+              ]),
+        );
+
+        await internals.ensurePackageServiceRunning(device: null);
+      },
+    );
   });
 }
 
 /// A process that never exits until it is killed, or one that has already
 /// exited with the given output.
 class _FakeProcess implements io.Process {
-  _FakeProcess();
+  _FakeProcess({List<int>? output}) {
+    if (output != null) {
+      _stdout.add(output);
+    }
+  }
 
-  _FakeProcess.exited(String output) {
+  _FakeProcess.exited(String output)
+    : this.exitedWithBytes(utf8.encode(output));
+
+  _FakeProcess.exitedWithBytes(List<int> output) {
     _stdout
-      ..add(utf8.encode(output))
+      ..add(output)
       ..close();
     _stderr.close();
     _exitCode.complete(0);

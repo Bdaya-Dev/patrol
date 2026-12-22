@@ -132,7 +132,12 @@ class AdbInternals {
       'check',
       name,
     ]);
-    final stdout = process.stdout.transform(utf8.decoder).join();
+    // Malformed bytes are replaced rather than thrown: on a check that times
+    // out this future is never awaited, and a FormatException from it would
+    // be an uncaught error that ends the CLI.
+    final stdout = process.stdout
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .join();
     unawaited(process.stderr.drain<void>());
     var timedOut = false;
     await process.exitCode.timeout(
@@ -144,6 +149,7 @@ class AdbInternals {
       },
     );
     if (timedOut) {
+      stdout.ignore();
       return false;
     }
     return isServiceFound(await stdout, name);
