@@ -3,6 +3,10 @@ import 'dart:async';
 
 import 'package:vm_service/vm_service.dart';
 
+/// How long [waitForServiceExtension] waits for a test to finish and register
+/// its extension. The wait also ends when the app exits.
+const defaultServiceExtensionTimeout = Duration(minutes: 30);
+
 /// A service extension registered on an isolate.
 class ServiceExtensionAdded {
   const ServiceExtensionAdded({
@@ -89,7 +93,7 @@ class VmServiceExtensionSource implements ServiceExtensionSource {
 Future<String?> waitForServiceExtension(
   ServiceExtensionSource source, {
   required String extension,
-  Duration timeout = const Duration(minutes: 30),
+  Duration timeout = defaultServiceExtensionTimeout,
   int lookupAttempts = 3,
   Duration lookupRetryDelay = const Duration(milliseconds: 500),
 }) async {

@@ -6,6 +6,9 @@
   app's `ServiceExtensionAdded` event for `ext.patrol.coverageReady` instead. The polling gave up
   after 15 s, so a test that runs longer never had its coverage collected, and its traffic over
   the adb forward ran during the test itself. The wait ends when the app exits, or after 30 min.
+- **FEAT**(patrol_cli_plus): with `--verbose`, each `coverage.collect()` logs its duration, the
+  number of scripts and hit entries, and the size of the report as JSON, and a failed collect
+  logs how long it ran before failing.
 
 - **FIX**(patrol_cli_plus): fix #61 — derive the web test summary and
   pass/fail decision from Playwright's own ground-truth JSON reporter

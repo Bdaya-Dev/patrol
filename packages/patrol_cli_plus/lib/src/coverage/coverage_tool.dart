@@ -9,6 +9,7 @@ import 'package:dispose_scope/dispose_scope.dart';
 import 'package:file/file.dart';
 import 'package:glob/glob.dart';
 import 'package:patrol_cli_plus/src/base/logger.dart';
+import 'package:patrol_cli_plus/src/coverage/collect_stats.dart';
 import 'package:patrol_cli_plus/src/coverage/coverage_common.dart';
 import 'package:patrol_cli_plus/src/coverage/device_to_host_port_transformer.dart';
 import 'package:patrol_cli_plus/src/coverage/service_extension_wait.dart';
@@ -17,7 +18,6 @@ import 'package:patrol_cli_plus/src/devices.dart';
 import 'package:patrol_cli_plus/src/runner/flutter_command.dart';
 import 'package:platform/platform.dart';
 import 'package:process/process.dart';
-import 'package:vm_service/vm_service.dart';
 import 'package:vm_service/vm_service_io.dart';
 
 class CoverageTool {
@@ -46,10 +46,6 @@ class CoverageTool {
   final Adb _adb;
   final Logger _logger;
   final DisposeScope _disposeScope;
-
-  /// How long to wait for a test to finish and register
-  /// ext.patrol.coverageReady. The wait also ends when the app exits.
-  static const coverageReadyTimeout = Duration(minutes: 30);
 
   Future<void> run({
     required Device device,
@@ -234,7 +230,6 @@ class CoverageTool {
     final readyIsolateId = await waitForServiceExtension(
       VmServiceExtensionSource(serviceClient),
       extension: 'ext.patrol.coverageReady',
-      timeout: coverageReadyTimeout,
     );
     String? mainIsolateId;
     if (readyIsolateId != null) {
@@ -252,7 +247,7 @@ class CoverageTool {
     if (mainIsolateId == null) {
       _logger.warn(
         'ext.patrol.coverageReady not registered before the app exited or '
-        '${coverageReadyTimeout.inMinutes} min passed',
+        '${defaultServiceExtensionTimeout.inMinutes} min passed',
       );
       await serviceClient.dispose();
       return {};
@@ -286,6 +281,7 @@ class CoverageTool {
       service.dispose();
     });
     Map<String, dynamic>? data;
+    final stopwatch = Stopwatch()..start();
     try {
       data = await coverage.collect(
         connectionDetails.uri,
@@ -298,8 +294,14 @@ class CoverageTool {
       cleanupTimer.cancel();
     } on Exception catch (e) {
       cleanupTimer.cancel();
-      _logger.warn('coverage.collect() failed: $e');
+      _logger.warn(
+        'coverage.collect() failed after ${stopwatch.elapsedMilliseconds} ms: '
+        '$e',
+      );
     }
+    _logger.detail(
+      CoverageCollectStats.of(data, elapsed: stopwatch.elapsed).describe(),
+    );
 
     // Always send markTestCompleted so the binding unblocks, even if
     // coverage collection failed or timed out.

@@ -7,7 +7,6 @@ class _FakeSource implements ServiceExtensionSource {
   final events = StreamController<ServiceExtensionAdded>.broadcast();
   final closedCompleter = Completer<void>();
   String? existing;
-  Object? lookupError;
   int lookupFailuresLeft = 0;
   int subscribeCalls = 0;
   int lookups = 0;
@@ -24,9 +23,6 @@ class _FakeSource implements ServiceExtensionSource {
     if (lookupFailuresLeft > 0) {
       lookupFailuresLeft--;
       throw StateError('VM not ready');
-    }
-    if (lookupError != null) {
-      throw lookupError!;
     }
     return existing;
   }
@@ -98,7 +94,6 @@ void main() {
       final wait = waitForServiceExtension(
         source,
         extension: _ready,
-        timeout: const Duration(minutes: 30),
       ).whenComplete(() => done = true);
 
       await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -187,7 +182,7 @@ class _SlowLookupSource implements ServiceExtensionSource {
   @override
   Future<String?> findIsolateWithExtension(String extension) async {
     await _gate;
-    return _inner.findIsolateWithExtension(extension);
+    return await _inner.findIsolateWithExtension(extension);
   }
 
   @override
