@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { DEFAULT_SENSITIVE_SELECTORS, parseRedactSelectors } from "./sensitiveRedaction.ts"
+import { DEFAULT_SENSITIVE_SELECTORS, isOpaqueComputedColor, parseRedactSelectors } from "./sensitiveRedaction.ts"
 
 test("parseRedactSelectors: returns only the defaults when unset", () => {
   assert.deepEqual(parseRedactSelectors(undefined), DEFAULT_SENSITIVE_SELECTORS)
@@ -47,4 +47,21 @@ test("parseRedactSelectors: throws when the JSON is not an array of strings", ()
 
 test("parseRedactSelectors: throws when the JSON is an object, not an array", () => {
   assert.throws(() => parseRedactSelectors('{"not":"an array"}'))
+})
+
+test("isOpaqueComputedColor: accepts opaque computed colours", () => {
+  for (const value of ["rgb(255, 0, 255)", "rgba(255, 0, 255, 1)", "color(srgb 1 0 1)", "oklch(0.7 0.3 330 / 1)"]) {
+    assert.equal(isOpaqueComputedColor(value), true, value)
+  }
+})
+
+test("isOpaqueComputedColor: rejects translucent computed colours", () => {
+  for (const value of [
+    "rgba(255, 0, 255, 0.5)",
+    "rgba(0, 0, 0, 0)",
+    "color(srgb 1 0 1 / 0.5)",
+    "oklch(0.7 0.3 330 / 50%)",
+  ]) {
+    assert.equal(isOpaqueComputedColor(value), false, value)
+  }
 })

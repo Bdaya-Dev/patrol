@@ -210,3 +210,91 @@ test(
     )
   },
 )
+
+const twoFrames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+
+// openNewPage and window.open popups get pages of their own. The overlay is
+// installed on the browser context, so those pages are masked too.
+test("installSensitiveRedaction: masks pages the test opens later, and popups", async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const context = await browser.newContext({ viewport: { width: 400, height: 300 } })
+  t.after(() => context.close())
+  const page = await context.newPage()
+
+  await installSensitiveRedaction(page, { selectors: ['input[type="password"]'], maskColor: MASK_COLOR })
+  await page.goto(fixtureUrl, { waitUntil: "load" })
+
+  const second = await context.newPage()
+  await second.goto(fixtureUrl, { waitUntil: "load" })
+  await second.evaluate(twoFrames)
+  assert.ok(isUniformMaskColor(await pixelsOf(second, "#pw")), "#pw on a second page should be masked")
+
+  const [popup] = await Promise.all([
+    context.waitForEvent("page"),
+    page.evaluate(url => void window.open(url, "_blank", "width=400,height=300"), fixtureUrl),
+  ])
+  await popup.waitForLoadState("load")
+  await popup.evaluate(twoFrames)
+  assert.ok(isUniformMaskColor(await pixelsOf(popup, "#pw")), "#pw in a popup should be masked")
+})
+
+// The attached Chrome of `patrol develop` already shows the app when the
+// overlay is installed, so no init script runs until the next navigation.
+test("installSensitiveRedaction: masks a page that is already loaded", async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 400, height: 300 } })
+  t.after(() => page.close())
+
+  await page.goto(fixtureUrl, { waitUntil: "load" })
+  await installSensitiveRedaction(page, { selectors: ['input[type="password"]'], maskColor: MASK_COLOR })
+  await page.evaluate(twoFrames)
+  assert.ok(isUniformMaskColor(await pixelsOf(page, "#pw")), "#pw should be masked without a navigation")
+
+  // Installing again, or navigating, must not start a second overlay loop.
+  await installSensitiveRedaction(page, { selectors: ['input[type="password"]'], maskColor: MASK_COLOR })
+  await page.reload({ waitUntil: "load" })
+  await page.evaluate(twoFrames)
+  assert.equal(await page.evaluate(() => document.querySelectorAll("#__patrol_redaction_host__").length), 1)
+})
+
+// A broad selector such as `div` also matches the overlay's own boxes. They
+// must not count, or a new box is added for each box every frame.
+test("installSensitiveRedaction: the overlay never masks its own boxes", async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 400, height: 300 } })
+  t.after(() => page.close())
+
+  await installSensitiveRedaction(page, { selectors: ["div"], maskColor: MASK_COLOR })
+  await page.goto(fixtureUrl, { waitUntil: "load" })
+  for (let i = 0; i < 5; i++) {
+    await page.evaluate(twoFrames)
+  }
+
+  const counts = await page.evaluate(() => {
+    const host = document.getElementById("__patrol_redaction_host__")!
+    const appDivs = Array.from(document.querySelectorAll("div")).filter(el => !host.contains(el))
+    return { boxes: host.children.length, appDivs: appDivs.length }
+  })
+  assert.equal(counts.boxes, counts.appDivs)
+})
+
+test("installSensitiveRedaction: rejects a mask colour that is not fully opaque", async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  t.after(() => page.close())
+
+  for (const maskColor of ["rgba(255, 0, 255, 0.5)", "#FF00FF80", "transparent", "not-a-colour"]) {
+    await assert.rejects(
+      () => installSensitiveRedaction(page, { selectors: ['input[type="password"]'], maskColor }),
+      /fully opaque/,
+      maskColor,
+    )
+  }
+  await assert.doesNotReject(() =>
+    installSensitiveRedaction(page, { selectors: ['input[type="password"]'], maskColor: "black" }),
+  )
+})

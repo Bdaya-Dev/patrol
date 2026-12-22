@@ -22,28 +22,43 @@ import type { Locator } from "playwright"
  * bubbling, like a user edit.
  */
 export async function fillSecret(locator: Locator, value: string, options: { timeout?: number } = {}): Promise<void> {
+  const start = Date.now()
   await locator.fill("", { timeout: options.timeout })
-  await locator.evaluate((element, secret) => {
-    // Resolve the element the way Playwright's fill() did: a <label> (or an
-    // element inside one) targets its labelled control.
-    let target: Element = element
-    if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
-      const label = target instanceof HTMLLabelElement ? target : target.closest("label")
-      if (label?.control) {
-        target = label.control
+  // evaluate() resolves the locator again, so it gets what is left of the
+  // caller's timeout. Playwright reads 0 as "no timeout", hence at least 1 ms.
+  const remaining = options.timeout === undefined ? undefined : Math.max(1, options.timeout - (Date.now() - start))
+  await locator.evaluate(
+    (element, secret) => {
+      // Resolve the element the way Playwright's fill() did: a <label> (or an
+      // element inside one) targets its labelled control.
+      let target: Element = element
+      if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+        const label = target instanceof HTMLLabelElement ? target : target.closest("label")
+        if (label?.control) {
+          target = label.control
+        }
       }
-    }
-    if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
-      throw new Error("fillSecret: the locator does not resolve to an <input> or <textarea>")
-    }
-    const prototype = target instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
-    const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set
-    if (setter) {
-      setter.call(target, secret)
-    } else {
-      target.value = secret
-    }
-    target.dispatchEvent(new Event("input", { bubbles: true }))
-    target.dispatchEvent(new Event("change", { bubbles: true }))
-  }, value)
+      if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+        throw new Error("fillSecret: the locator does not resolve to an <input> or <textarea>")
+      }
+      // fill("") checked the field was enabled and editable, but the page may
+      // have changed it since. A user couldn't type into it now, so neither
+      // does this.
+      if (target.disabled || target.readOnly) {
+        throw new Error("fillSecret: the field became disabled or read-only before the value was set")
+      }
+      const prototype =
+        target instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+      const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set
+      if (setter) {
+        setter.call(target, secret)
+      } else {
+        target.value = secret
+      }
+      target.dispatchEvent(new Event("input", { bubbles: true }))
+      target.dispatchEvent(new Event("change", { bubbles: true }))
+    },
+    value,
+    { timeout: remaining },
+  )
 }

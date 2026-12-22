@@ -504,7 +504,13 @@ abstract class PatrolCommand extends Command<int> {
             'so a value typed into a redacted field can still appear in '
             'the trace in plaintext even though every screenshot/video '
             'masks it. Combining --web-trace with --web-auth-flow(-module) '
-            'logs a warning for this reason. On by default; use '
+            'logs a warning for this reason. Covers every page of the test '
+            'browser context, including pages and popups the test opens. '
+            'Limits: a modal <dialog> or popover shown in the top layer is '
+            'drawn above the mask; elements inside shadow roots are not '
+            'matched; and the mask is placed on the next animation frame, so '
+            'a page that paints a secret on its very first frame can show '
+            'it in that one video frame. On by default; use '
             '--no-web-redact-artifacts to disable.',
       )
       ..addMultiOption(
@@ -522,7 +528,8 @@ abstract class PatrolCommand extends Command<int> {
       ..addOption(
         'web-redact-color',
         help:
-            'CSS color for the redaction overlay. Defaults to #FF00FF, '
+            'CSS color for the redaction overlay. Must be fully opaque; '
+            'a translucent colour fails the run. Defaults to #FF00FF, '
             "matching Playwright's own page.screenshot({ mask }) default.",
         valueHelp: '#FF00FF',
       )

@@ -17,11 +17,13 @@ const config = path.join(here, "fixtures", "fillSecretReport", "playwright.confi
 // must show up, or the check would prove nothing.
 test("fillSecret keeps the value out of every Playwright step title", () => {
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "fillsecret-report-")), "titles.json")
-  const run = spawnSync("npx", ["playwright", "test", "-c", config], {
+  // Runs Playwright's CLI through node itself, with no shell, so a path with
+  // spaces stays one argument.
+  const cli = path.join(webRunner, "node_modules", "@playwright", "test", "cli.js")
+  const run = spawnSync(process.execPath, [cli, "test", "-c", config], {
     cwd: webRunner,
     env: { ...process.env, STEP_TITLES_FILE: out },
     encoding: "utf8",
-    shell: true,
   })
   assert.equal(run.status, 0, `playwright test failed:\n${run.stdout}\n${run.stderr}`)
 

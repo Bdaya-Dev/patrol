@@ -30,7 +30,12 @@
   (`sensitiveRedaction.browser.test.ts`) against a password input, a
   displayed-text secret, and a canvas-painted secret. On by default;
   disable with `--no-web-redact-artifacts`. New file:
-  `web_runner/tests/sensitiveRedaction.ts`.
+  `web_runner/tests/sensitiveRedaction.ts`. The overlay covers every page
+  of the test's browser context, including pages and popups the test opens
+  and the attached Chrome of `patrol develop`, and `--web-redact-color` must
+  be fully opaque. Not covered: the browser's top layer (a modal `<dialog>`
+  or popover is drawn above the mask), elements inside shadow roots, and a
+  secret painted on a page's very first frame.
 - **FIX**(patrol_plus): fix #61 — web test summary could report a failed run
   as green. `playwright.config.ts` now always includes an internal,
   always-on JSON reporter (independent of whatever `--web-reporter` the

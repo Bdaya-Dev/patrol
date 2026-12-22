@@ -418,6 +418,15 @@ export const patrolTest = base.extend<
       const context = cdpBrowser.contexts()[0]
       page = context.pages()[0] ?? (await context.newPage())
 
+      // The attached Chrome already shows the app, so the overlay is put on
+      // this page right away as well as on the pages it opens later.
+      if (redactConfig.enabled) {
+        await installSensitiveRedaction(page, {
+          selectors: redactConfig.selectors,
+          maskColor: redactConfig.maskColor,
+        })
+      }
+
       const pageManager = await attachPageManager(context, page)
 
       page.on("console", message => {

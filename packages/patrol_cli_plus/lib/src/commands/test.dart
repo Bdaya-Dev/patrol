@@ -1,6 +1,7 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' as io;
 
 import 'package:glob/glob.dart';
 import 'package:meta/meta.dart';
@@ -523,6 +524,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       authFlow: webOpts.authFlow,
       authFlowModule: webOpts.authFlowModule,
       smokeFlowModule: webOpts.webSmokeFlowModule,
+      environment: io.Platform.environment,
     )) {
       _logger.warn(
         '--web-trace is combined with --web-auth-flow(-module) or '
@@ -536,6 +538,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
     if (shouldWarnCustomFlowFillSteps(
       authFlowModule: webOpts.authFlowModule,
       smokeFlowModule: webOpts.webSmokeFlowModule,
+      environment: io.Platform.environment,
     )) {
       _logger.warn(
         'A custom --web-auth-flow-module or --web-smoke-flow-module that types '
@@ -853,16 +856,56 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
 /// allowed values (`patrol_command.dart`'s `allowed: ['off', 'on',
 /// 'only-on-failure', 'on-first-failure']`) and means no trace file is
 /// produced at all, so there is nothing for a secret to leak into.
+///
+/// Each value is the flag, or else the `PATROL_WEB_*` variable already set in
+/// [environment], which the web runner inherits when the flag is absent (see
+/// [effectiveWebSetting]).
 @visibleForTesting
 bool shouldWarnTraceAuthFlowCombo({
   required String? trace,
   required String? authFlow,
   required String? authFlowModule,
   String? smokeFlowModule,
+  Map<String, String> environment = const {},
 }) {
-  return trace != null &&
-      trace != 'off' &&
-      (authFlow != null || authFlowModule != null || smokeFlowModule != null);
+  final effectiveTrace = effectiveWebSetting(
+    trace,
+    'PATROL_WEB_TRACE',
+    environment,
+  );
+  return effectiveTrace != null &&
+      effectiveTrace != 'off' &&
+      (effectiveWebSetting(authFlow, 'PATROL_WEB_AUTH_FLOW', environment) !=
+              null ||
+          effectiveWebSetting(
+                authFlowModule,
+                'PATROL_WEB_AUTH_FLOW_MODULE',
+                environment,
+              ) !=
+              null ||
+          effectiveWebSetting(
+                smokeFlowModule,
+                'PATROL_WEB_SMOKE_FLOW_MODULE',
+                environment,
+              ) !=
+              null);
+}
+
+/// The value the web runner ends up with for a setting it reads from
+/// [envKey]: the [flag] when given, since the CLI then sets the variable;
+/// otherwise the variable as already set in [environment], which the
+/// Playwright process inherits. An empty variable counts as unset.
+@visibleForTesting
+String? effectiveWebSetting(
+  String? flag,
+  String envKey,
+  Map<String, String> environment,
+) {
+  if (flag != null) {
+    return flag;
+  }
+  final inherited = environment[envKey];
+  return inherited == null || inherited.isEmpty ? null : inherited;
 }
 
 /// Combines every `--web-redact-selector` value into the single JSON array the
@@ -909,4 +952,17 @@ String? mergeRedactSelectorArgs(List<String> values) {
 bool shouldWarnCustomFlowFillSteps({
   required String? authFlowModule,
   required String? smokeFlowModule,
-}) => authFlowModule != null || smokeFlowModule != null;
+  Map<String, String> environment = const {},
+}) =>
+    effectiveWebSetting(
+          authFlowModule,
+          'PATROL_WEB_AUTH_FLOW_MODULE',
+          environment,
+        ) !=
+        null ||
+    effectiveWebSetting(
+          smokeFlowModule,
+          'PATROL_WEB_SMOKE_FLOW_MODULE',
+          environment,
+        ) !=
+        null;

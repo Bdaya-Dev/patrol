@@ -23,7 +23,7 @@ after(async () => {
   await browser.close()
 })
 
-type Recorded = { events: string[]; trackerWrites: number }
+type Recorded = { events: string[]; trackerWrites: string[] }
 
 test("fillSecret sets the value and fires bubbling input and change events", async () => {
   await page.setContent(`
@@ -49,11 +49,11 @@ test("fillSecret bypasses an instance-level value setter, as React's change trac
       {
         const el = document.getElementById("pw")
         const proto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")
-        window.trackerWrites = 0
+        window.trackerWrites = []
         Object.defineProperty(el, "value", {
           configurable: true,
           get() { return proto.get.call(this) },
-          set(v) { window.trackerWrites++; proto.set.call(this, v) },
+          set(v) { window.trackerWrites.push(v); proto.set.call(this, v) },
         })
       }
     </script>`)
@@ -64,7 +64,8 @@ test("fillSecret bypasses an instance-level value setter, as React's change trac
   // fill("") clears through the same native path, so the tracker only ever
   // sees writes Playwright makes, never the secret.
   const writes = await page.evaluate(() => (window as unknown as Recorded).trackerWrites)
-  assert.ok(writes <= 1, `instance setter saw ${writes} writes`)
+  assert.ok(writes.length <= 1, `instance setter saw ${writes.length} writes`)
+  assert.ok(!writes.includes("s3cret!"), "the instance setter saw the secret")
 })
 
 // An IdP form often renders the password field disabled until its script is
@@ -109,4 +110,38 @@ test("fillSecret fills the control a <label> selector points at", async () => {
 
   assert.equal(await page.locator("#pw").inputValue(), "s3cret!")
   assert.equal(await page.locator("#pin").inputValue(), "1234")
+})
+
+// fill("") checks the field once. If the page disables it before the value
+// lands, the secret must not be written into it.
+test("fillSecret does not write into a field that was disabled after fill('')", async () => {
+  await page.setContent(`
+    <input id="pw" type="password">
+    <script>
+      {
+        const el = document.getElementById("pw")
+        el.addEventListener("focus", () => { el.disabled = true })
+      }
+    </script>`)
+
+  await assert.rejects(fillSecret(page.locator("#pw"), "s3cret!", { timeout: 2000 }), /disabled or read-only/)
+  assert.equal(await page.locator("#pw").inputValue(), "")
+})
+
+// The second step resolves the locator again. It must give up within the
+// caller's timeout, not Playwright's 30 s default.
+test("fillSecret keeps to its timeout when the field disappears after fill('')", async () => {
+  await page.setContent(`
+    <input id="pw" type="password">
+    <script>
+      {
+        const el = document.getElementById("pw")
+        el.addEventListener("focus", () => setTimeout(() => el.remove(), 0))
+      }
+    </script>`)
+
+  const start = Date.now()
+  await assert.rejects(fillSecret(page.locator("#pw"), "s3cret!", { timeout: 1000 }), /Timeout/)
+  const elapsed = Date.now() - start
+  assert.ok(elapsed < 5000, `fillSecret took ${elapsed} ms with a 1000 ms timeout`)
 })

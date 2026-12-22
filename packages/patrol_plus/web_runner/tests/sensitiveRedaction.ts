@@ -1,5 +1,5 @@
 // Added by Bdaya-Dev — not present in the original LeanCode Patrol source. See NOTICE.md.
-import type { Page } from "playwright"
+import type { BrowserContext, Page } from "playwright"
 
 /**
  * On-by-default artifact secret redaction. A `--web-auth-flow` /
@@ -38,6 +38,14 @@ import type { Page } from "playwright"
  * password typed during `--web-auth-flow(-module)` is masked in every
  * screenshot/video but still appears in a `--web-trace` in plaintext.
  * `test.dart` warns when the two are combined.
+ *
+ * Known limits, also listed in `--web-redact-artifacts`'s help:
+ * - A modal `<dialog>` or a popover in the browser's top layer is drawn above
+ *   every z-index, so above the mask too.
+ * - `querySelectorAll` doesn't look inside shadow roots, so an element there
+ *   is not matched.
+ * - The mask is placed on the next animation frame. A page that paints a
+ *   secret on its very first frame can show it in that one video frame.
  */
 
 export const DEFAULT_SENSITIVE_SELECTORS = ['input[type="password"]']
@@ -107,15 +115,70 @@ export async function validateSelectorsOrThrow(page: Page, selectors: string[]):
 }
 
 /**
- * Installs the redaction overlay on [page]. Registered via
- * `page.addInitScript`, so it re-runs on every navigation/reload — same
- * mechanism `tests/setup.ts` and `tests/test.spec.ts` already use for
- * `window.__patrol__isInitialised`, for the same reason: a one-shot
- * `page.evaluate` would not survive the app's own navigation.
+ * Rejects a [maskColor] that is not a valid, fully opaque CSS colour. A
+ * translucent mask would let the secret show through in every capture.
+ * Checked in the page, so it accepts exactly what the overlay's
+ * `background-color` accepts.
+ */
+export async function validateMaskColorOrThrow(page: Page, maskColor: string): Promise<void> {
+  const computed = await page.evaluate(color => {
+    const probe = document.createElement("div")
+    probe.style.backgroundColor = color
+    if (!probe.style.backgroundColor) {
+      return null
+    }
+    document.documentElement.appendChild(probe)
+    const value = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    return value
+  }, maskColor)
+
+  if (computed === null || !isOpaqueComputedColor(computed)) {
+    throw new Error(
+      `--web-redact-color must be a fully opaque CSS colour, got "${maskColor}"` +
+        (computed === null ? " (not a colour)" : ` (computes to ${computed})`),
+    )
+  }
+}
+
+/**
+ * Whether a computed `background-color` value is fully opaque. Chrome reports
+ * `rgb(r, g, b)` for opaque sRGB colours, `rgba(r, g, b, a)` otherwise, and
+ * `color(space c1 c2 c3 / a)` for other colour spaces.
+ */
+export function isOpaqueComputedColor(computed: string): boolean {
+  const value = computed.trim()
+  const rgba = /^rgba\(.*,\s*([\d.]+)\s*\)$/.exec(value)
+  if (rgba) {
+    return Number(rgba[1]) >= 1
+  }
+  const slash = /\/\s*([\d.]+%?)\s*\)$/.exec(value)
+  if (slash) {
+    const alpha = slash[1].endsWith("%") ? Number(slash[1].slice(0, -1)) / 100 : Number(slash[1])
+    return alpha >= 1
+  }
+  return /^(rgb|color|lab|lch|oklab|oklch|hsl|hwb)\(/.test(value)
+}
+
+/**
+ * Contexts that already have the redaction init script. In "page" isolation
+ * mode every test opens its page in one shared context; the script goes in
+ * once.
+ */
+const installedContexts = new WeakSet<BrowserContext>()
+
+/**
+ * Installs the redaction overlay on every page of [page]'s browser context.
  *
- * A no-op when [selectors] is empty (the whole mechanism switched off via
- * `--no-web-redact-artifacts`) — no init script is registered at all, so
- * there is zero runtime cost on a run that doesn't want it.
+ * The script is registered with `context.addInitScript`, so it runs on every
+ * page the context opens later (the test's own page, `openNewPage`, a
+ * `window.open` popup) and again after each navigation or reload. A page that
+ * already shows a document when this is called (the attached Chrome of
+ * `patrol develop`, or a page that navigated earlier) gets the overlay right
+ * away as well, because init scripts only run on the next navigation.
+ *
+ * A no-op when [selectors] is empty (`--no-web-redact-artifacts`): nothing is
+ * registered at all.
  */
 export async function installSensitiveRedaction(
   page: Page,
@@ -127,103 +190,116 @@ export async function installSensitiveRedaction(
   }
 
   await validateSelectorsOrThrow(page, selectors)
+  await validateMaskColorOrThrow(page, maskColor)
 
-  await page.addInitScript(
-    ({ selectors, maskColor }) => {
-      const HOST_ID = "__patrol_redaction_host__"
+  const context = page.context()
+  if (!installedContexts.has(context)) {
+    installedContexts.add(context)
+    await context.addInitScript(redactionOverlay, { selectors, maskColor })
+  }
+  if (page.url() !== "about:blank") {
+    await page.evaluate(redactionOverlay, { selectors, maskColor })
+  }
+}
 
-      function ensureHost(): HTMLElement {
-        let host = document.getElementById(HOST_ID)
-        if (!host) {
-          host = document.createElement("div")
-          host.id = HOST_ID
-          // Fixed, full-viewport, non-interactive container for the
-          // overlay boxes themselves (each box is still individually
-          // `position: fixed`, so this element's own box model doesn't
-          // matter beyond hosting them and being easy to find/remove).
-          host.style.position = "fixed"
-          host.style.top = "0"
-          host.style.left = "0"
-          host.style.width = "0"
-          host.style.height = "0"
-          host.style.pointerEvents = "none"
-          // Above any reasonable app content, including a single
-          // CanvasKit canvas (which does not itself set z-index).
-          host.style.zIndex = "2147483647"
-          document.documentElement.appendChild(host)
-        }
-        return host
-      }
+/**
+ * Runs inside the page: keeps one opaque box over each element that matches
+ * [selectors], every animation frame. Must stay self-contained, because
+ * Playwright serialises it into the page.
+ */
+function redactionOverlay({ selectors, maskColor }: { selectors: string[]; maskColor: string }): void {
+  const HOST_ID = "__patrol_redaction_host__"
+  const state = window as unknown as { __patrolRedactionInstalled__?: boolean }
+  // The init script and an immediate evaluate can both reach one document.
+  // One loop per document is enough.
+  if (state.__patrolRedactionInstalled__) {
+    return
+  }
+  state.__patrolRedactionInstalled__ = true
 
-      function sync() {
-        if (selectors.length === 0) {
-          requestAnimationFrame(sync)
-          return
-        }
+  function ensureHost(): HTMLElement {
+    let host = document.getElementById(HOST_ID)
+    if (!host) {
+      host = document.createElement("div")
+      host.id = HOST_ID
+      // Fixed, full-viewport, non-interactive container for the overlay
+      // boxes (each box is `position: fixed` itself, so this element's own
+      // box model only matters for hosting them).
+      host.style.position = "fixed"
+      host.style.top = "0"
+      host.style.left = "0"
+      host.style.width = "0"
+      host.style.height = "0"
+      host.style.pointerEvents = "none"
+      // Above any reasonable app content, including a single CanvasKit
+      // canvas (which does not set z-index itself).
+      host.style.zIndex = "2147483647"
+      document.documentElement.appendChild(host)
+    }
+    return host
+  }
 
-        const host = ensureHost()
-        // Query each selector SEPARATELY, not joined into one
-        // `querySelectorAll` call: a single bad entry must never suppress
-        // masking for the other, valid selectors -- including the default
-        // password selector. validateSelectorsOrThrow already rejects a
-        // malformed selector before this init script is ever registered;
-        // this is defense-in-depth for that invariant, not the primary
-        // enforcement of it.
-        const seen = new Set<Element>()
-        const matched: Element[] = []
-        for (const selector of selectors) {
-          try {
-            for (const el of Array.from(document.querySelectorAll(selector))) {
-              if (!seen.has(el)) {
-                seen.add(el)
-                matched.push(el)
-              }
-            }
-          } catch {
-            // Should not happen (validated upfront) -- never let it crash
-            // the app under test or block the other selectors.
+  function sync() {
+    const host = ensureHost()
+    // Query each selector separately, not joined into one querySelectorAll
+    // call: one bad entry must never stop masking for the valid ones,
+    // including the default password selector. validateSelectorsOrThrow
+    // rejects a malformed selector before this script is registered; this is
+    // a second line of defence.
+    const seen = new Set<Element>()
+    const matched: Element[] = []
+    for (const selector of selectors) {
+      try {
+        for (const el of Array.from(document.querySelectorAll(selector))) {
+          // The host and its boxes are not app content. A broad selector
+          // such as `div` would otherwise match the boxes and add a box for
+          // each of them every frame.
+          if (host.contains(el) || seen.has(el)) {
+            continue
           }
+          seen.add(el)
+          matched.push(el)
         }
-
-        // One overlay box per matched element, reused across frames by
-        // index rather than recreated, so this never outpaces the
-        // element count even on a page with hundreds of matches.
-        matched.forEach((el, index) => {
-          const rect = el.getBoundingClientRect()
-          let box = host.children[index] as HTMLDivElement | undefined
-          if (!box) {
-            box = document.createElement("div")
-            box.style.position = "fixed"
-            box.style.background = maskColor
-            host.appendChild(box)
-          }
-          const visible = rect.width > 0 && rect.height > 0
-          box.style.display = visible ? "block" : "none"
-          if (visible) {
-            box.style.left = `${rect.left}px`
-            box.style.top = `${rect.top}px`
-            box.style.width = `${rect.width}px`
-            box.style.height = `${rect.height}px`
-          }
-        })
-
-        // Prune stale boxes left over from elements that disappeared
-        // (e.g. a dialog closed) since the previous frame.
-        while (host.children.length > matched.length) {
-          const last = host.lastElementChild
-          if (!last) break
-          host.removeChild(last)
-        }
-
-        requestAnimationFrame(sync)
+      } catch {
+        // Validated upfront. Never let it crash the app under test or block
+        // the other selectors.
       }
+    }
 
-      if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", () => requestAnimationFrame(sync))
-      } else {
-        requestAnimationFrame(sync)
+    // One box per matched element, reused across frames by index.
+    matched.forEach((el, index) => {
+      const rect = el.getBoundingClientRect()
+      let box = host.children[index] as HTMLDivElement | undefined
+      if (!box) {
+        box = document.createElement("div")
+        box.style.position = "fixed"
+        box.style.backgroundColor = maskColor
+        host.appendChild(box)
       }
-    },
-    { selectors, maskColor },
-  )
+      const visible = rect.width > 0 && rect.height > 0
+      box.style.display = visible ? "block" : "none"
+      if (visible) {
+        box.style.left = `${rect.left}px`
+        box.style.top = `${rect.top}px`
+        box.style.width = `${rect.width}px`
+        box.style.height = `${rect.height}px`
+      }
+    })
+
+    // Remove boxes left over from elements that went away since the last
+    // frame (a dialog closed, for example).
+    while (host.children.length > matched.length) {
+      const last = host.lastElementChild
+      if (!last) break
+      host.removeChild(last)
+    }
+
+    requestAnimationFrame(sync)
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => requestAnimationFrame(sync))
+  } else {
+    requestAnimationFrame(sync)
+  }
 }

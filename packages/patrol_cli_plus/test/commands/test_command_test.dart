@@ -170,4 +170,67 @@ void main() {
       );
     });
   });
+
+  // The web runner inherits PATROL_WEB_* variables the caller already set,
+  // so a trace or flow given only through the environment still applies.
+  group('warnings read the inherited environment', () {
+    test('a trace from the environment with an auth flow flag warns', () {
+      expect(
+        shouldWarnTraceAuthFlowCombo(
+          trace: null,
+          authFlow: 'oidc',
+          authFlowModule: null,
+          environment: {'PATROL_WEB_TRACE': 'on'},
+        ),
+        isTrue,
+      );
+    });
+
+    test(
+      'a smoke flow module from the environment with a trace flag warns',
+      () {
+        expect(
+          shouldWarnTraceAuthFlowCombo(
+            trace: 'on',
+            authFlow: null,
+            authFlowModule: null,
+            environment: {'PATROL_WEB_SMOKE_FLOW_MODULE': 'smoke.ts'},
+          ),
+          isTrue,
+        );
+        expect(
+          shouldWarnCustomFlowFillSteps(
+            authFlowModule: null,
+            smokeFlowModule: null,
+            environment: {'PATROL_WEB_SMOKE_FLOW_MODULE': 'smoke.ts'},
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test('the flag wins over the environment', () {
+      expect(
+        shouldWarnTraceAuthFlowCombo(
+          trace: 'off',
+          authFlow: 'oidc',
+          authFlowModule: null,
+          environment: {'PATROL_WEB_TRACE': 'on'},
+        ),
+        isFalse,
+      );
+    });
+
+    test('an empty variable counts as unset', () {
+      expect(
+        shouldWarnTraceAuthFlowCombo(
+          trace: 'on',
+          authFlow: null,
+          authFlowModule: null,
+          environment: {'PATROL_WEB_AUTH_FLOW': ''},
+        ),
+        isFalse,
+      );
+    });
+  });
 }
