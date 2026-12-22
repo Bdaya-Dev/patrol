@@ -12,6 +12,15 @@
 #
 # Needs GH_TOKEN with `actions: write` (except with --dry-run), git tags
 # fetched, and curl.
+#
+# Limits:
+# - GitHub runs the publish.yml of the dispatched tag. A tag cut before
+#   publish.yml took its request_id input can't be dispatched this way (gh
+#   refuses the unknown input), and it doesn't get the resolve-from-pub.dev
+#   check either. Every tag older than this script is already published.
+# - A package counts as done once pub.dev serves it. If its publish run failed
+#   after the upload (for example while creating the GitHub release), the
+#   script warns and goes on, so that release has to be created by hand.
 set -euo pipefail
 
 usage() {
@@ -45,15 +54,26 @@ done
 # Served means both the version endpoint and the package listing have it.
 # `dart pub get` reads the listing, which pub.dev caches for up to 120 s, so
 # the version endpoint alone can say "published" before pub get sees it.
+#
+# Returns 0 when pub.dev serves name@version, 1 when it doesn't (the version
+# endpoint answers 404, or the listing doesn't have it yet), and 2 when pub.dev
+# couldn't be asked (any other answer, or no answer after curl's retries). Only
+# 1 may lead to a publish.
 on_pub_dev() {
-  local name="$1" version="$2"
-  curl -fs --retry 3 --retry-delay 5 -o /dev/null \
-    "https://pub.dev/api/packages/${name}/versions/${version}" || return 1
-  curl -fs --retry 3 --retry-delay 5 "https://pub.dev/api/packages/${name}" \
-    | grep -qF "\"version\":\"${version}\""
+  local name="$1" version="$2" code listing
+  code=$(curl -s --retry 3 --retry-delay 5 -o /dev/null -w '%{http_code}' \
+    "https://pub.dev/api/packages/${name}/versions/${version}") || code=000
+  case "$code" in
+    200) ;;
+    404) return 1 ;;
+    *) return 2 ;;
+  esac
+  listing=$(curl -fs --retry 3 --retry-delay 5 "https://pub.dev/api/packages/${name}") || return 2
+  grep -qF "\"version\":\"${version}\"" <<<"$listing" || return 1
 }
 
-# Polls until pub.dev serves name@version; at most 20 tries, 30 s apart.
+# Polls until pub.dev serves name@version; at most 20 tries, 30 s apart. A
+# failed lookup counts as "not yet".
 wait_for_pub_dev() {
   local name="$1" version="$2"
   for _ in $(seq 1 20); do
@@ -67,10 +87,13 @@ for name in $order; do
   version=$(grep -m1 -E '^version:' "packages/$name/pubspec.yaml" | sed -E 's/^version:[[:space:]]*([0-9][^[:space:]#]*).*/\1/')
   tag="${name}-v${version}"
 
-  if on_pub_dev "$name" "$version"; then
-    echo "$name $version is already on pub.dev."
-    continue
-  fi
+  status=0
+  on_pub_dev "$name" "$version" || status=$?
+  case "$status" in
+    0) echo "$name $version is already on pub.dev."; continue ;;
+    1) ;;
+    *) echo "::error::could not ask pub.dev whether ${name} ${version} is published"; exit 1 ;;
+  esac
   git rev-parse -q --verify "refs/tags/${tag}" >/dev/null || { echo "::error::missing tag ${tag}"; exit 1; }
 
   if [ "$dry_run" = true ]; then
@@ -79,12 +102,16 @@ for name in $order; do
   fi
 
   echo "Publishing ${tag}"
-  since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  gh workflow run publish.yml --ref "${tag}"
+  # publish.yml puts request_id in its run name, so the run found below is the
+  # one this dispatch started, not another run of the same tag.
+  request_id="$(date -u +%Y%m%dT%H%M%SZ)-${RANDOM}${RANDOM}"
+  gh workflow run publish.yml --ref "${tag}" -f request_id="${request_id}"
   run_id=""
   for _ in $(seq 1 30); do
-    run_id=$(gh run list --workflow publish.yml --event workflow_dispatch --branch "${tag}" -L 5 \
-      --json databaseId,createdAt -q "[.[] | select(.createdAt >= \"${since}\")][0].databaseId // empty")
+    # A failed lookup is retried like an empty one instead of ending the step.
+    run_id=$(gh run list --workflow publish.yml --event workflow_dispatch --branch "${tag}" -L 20 \
+      --json databaseId,displayTitle \
+      -q "[.[] | select(.displayTitle | contains(\"[${request_id}]\"))][0].databaseId // empty") || run_id=""
     [ -n "${run_id}" ] && break
     sleep 10
   done

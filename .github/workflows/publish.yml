@@ -12,7 +12,16 @@ on:
   # always reach GitHub's tag-push event pipeline promptly. Dispatch this
   # manually against the release tag ref (`--ref <package>-v<version>`) as a
   # deterministic fallback when a pushed tag doesn't trigger a run.
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: >-
+          Optional. Added to the run name so that the caller
+          (tool/release/publish_in_order.sh) can find the run it started.
+        required: false
+        default: ''
+
+run-name: Publish ${{ github.ref_name }}${{ inputs.request_id && format(' [{0}]', inputs.request_id) || '' }}
 
 permissions:
   # `contents: write` is required by melos-action's `create-release: true`
@@ -51,7 +60,9 @@ jobs:
         run: |
           set -euo pipefail
           tag="${GITHUB_REF#refs/tags/}"
-          package="${tag%-v*}"
+          # Longest match, so a tag such as adb_plus-v5.2.0-v2 still gives
+          # adb_plus.
+          package="${tag%%-v*}"
           cd "packages/${package}"
           rm -f pubspec_overrides.yaml
           flutter pub get
