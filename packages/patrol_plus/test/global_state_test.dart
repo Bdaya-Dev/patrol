@@ -153,6 +153,30 @@ void main() {
     test('leaves shorter details alone', () {
       expect(truncateFailureDetails('short', maxLength: 10), 'short');
     });
+
+    // '😀' is two UTF-16 code units. With the cap between them, a plain
+    // substring keeps a lone high surrogate, which Swift's JSONDecoder rejects.
+    test('does not cut a surrogate pair in half at the cap', () {
+      final details = '${'x' * 9}😀tail';
+      final cut = truncateFailureDetails(details, maxLength: 10);
+
+      expect(cut, startsWith('${'x' * 9}\n'));
+      expect(cut, contains('6 more characters left out'));
+      for (var i = 0; i < cut.length; i++) {
+        final unit = cut.codeUnitAt(i);
+        final isHigh = unit >= 0xD800 && unit <= 0xDBFF;
+        final nextIsLow =
+            i + 1 < cut.length &&
+            cut.codeUnitAt(i + 1) >= 0xDC00 &&
+            cut.codeUnitAt(i + 1) <= 0xDFFF;
+        expect(isHigh && !nextIsLow, isFalse, reason: 'lone surrogate at $i');
+      }
+    });
+
+    test('keeps a whole surrogate pair that fits under the cap', () {
+      final cut = truncateFailureDetails('${'x' * 8}😀tail', maxLength: 10);
+      expect(cut, startsWith('${'x' * 8}😀\n'));
+    });
   });
 
   // PatrolBinding's tearDown sends currentTestFailureDetails(). It must read

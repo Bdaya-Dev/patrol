@@ -159,7 +159,12 @@ String? failureDetails({
   return truncateFailureDetails(details);
 }
 
-/// Cuts [details] to [maxLength] characters, saying how much was left out.
+/// Cuts [details] to [maxLength] UTF-16 code units, saying how much was left
+/// out.
+///
+/// Never ends on the first half of a surrogate pair: a lone high surrogate
+/// (half an emoji, say) is not valid Unicode, and Swift's JSONDecoder then
+/// rejects the whole response, so iOS and macOS would lose the details.
 String truncateFailureDetails(
   String details, {
   int maxLength = maxFailureDetailsLength,
@@ -167,8 +172,13 @@ String truncateFailureDetails(
   if (details.length <= maxLength) {
     return details;
   }
-  final omitted = details.length - maxLength;
-  return '${details.substring(0, maxLength)}\n'
+  var end = maxLength;
+  final last = details.codeUnitAt(end - 1);
+  if (last >= 0xD800 && last <= 0xDBFF) {
+    end--;
+  }
+  final omitted = details.length - end;
+  return '${details.substring(0, end)}\n'
       '... ($omitted more characters left out; the full error is in the '
       'device log)';
 }
