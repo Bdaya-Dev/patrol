@@ -89,6 +89,31 @@ test("semantics turn on by themselves and the placeholder goes: returns true, wh
   }
 })
 
+test("an empty semantics host does not count as semantics on: the placeholder is still clicked", async t => {
+  // The engine creates <flt-semantics-host> for every view whether or not
+  // semantics are on; only <flt-semantics> nodes inside it mean they are. A
+  // check that looked at the host alone would skip the click on every page.
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.setContent(`<flt-semantics-host></flt-semantics-host><flt-semantics-placeholder></flt-semantics-placeholder><script>
+    window.__placeholderClicked = false
+    const placeholder = document.querySelector("flt-semantics-placeholder")
+    placeholder.addEventListener("click", () => {
+      window.__placeholderClicked = true
+      placeholder.remove()
+      document.querySelector("flt-semantics-host").insertAdjacentHTML("beforeend", "<flt-semantics></flt-semantics>")
+    })
+  </script>`)
+
+  assert.equal(await settlesWithin(10_000, enableCanvasKitSemantics(page, 3000)), true)
+  assert.equal(
+    await page.evaluate(() => (window as unknown as { __placeholderClicked: boolean }).__placeholderClicked),
+    true,
+    "the placeholder must be clicked when the host is present but empty",
+  )
+})
+
 test("semantics already on and no placeholder: returns true at once instead of waiting out the timeout", async t => {
   const browser = await chromium.launch()
   t.after(() => browser.close())
