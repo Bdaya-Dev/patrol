@@ -14,12 +14,21 @@
 # fetched, and curl.
 set -euo pipefail
 
-cd "$(git rev-parse --show-toplevel)"
+usage() {
+  echo "usage: tool/release/publish_in_order.sh [--dry-run]" >&2
+}
 
+# Only `--dry-run` or nothing. Anything else, a typo such as `--dryrun`
+# included, stops here, before any gh command could publish for real.
 dry_run=false
-if [ "${1:-}" = "--dry-run" ]; then
+if [ "$#" -eq 1 ] && [ "$1" = "--dry-run" ]; then
   dry_run=true
+elif [ "$#" -ne 0 ]; then
+  usage
+  exit 2
 fi
+
+cd "$(git rev-parse --show-toplevel)"
 
 # A package comes after every sibling package it depends on.
 order="adb_plus patrol_log_plus patrol_finders_plus patrol_plus patrol_cli_plus"

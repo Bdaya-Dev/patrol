@@ -81,6 +81,9 @@ jobs:
       # those reached pub.dev until they were published by hand on
       # 2026-12-22, so until then neither resolved. The logic is in
       # tool/release/publish_in_order.sh; its --dry-run only prints the plan.
+      - name: Check the publish script's argument handling
+        run: tool/release/publish_in_order_test.sh
+
       - name: Plan the publish
         run: tool/release/publish_in_order.sh --dry-run
 
