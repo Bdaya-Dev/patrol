@@ -13,6 +13,7 @@ on:
       - 'dev/cli_tests/**'
       - '.github/workflows/test-e2e.yml'
       - '.github/workflows/patrol-test.yml'
+      - '.github/scripts/**'
   pull_request:
     branches: [master]
     paths:
@@ -25,6 +26,7 @@ on:
       - 'dev/cli_tests/**'
       - '.github/workflows/test-e2e.yml'
       - '.github/workflows/patrol-test.yml'
+      - '.github/scripts/**'
   workflow_dispatch:
 
 permissions:
@@ -56,6 +58,9 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+
+      - name: Test the filter script
+        run: .github/scripts/apple-e2e-changed.test.sh
 
       - id: filter
         env:
@@ -112,7 +117,7 @@ jobs:
 
   e2e-ios:
     needs: changes
-    if: needs.changes.outputs.apple == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.apple != 'false' }}
     uses: ./.github/workflows/patrol-test.yml
     with:
       platforms: 'ios'
@@ -127,7 +132,7 @@ jobs:
 
   e2e-macos:
     needs: changes
-    if: needs.changes.outputs.apple == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.apple != 'false' }}
     uses: ./.github/workflows/patrol-test.yml
     with:
       platforms: 'macos'

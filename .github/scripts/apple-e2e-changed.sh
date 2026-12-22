@@ -22,7 +22,7 @@ elif [[ -z "$base" || -z "$head" ]]; then
   exit 0
 fi
 
-if [[ "$base" != "--stdin" ]] && ! files=$(git diff --name-only "$base...$head" 2>/dev/null); then
+if [[ "$base" != "--stdin" ]] && ! files=$(git -c core.quotePath=false diff --no-renames --name-only "$base...$head" 2>/dev/null); then
   echo "git diff failed, running Apple jobs" >&2
   echo true
   exit 0
@@ -46,6 +46,8 @@ is_trigger() {
     packages/patrol_log_plus/*) return 0 ;;
     packages/patrol_cli_plus/lib/src/*) return 0 ;;
     packages/patrol_cli_plus/bin/*) return 0 ;;
+    packages/patrol_cli_plus/lib/patrol_cli*.dart) return 0 ;;
+    packages/adb_plus/*) return 0 ;;
     dev/e2e_app/*) return 0 ;;
     */ios/* | */macos/* | */darwin/*) return 0 ;;
     */Package.swift | */*.podspec) return 0 ;;
