@@ -11,8 +11,10 @@ on:
       - 'packages/adb_plus/**'
       - 'dev/e2e_app/**'
       - 'dev/cli_tests/**'
-      - '.github/workflows/test-e2e.yml'
-      - '.github/workflows/patrol-test.yml'
+      # Any workflow or tool change can break CI, and this workflow holds the
+      # required checks, so a PR that only touches them must still run it.
+      - '.github/workflows/**'
+      - 'tool/**'
   pull_request:
     branches: [master]
     paths:
@@ -23,8 +25,10 @@ on:
       - 'packages/adb_plus/**'
       - 'dev/e2e_app/**'
       - 'dev/cli_tests/**'
-      - '.github/workflows/test-e2e.yml'
-      - '.github/workflows/patrol-test.yml'
+      # Any workflow or tool change can break CI, and this workflow holds the
+      # required checks, so a PR that only touches them must still run it.
+      - '.github/workflows/**'
+      - 'tool/**'
   workflow_dispatch:
 
 permissions:
