@@ -1,6 +1,19 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_plus): the web runner no longer hangs for the full test timeout while
+  enabling Flutter web semantics. On Flutter 3.50 the engine removes
+  `<flt-semantics-placeholder>` as soon as semantics turn on by any other route (the
+  framework's first semantics update, `ensureSemantics()`, a screen reader). The runner waited
+  for the placeholder, then called `dispatchEvent("click")` without a timeout, which waits for
+  the element without bound; if the engine had removed it in between, the first test of a
+  worker sat in page setup until the 15 minute test timeout. The click now has the same
+  timeout as the wait, and the step first checks whether the semantics DOM is already
+  populated, which also stops the 15 s wait (and the misleading "Could not enable CanvasKit
+  semantics" warning) on pages where semantics are already on.
+- **FIX**(patrol_plus): `--coverage` on web no longer fails with `ENOENT` when it writes
+  `coverage-summary.json` (or appends zero-fill stanzas to `lcov.info`) after a run in which no
+  test produced coverage data. The coverage directory is created first.
 - **FIX**(patrol_plus): fix #61 — web test summary could report a failed run
   as green. `playwright.config.ts` now always includes an internal,
   always-on JSON reporter (independent of whatever `--web-reporter` the

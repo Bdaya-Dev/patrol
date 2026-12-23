@@ -11,8 +11,11 @@ on:
       - 'packages/adb_plus/**'
       - 'dev/e2e_app/**'
       - 'dev/cli_tests/**'
-      - '.github/workflows/test-e2e.yml'
-      - '.github/workflows/patrol-test.yml'
+      # Any workflow or tool change can break CI, and this workflow holds the
+      # required checks, so a PR that only touches them must still run it.
+      - '.github/workflows/**'
+      - 'tool/**'
+      - '.github/scripts/**'
   pull_request:
     branches: [master]
     paths:
@@ -23,8 +26,11 @@ on:
       - 'packages/adb_plus/**'
       - 'dev/e2e_app/**'
       - 'dev/cli_tests/**'
-      - '.github/workflows/test-e2e.yml'
-      - '.github/workflows/patrol-test.yml'
+      # Any workflow or tool change can break CI, and this workflow holds the
+      # required checks, so a PR that only touches them must still run it.
+      - '.github/workflows/**'
+      - 'tool/**'
+      - '.github/scripts/**'
   workflow_dispatch:
 
 permissions:
@@ -42,6 +48,38 @@ concurrency:
 # cannot reference env vars — this is a GitHub Actions limitation.
 
 jobs:
+  # Decides whether the macOS and iOS jobs run. GitHub's macOS runners are
+  # scarce, so a pull request that cannot affect Apple platforms (web runner,
+  # web-only CLI code, docs) skips them. Pushes to master and manual runs
+  # always run them. A skipped job is reported as skipped, not as a pass.
+  # Trigger and ignore patterns live in .github/scripts/apple-e2e-changed.sh.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      apple: ${{ steps.filter.outputs.apple }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Test the filter script
+        run: .github/scripts/apple-e2e-changed.test.sh
+
+      - id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$EVENT" == "pull_request" ]]; then
+            apple=$(.github/scripts/apple-e2e-changed.sh "$BASE_SHA" "$HEAD_SHA")
+          else
+            apple=true
+          fi
+          echo "apple=$apple" >> "$GITHUB_OUTPUT"
+          echo "Apple e2e jobs run: $apple" >> "$GITHUB_STEP_SUMMARY"
+
   e2e-desktop:
     uses: ./.github/workflows/patrol-test.yml
     with:
@@ -82,6 +120,8 @@ jobs:
       verbose: true
 
   e2e-ios:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.apple != 'false' }}
     uses: ./.github/workflows/patrol-test.yml
     with:
       platforms: 'ios'
@@ -95,6 +135,8 @@ jobs:
       verbose: true
 
   e2e-macos:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.apple != 'false' }}
     uses: ./.github/workflows/patrol-test.yml
     with:
       platforms: 'macos'
