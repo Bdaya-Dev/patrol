@@ -161,21 +161,26 @@ export function isOpaqueComputedColor(computed: string): boolean {
 }
 
 /**
- * Contexts that already have the redaction init script. In "page" isolation
- * mode every test opens its page in one shared context; the script goes in
- * once.
+ * Contexts whose redaction init script is registered or being registered. In
+ * "page" isolation mode every test opens its page in one shared context; the
+ * script goes in once. A registration that fails is removed again, so the
+ * next test retries it instead of running unmasked.
  */
-const installedContexts = new WeakSet<BrowserContext>()
+const installedContexts = new WeakMap<BrowserContext, Promise<void>>()
 
 /**
  * Installs the redaction overlay on every page of [page]'s browser context.
  *
  * The script is registered with `context.addInitScript`, so it runs on every
  * page the context opens later (the test's own page, `openNewPage`, a
- * `window.open` popup) and again after each navigation or reload. A page that
- * already shows a document when this is called (the attached Chrome of
- * `patrol develop`, or a page that navigated earlier) gets the overlay right
- * away as well, because init scripts only run on the next navigation.
+ * `window.open` popup), in every frame of those pages, and again after each
+ * navigation or reload. A page that already shows a document when this is
+ * called (the attached Chrome of `patrol develop`, or a page that navigated
+ * earlier) gets the overlay right away as well, in each of its frames,
+ * because init scripts only run on the next navigation.
+ *
+ * Fails closed: if the overlay can't be installed, this throws, and the test
+ * fails instead of recording unmasked pixels.
  *
  * A no-op when [selectors] is empty (`--no-web-redact-artifacts`): nothing is
  * registered at all.
@@ -193,12 +198,28 @@ export async function installSensitiveRedaction(
   await validateMaskColorOrThrow(page, maskColor)
 
   const context = page.context()
-  if (!installedContexts.has(context)) {
-    installedContexts.add(context)
-    await context.addInitScript(redactionOverlay, { selectors, maskColor })
+  let registration = installedContexts.get(context)
+  if (!registration) {
+    const added = context.addInitScript(redactionOverlay, { selectors, maskColor }).then(() => undefined)
+    added.catch(() => installedContexts.delete(context))
+    installedContexts.set(context, added)
+    registration = added
   }
-  if (page.url() !== "about:blank") {
-    await page.evaluate(redactionOverlay, { selectors, maskColor })
+  await registration
+
+  // Frames that already show a document. A frame that detaches meanwhile has
+  // nothing left to mask; any other failure is thrown.
+  for (const frame of page.frames()) {
+    if (frame.url() === "about:blank" && frame === page.mainFrame()) {
+      continue
+    }
+    try {
+      await frame.evaluate(redactionOverlay, { selectors, maskColor })
+    } catch (err) {
+      if (!frame.isDetached()) {
+        throw err
+      }
+    }
   }
 }
 

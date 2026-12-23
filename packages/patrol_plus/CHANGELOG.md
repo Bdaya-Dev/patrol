@@ -31,8 +31,8 @@
   displayed-text secret, and a canvas-painted secret. On by default;
   disable with `--no-web-redact-artifacts`. New file:
   `web_runner/tests/sensitiveRedaction.ts`. The overlay covers every page
-  of the test's browser context, including pages and popups the test opens
-  and the attached Chrome of `patrol develop`, and `--web-redact-color` must
+  of the test's browser context and their iframes, including pages and popups
+  the test opens and the attached Chrome of `patrol develop`, and `--web-redact-color` must
   be fully opaque. Not covered: the browser's top layer (a modal `<dialog>`
   or popover is drawn above the mask), elements inside shadow roots, and a
   secret painted on a page's very first frame.

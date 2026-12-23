@@ -298,3 +298,84 @@ test("installSensitiveRedaction: rejects a mask colour that is not fully opaque"
     installSensitiveRedaction(page, { selectors: ['input[type="password"]'], maskColor: "black" }),
   )
 })
+
+const frameFixtureUrl = pathToFileURL(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "sensitiveRedactionFrameFixture.html"),
+).href
+
+/** Like pixelsOf, for an element inside the iframe `#frame`. */
+async function pixelsInFrame(page: Page, selector: string): Promise<Array<[number, number, number, number]>> {
+  const box = await page.frameLocator("#frame").locator(selector).boundingBox()
+  if (!box) {
+    throw new Error(`#frame ${selector}: no bounding box (not visible?)`)
+  }
+  const buffer = await page.screenshot({ clip: box })
+  const flat = await page.evaluate(async b64 => {
+    const img = new Image()
+    img.src = `data:image/png;base64,${b64}`
+    await img.decode()
+    const canvas = document.createElement("canvas")
+    canvas.width = img.naturalWidth
+    canvas.height = img.naturalHeight
+    const ctx = canvas.getContext("2d")!
+    ctx.drawImage(img, 0, 0)
+    return Array.from(ctx.getImageData(0, 0, canvas.width, canvas.height).data)
+  }, buffer.toString("base64"))
+  const pixels: Array<[number, number, number, number]> = []
+  for (let i = 0; i < flat.length; i += 4) {
+    pixels.push([flat[i]!, flat[i + 1]!, flat[i + 2]!, flat[i + 3]!])
+  }
+  return pixels
+}
+
+// In "page" isolation mode the tests share one context. If registering the
+// init script fails once, the next test must try again, not run unmasked.
+test("installSensitiveRedaction: a failed registration is retried by the next install", async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const context = await browser.newContext({ viewport: { width: 400, height: 300 } })
+  t.after(() => context.close())
+
+  const addInitScript = context.addInitScript.bind(context)
+  let calls = 0
+  context.addInitScript = (async (...args: Parameters<typeof addInitScript>) => {
+    calls++
+    if (calls === 1) {
+      throw new Error("addInitScript failed")
+    }
+    return addInitScript(...args)
+  }) as typeof context.addInitScript
+
+  const first = await context.newPage()
+  await assert.rejects(
+    () => installSensitiveRedaction(first, { selectors: ['input[type="password"]'], maskColor: MASK_COLOR }),
+    /addInitScript failed/,
+  )
+
+  const second = await context.newPage()
+  await installSensitiveRedaction(second, { selectors: ['input[type="password"]'], maskColor: MASK_COLOR })
+  await second.goto(fixtureUrl, { waitUntil: "load" })
+  await second.evaluate(twoFrames)
+  assert.equal(calls, 2)
+  assert.ok(isUniformMaskColor(await pixelsOf(second, "#pw")), "#pw should be masked after the retry")
+})
+
+// Init scripts only run on the next navigation, so a frame that is already
+// loaded needs the overlay put in directly, like the main frame.
+test("installSensitiveRedaction: masks an iframe that is already loaded", async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 400, height: 300 } })
+  t.after(() => page.close())
+
+  await page.goto(frameFixtureUrl, { waitUntil: "load" })
+  assert.ok(!isUniformMaskColor(await pixelsInFrame(page, "#pw")), "control: the field is visible before install")
+
+  await installSensitiveRedaction(page, { selectors: ['input[type="password"]'], maskColor: MASK_COLOR })
+  await page.evaluate(twoFrames)
+  await page
+    .frameLocator("#frame")
+    .locator("#pw")
+    .evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
+  assert.ok(isUniformMaskColor(await pixelsInFrame(page, "#pw")), "#pw inside the iframe should be masked")
+})
