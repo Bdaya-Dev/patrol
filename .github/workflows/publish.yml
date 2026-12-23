@@ -12,7 +12,16 @@ on:
   # always reach GitHub's tag-push event pipeline promptly. Dispatch this
   # manually against the release tag ref (`--ref <package>-v<version>`) as a
   # deterministic fallback when a pushed tag doesn't trigger a run.
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: >-
+          Optional. Added to the run name so that the caller
+          (tool/release/publish_in_order.sh) can find the run it started.
+        required: false
+        default: ''
+
+run-name: Publish ${{ github.ref_name }}${{ inputs.request_id && format(' [{0}]', inputs.request_id) || '' }}
 
 permissions:
   # `contents: write` is required by melos-action's `create-release: true`
@@ -22,9 +31,16 @@ permissions:
   contents: write
   id-token: write
 
+# Two runs for the same tag (a tag push and a dispatch, or two dispatches)
+# must not upload at the same time; the second waits for the first.
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
@@ -33,6 +49,23 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+
+      # melos-action bootstraps the workspace, which points every sibling
+      # dependency at its local path, so `dart pub publish` succeeds even when
+      # the sibling versions this package needs are not on pub.dev, and the
+      # published package cannot be resolved by anyone (patrol_plus 5.8.0).
+      # Resolve the package on its own, from pub.dev only, before publishing.
+      - name: Check that the package resolves from pub.dev
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF#refs/tags/}"
+          # Longest match, so a tag such as adb_plus-v5.2.0-v2 still gives
+          # adb_plus.
+          package="${tag%%-v*}"
+          cd "packages/${package}"
+          rm -f pubspec_overrides.yaml
+          flutter pub get
 
       - uses: bluefireteam/melos-action@v3
         with:

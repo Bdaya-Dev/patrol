@@ -27,10 +27,16 @@ on:
 
 permissions:
   contents: write
+  # `gh workflow run publish.yml` below. Tags pushed with GITHUB_TOKEN do not
+  # trigger publish.yml's `push: tags` (GitHub does not start workflows for
+  # events caused by GITHUB_TOKEN), so this job dispatches it itself.
+  actions: write
 
 jobs:
   tag:
     runs-on: ubuntu-latest
+    # Tagging plus up to five sequential publish runs and pub.dev waits.
+    timeout-minutes: 120
     if: github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release-')
     steps:
       - uses: actions/checkout@v6
@@ -64,3 +70,24 @@ jobs:
             git tag -a "${tag}" -m "${tag}"
             git push origin "refs/tags/${tag}"
           done
+
+      # Publishes every package whose current version is not on pub.dev yet,
+      # one at a time, dependencies first, waiting for each to be served by
+      # pub.dev before the next. Until this step existed, the tags pushed
+      # above never triggered publish.yml (see the permissions note), and
+      # only the packages someone dispatched by hand got published: the 5.8.0
+      # release shipped patrol_plus 5.8.0 and patrol_cli_plus 5.7.0, which
+      # need adb_plus, patrol_log_plus and patrol_finders_plus 5.1.0. None of
+      # those reached pub.dev until they were published by hand on
+      # 2026-12-22, so until then neither resolved. The logic is in
+      # tool/release/publish_in_order.sh; its --dry-run only prints the plan.
+      - name: Check the publish script's argument handling
+        run: tool/release/publish_in_order_test.sh
+
+      - name: Plan the publish
+        run: tool/release/publish_in_order.sh --dry-run
+
+      - name: Publish to pub.dev in dependency order
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: tool/release/publish_in_order.sh
