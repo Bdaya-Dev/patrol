@@ -11,8 +11,10 @@ on:
       - 'packages/adb_plus/**'
       - 'dev/e2e_app/**'
       - 'dev/cli_tests/**'
-      - '.github/workflows/test-e2e.yml'
-      - '.github/workflows/patrol-test.yml'
+      # Any workflow or tool change can break CI, and this workflow holds the
+      # required checks, so a PR that only touches them must still run it.
+      - '.github/workflows/**'
+      - 'tool/**'
       - '.github/scripts/**'
   pull_request:
     branches: [master]
@@ -24,8 +26,10 @@ on:
       - 'packages/adb_plus/**'
       - 'dev/e2e_app/**'
       - 'dev/cli_tests/**'
-      - '.github/workflows/test-e2e.yml'
-      - '.github/workflows/patrol-test.yml'
+      # Any workflow or tool change can break CI, and this workflow holds the
+      # required checks, so a PR that only touches them must still run it.
+      - '.github/workflows/**'
+      - 'tool/**'
       - '.github/scripts/**'
   workflow_dispatch:
 
@@ -290,6 +294,13 @@ jobs:
       - name: Lint web_runner
         working-directory: packages/patrol_plus/web_runner
         run: npm run lint
+
+      # eslint ignores playwright.config.ts and Playwright's loader strips
+      # types, so a type error there (such as a missing type import after a
+      # merge) only shows up here.
+      - name: Type-check web_runner
+        working-directory: packages/patrol_plus/web_runner
+        run: npm run typecheck
 
       # NOT running `npm run format` (prettier --check) here: a fresh checkout
       # already fails it on 13 pre-existing files this PR never touched (this
