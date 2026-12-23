@@ -1,4 +1,5 @@
 import * as fs from "fs"
+import * as path from "path"
 
 /**
  * F-E — coverage report emission for scoped runs
@@ -129,6 +130,9 @@ export function writeCoverageSummary(
 ): CoverageSummary {
   const lcovText = fs.existsSync(lcovPath) ? fs.readFileSync(lcovPath, "utf8") : ""
   const summary = buildCoverageSummary(lcovText, now)
+  // The reporter creates its output directory only when it has data; a run in
+  // which no test finished leaves it missing.
+  fs.mkdirSync(path.dirname(summaryPath), { recursive: true })
   fs.writeFileSync(summaryPath, JSON.stringify(summary, null, 2) + "\n")
   return summary
 }
