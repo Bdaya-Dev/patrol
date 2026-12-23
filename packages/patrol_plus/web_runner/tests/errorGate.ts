@@ -162,6 +162,91 @@ export function attachErrorGate(page: Page, config: ErrorGateConfig): ErrorGateH
  * throw fails that test (see the `page` fixture teardown in test.spec.ts).
  */
 export function assertNoViolations(violations: ErrorViolation[]): void {
+  assertNoViolationsImpl(violations)
+}
+
+/**
+ * An expected web error scoped to ONE test: a `response` violation whose
+ * status is in [statuses] and whose URL contains [endpoint] (case-insensitive),
+ * recorded while a test whose title or tags contain [test] runs. That response
+ * and the browser's URL-less console mirror of it ("Failed to load resource:
+ * the server responded with a status of <n> ...") are both consumed. Nothing
+ * else is allowed by the entry.
+ */
+export type ExpectedWebError = {
+  test: string
+  endpoint: string
+  statuses: number[]
+}
+
+/**
+ * Parses PATROL_WEB_ERROR_EXPECT (--web-error-expect): a JSON array of
+ * `{ "test": string, "endpoint": string, "status": number | number[] }`.
+ * Throws on malformed input, so a typo never silently changes what is allowed.
+ */
+export function parseExpectedErrors(raw: string | undefined): ExpectedWebError[] {
+  if (!raw || raw.trim() === "") return []
+  const parsed: unknown = JSON.parse(raw)
+  if (!Array.isArray(parsed)) throw new Error("PATROL_WEB_ERROR_EXPECT must be a JSON array")
+  return parsed.map((e: unknown, i) => {
+    const r = (e ?? {}) as { test?: unknown; endpoint?: unknown; status?: unknown }
+    const statuses: unknown[] = Array.isArray(r.status) ? r.status : [r.status]
+    const ok =
+      typeof r.test === "string" &&
+      r.test.trim() !== "" &&
+      typeof r.endpoint === "string" &&
+      r.endpoint.trim() !== "" &&
+      statuses.length > 0 &&
+      statuses.every(s => typeof s === "number" && Number.isInteger(s) && s >= 400 && s <= 599)
+    if (!ok) {
+      throw new Error(
+        `PATROL_WEB_ERROR_EXPECT entry ${i} needs a non-empty "test", a non-empty "endpoint" ` +
+          `and "status" (a 4xx/5xx code or a list of them)`,
+      )
+    }
+    return { test: r.test as string, endpoint: r.endpoint as string, statuses: statuses as number[] }
+  })
+}
+
+const RESPONSE_DETAIL = /^(\d{3}) \S+ (\S+)$/
+const CONSOLE_MIRROR = /^Failed to load resource: the server responded with a status of (\d{3})\b/
+
+/**
+ * Removes the violations [expected] allows for the test identified by
+ * [testIds] (its title and tags). Each matching response consumes the nearest
+ * later, unconsumed console mirror of the same status (one mirror per
+ * response; the browser may log several concurrent responses before their
+ * mirrors). A mirror with no consumed response, and every other violation,
+ * is kept.
+ */
+export function removeExpected(
+  violations: ErrorViolation[],
+  expected: ExpectedWebError[],
+  testIds: string[],
+): ErrorViolation[] {
+  const ids = testIds.map(t => t.toLowerCase())
+  const rules = expected.filter(e => ids.some(id => id.includes(e.test.toLowerCase())))
+  if (rules.length === 0) return violations
+  const consumed = new Array<boolean>(violations.length).fill(false)
+  violations.forEach((v, i) => {
+    if (v.kind !== "response") return
+    const m = v.detail.match(RESPONSE_DETAIL)
+    if (!m) return
+    const status = Number(m[1])
+    const url = m[2].toLowerCase()
+    if (!rules.some(r => r.statuses.includes(status) && url.includes(r.endpoint.toLowerCase()))) return
+    consumed[i] = true
+    const j = violations.findIndex((c, k) => {
+      if (k <= i || consumed[k] || !c.kind.startsWith("console")) return false
+      const cm = c.detail.match(CONSOLE_MIRROR)
+      return cm !== null && Number(cm[1]) === status
+    })
+    if (j !== -1) consumed[j] = true
+  })
+  return violations.filter((_, i) => !consumed[i])
+}
+
+function assertNoViolationsImpl(violations: ErrorViolation[]): void {
   if (violations.length === 0) return
   const summary = violations.map(v => `  - ${v.kind}: ${v.detail}`).join("\n")
   throw new Error(

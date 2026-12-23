@@ -1618,6 +1618,7 @@ void main() {
           grepInvert: '@slow',
           errorDetection: true,
           errorAllow: 'is unimplemented,UNIMPLEMENTED',
+          errorExpect: '[{"test":"(1)","endpoint":"x","status":404}]',
           autoSemantics: false,
           authFlow: '{"loginUrlPattern":"https://idp.example"}',
           authStateFile: '.patrol_auth_state.json',
@@ -1669,6 +1670,8 @@ void main() {
             'PATROL_WEB_GREP_INVERT': '@slow',
             'PATROL_WEB_ERROR_DETECTION': 'true',
             'PATROL_WEB_ERROR_ALLOW': 'is unimplemented,UNIMPLEMENTED',
+            'PATROL_WEB_ERROR_EXPECT':
+                '[{"test":"(1)","endpoint":"x","status":404}]',
             'PATROL_WEB_AUTO_SEMANTICS': 'false',
             'PATROL_WEB_AUTH_FLOW': '{"loginUrlPattern":"https://idp.example"}',
             'PATROL_WEB_AUTH_STATE_FILE': '.patrol_auth_state.json',
