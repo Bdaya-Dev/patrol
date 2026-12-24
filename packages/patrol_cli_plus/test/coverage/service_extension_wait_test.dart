@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:patrol_cli_plus/src/coverage/service_extension_wait.dart';
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart';
@@ -135,26 +136,30 @@ void main() {
       );
     });
 
+    // On a fake clock: with real delays, a loaded machine could deliver the
+    // event before the third lookup, which ends the retries early.
     test(
       'retries a failing lookup, then still resolves from the event',
       () async {
         final source = _FakeSource()..lookupFailuresLeft = 5;
-        final wait = waitForServiceExtension(
-          source,
-          extension: _ready,
-          lookupRetryDelay: const Duration(milliseconds: 5),
-        );
+        late Future<String?> wait;
 
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        source.events.add(
-          const ServiceExtensionAdded(
-            isolateId: 'isolates/4',
-            extension: _ready,
-          ),
-        );
+        fakeAsync((async) {
+          wait = waitForServiceExtension(source, extension: _ready);
+          async.elapse(const Duration(minutes: 1));
+          expect(source.lookups, 3, reason: 'bounded retries, no polling loop');
 
+          source.events.add(
+            const ServiceExtensionAdded(
+              isolateId: 'isolates/4',
+              extension: _ready,
+            ),
+          );
+          async.flushMicrotasks();
+        });
+
+        // Cancelling the subscription finishes on a real microtask.
         expect(await wait, 'isolates/4');
-        expect(source.lookups, 3, reason: 'bounded retries, no polling loop');
       },
     );
 
