@@ -406,17 +406,34 @@ jobs:
           # The emulator's default software renderer crashes the whole emulator
           # once a Flutter 3.50 app starts drawing with Impeller (upstream
           # 54cd2e243, which landed in workflows this fork does not carry).
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim > /tmp/emulator.log 2>&1
           # logcat is streamed to a file for the whole run: when the emulator
           # drops off adb mid-run there is nothing left to dump afterwards.
           script: |
-            nohup sh -c 'adb logcat -v threadtime > "$GITHUB_WORKSPACE/logcat.txt" 2>&1' > /dev/null 2>&1 &
+            mkdir -p "$RUNNER_TEMP/android-diagnostics"
+            nohup sh -c 'adb logcat -v threadtime > "$RUNNER_TEMP/android-diagnostics/logcat.txt" 2>&1' > /dev/null 2>&1 &
+            nohup sh -c 'while sleep 5; do date -u +%FT%TZ; adb devices -l; done > "$RUNNER_TEMP/android-diagnostics/adb-devices.txt" 2>&1' > /dev/null 2>&1 &
             cd dev/cli_tests && dart pub get && dart patrol_develop_test.dart
 
-      - name: Upload logcat
+      # The emulator is gone by now; the logcat and `adb devices` files were
+      # written while it ran.
+      - name: Collect Android diagnostics
         if: failure()
-        uses: actions/upload-artifact@v4
+        run: |
+          d="$RUNNER_TEMP/android-diagnostics"
+          mkdir -p "$d"
+          for f in /tmp/adb.*.log; do
+            if [ -f "$f" ]; then cp "$f" "$d/adb-server-$(basename "$f")"; fi
+          done
+          if [ -f /tmp/emulator.log ]; then cp /tmp/emulator.log "$d/"; fi
+          sudo dmesg -T > "$d/dmesg.txt"
+          free -m > "$d/free.txt"
+          tail -n 100 "$d"/*
+
+      - name: Upload Android diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
         with:
-          name: patrol-develop-logcat
-          path: logcat.txt
+          name: android-diagnostics-patrol-develop-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-diagnostics
           if-no-files-found: warn

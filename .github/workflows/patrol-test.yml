@@ -184,16 +184,39 @@ jobs:
           target: google_apis
           profile: pixel_7
           force-avd-creation: false
-          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 2048
+          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 2048 > /tmp/emulator.log 2>&1
           emulator-boot-timeout: 900
           disable-animations: true
-          script: >-
-            cd ${{ inputs.working-directory }} &&
-            patrol_plus test
-            -d emulator-5554
-            ${{ inputs.test-target != '' && format('--target {0}', inputs.test-target) || '' }}
-            ${{ inputs.verbose && '--verbose' || '' }}
-            ${{ inputs.coverage && '--coverage --coverage-package patrol_plus --coverage-package patrol_finders_plus' || '' }}
+          # Each line runs in its own shell. The first three keep the evidence
+          # for when the emulator drops off adb mid-run.
+          script: |
+            mkdir -p "$RUNNER_TEMP/android-diagnostics"
+            nohup sh -c 'adb logcat -v threadtime > "$RUNNER_TEMP/android-diagnostics/logcat.txt" 2>&1' > /dev/null 2>&1 &
+            nohup sh -c 'while sleep 5; do date -u +%FT%TZ; adb devices -l; done > "$RUNNER_TEMP/android-diagnostics/adb-devices.txt" 2>&1' > /dev/null 2>&1 &
+            cd ${{ inputs.working-directory }} && patrol_plus test -d emulator-5554 ${{ inputs.test-target != '' && format('--target {0}', inputs.test-target) || '' }} ${{ inputs.verbose && '--verbose' || '' }} ${{ inputs.coverage && '--coverage --coverage-package patrol_plus --coverage-package patrol_finders_plus' || '' }}
+
+      # The emulator is gone by now; the logcat and `adb devices` files were
+      # written while it ran.
+      - name: Collect Android diagnostics
+        if: failure() && matrix.platform == 'android'
+        run: |
+          d="$RUNNER_TEMP/android-diagnostics"
+          mkdir -p "$d"
+          for f in /tmp/adb.*.log; do
+            if [ -f "$f" ]; then cp "$f" "$d/adb-server-$(basename "$f")"; fi
+          done
+          if [ -f /tmp/emulator.log ]; then cp /tmp/emulator.log "$d/"; fi
+          sudo dmesg -T > "$d/dmesg.txt"
+          free -m > "$d/free.txt"
+          tail -n 100 "$d"/*
+
+      - name: Upload Android diagnostics
+        if: failure() && matrix.platform == 'android'
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-diagnostics-e2e-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-diagnostics
+          if-no-files-found: warn
 
       - name: Run iOS tests
         if: matrix.platform == 'ios'
