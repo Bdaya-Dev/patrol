@@ -1,3 +1,25 @@
+## 5.8.0
+
+ - **FIX**(patrol_plus): retry a failed redaction registration; mask loaded iframes. ([20a35806](https://github.com/Bdaya-Dev/patrol/commit/20a358066c11efa0f075c46e122309176581adb1))
+ - **FIX**(patrol_cli_plus): review follow-ups for the report-dir fix. ([b7b97c37](https://github.com/Bdaya-Dev/patrol/commit/b7b97c37270633828061bc4a2efd7596f01b31e9))
+ - **FIX**(patrol_plus,patrol_cli_plus): redact every page of the context and close audit gaps. ([aa5cf829](https://github.com/Bdaya-Dev/patrol/commit/aa5cf8291df067607acb1b140af6d98ee3ad6b83))
+ - **FIX**(patrol_cli_plus,patrol_plus): keep machine reports out of a report dir with a trailing slash. ([28d7fe20](https://github.com/Bdaya-Dev/patrol/commit/28d7fe206f59a60850834393f2770f2435fe71c4))
+ - **FIX**(patrol_cli_plus): address the coverage-wait review advisories. ([3c1134ca](https://github.com/Bdaya-Dev/patrol/commit/3c1134ca718676a61bcb57831cd0b75e5cd5ba5f))
+ - **FIX**(patrol_cli_plus): wait for ext.patrol.coverageReady by event instead of polling the VM service. ([68672a72](https://github.com/Bdaya-Dev/patrol/commit/68672a72cd74eb43051cc0b6d70acdb87cc126a1))
+ - **FIX**(patrol_cli_plus): test the [#61](https://github.com/Bdaya-Dev/patrol/issues/61) pass/fail decision; type-check web_runner in CI. ([479584f0](https://github.com/Bdaya-Dev/patrol/commit/479584f09622c7e32cc820a549ade66b40dfe251))
+ - **FIX**(patrol_plus,patrol_cli_plus): repeatable --web-redact-selector; keep the password out of report step titles. ([2b80c440](https://github.com/Bdaya-Dev/patrol/commit/2b80c4400711726704349ebed61590c1179a9727))
+ - **FIX**(patrol_cli_plus): always install the Playwright browser; document the report move. ([6c108b7b](https://github.com/Bdaya-Dev/patrol/commit/6c108b7be24d8dc7ec57cb55d247804411759213))
+ - **FIX**: adapt fork code to the upstream sync. ([03a236ff](https://github.com/Bdaya-Dev/patrol/commit/03a236ff1adad0a22cd086b5febc30dd2f478ebf))
+ - **FIX**(patrol_plus): redact the deployed-URL smoke path, extend trace warning. ([d83894b3](https://github.com/Bdaya-Dev/patrol/commit/d83894b3742fa0f94c859d409cee009fbc561fc7))
+ - **FIX**(patrol_cli_plus): deliver Android dart-defines via Gradle init-script, fix file/CLI merge order. ([f19495e4](https://github.com/Bdaya-Dev/patrol/commit/f19495e4c23ab70b06e108a485b70e4f985be2d3))
+ - **FIX**(patrol_plus): fail closed per-selector, narrow trace redaction claims. ([cfb5e403](https://github.com/Bdaya-Dev/patrol/commit/cfb5e403f77b2b10dbcf3139928759e65fcc664d))
+ - **FIX**(patrol_cli_plus): deliver dart-defines to Gradle via environment, and forward the implicit .patrol.env file by path too. ([182aa424](https://github.com/Bdaya-Dev/patrol/commit/182aa424512b2f647e571f2de01fb1ca86424f83))
+ - **FIX**(patrol_cli_plus,patrol_plus): results/report dirs resolve to the caller's cwd, json/junit reporters no longer collide with html, skip redundant npm/playwright installs. ([952d8fb8](https://github.com/Bdaya-Dev/patrol/commit/952d8fb8476bb131c43be5e163e5bb3df568c56f))
+ - **FIX**(patrol_cli_plus): stop leaking --dart-define-from-file secrets onto the flutter/gradle command line. ([552768a7](https://github.com/Bdaya-Dev/patrol/commit/552768a7417135e4eefcce848edad36d5ec939ee))
+ - **FIX**(patrol_plus,patrol_cli_plus): derive web test summary from real per-test results ([#61](https://github.com/Bdaya-Dev/patrol/issues/61)). ([31079adc](https://github.com/Bdaya-Dev/patrol/commit/31079adc874c24a11229a95c699df31f2a996216))
+ - **FEAT**(patrol_cli_plus): log duration and size of each coverage.collect(). ([753b8a2a](https://github.com/Bdaya-Dev/patrol/commit/753b8a2a8d1e9b8499e94e2fdfe01f773c2ece74))
+ - **FEAT**(patrol_plus,patrol_cli_plus): on-by-default artifact secret redaction. ([c56de2f2](https://github.com/Bdaya-Dev/patrol/commit/c56de2f2582dda0a23e943cf8076b208c6b54aca))
+
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
