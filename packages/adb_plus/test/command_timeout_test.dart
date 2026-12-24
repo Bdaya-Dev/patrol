@@ -31,6 +31,8 @@ class _HungProcess implements io.Process {
   @override
   Future<int> get exitCode => _exitCode.future;
 
+  void exit(int code) => _exitCode.complete(code);
+
   @override
   Stream<List<int>> get stdout => const Stream.empty();
 
@@ -68,6 +70,41 @@ void main() {
     expect(process.killed, isTrue);
   }, timeout: const Timeout(Duration(seconds: 30)));
 
+  group('ensureServerRunning', () {
+    Future<Map<String, _HungProcess>> ensure({
+      required bool Function(List<String>) answers,
+    }) async {
+      final started = <String, _HungProcess>{};
+      final internals = AdbInternals(
+        readyTimeout: const Duration(milliseconds: 200),
+        attemptTimeout: const Duration(milliseconds: 40),
+        startProcess: _adbServer(started, answers: answers),
+      );
+      await expectLater(
+        internals.ensureServerRunning(),
+        throwsA(isA<AdbTimeout>()),
+      );
+      return started;
+    }
+
+    test('kills an adb probe that never answers', () async {
+      final started = await ensure(answers: (_) => false);
+
+      expect(started.keys, ['0 ']);
+      expect(started.values.single.killed, isTrue);
+    });
+
+    test('kills every start-server attempt it gives up on', () async {
+      final started = await ensure(answers: (arguments) => arguments.isEmpty);
+
+      final attempts = started.entries.where(
+        (e) => e.key.endsWith('start-server'),
+      );
+      expect(attempts.length, greaterThan(1));
+      expect(attempts.map((e) => e.value.killed), everyElement(isTrue));
+    });
+  });
+
   test('install kills an adb that never answers', () async {
     final process = _HungProcess();
     final adb = Adb(
@@ -87,3 +124,16 @@ void main() {
     expect(process.killed, isTrue);
   }, timeout: const Timeout(Duration(seconds: 30)));
 }
+
+/// Starts `adb` processes that answer only when [answers] says so.
+ProcessStarter _adbServer(
+  Map<String, _HungProcess> started, {
+  required bool Function(List<String> arguments) answers,
+}) => (_, arguments) async {
+  final process = _HungProcess();
+  if (answers(arguments)) {
+    process.exit(0);
+  }
+  started['${started.length} ${arguments.join(' ')}'] = process;
+  return process;
+};
