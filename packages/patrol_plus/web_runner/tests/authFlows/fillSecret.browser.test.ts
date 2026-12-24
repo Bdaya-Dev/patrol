@@ -131,17 +131,19 @@ test("fillSecret does not write into a field that was disabled after fill('')", 
 // The second step resolves the locator again. It must give up within the
 // caller's timeout, not Playwright's 30 s default.
 test("fillSecret keeps to its timeout when the field disappears after fill('')", async () => {
+  // Clearing the old value fires "input" inside fill(""), so the field is gone
+  // before the second step starts. A timer here would race that step.
   await page.setContent(`
-    <input id="pw" type="password">
+    <input id="pw" type="password" value="old">
     <script>
       {
         const el = document.getElementById("pw")
-        el.addEventListener("focus", () => setTimeout(() => el.remove(), 0))
+        el.addEventListener("input", () => el.remove())
       }
     </script>`)
 
   const start = Date.now()
-  await assert.rejects(fillSecret(page.locator("#pw"), "s3cret!", { timeout: 1000 }), /Timeout/)
+  await assert.rejects(fillSecret(page.locator("#pw"), "s3cret!", { timeout: 1000 }), /locator\.evaluate: Timeout/)
   const elapsed = Date.now() - start
   assert.ok(elapsed < 5000, `fillSecret took ${elapsed} ms with a 1000 ms timeout`)
 })
