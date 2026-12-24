@@ -54,6 +54,7 @@ class AdbInternals {
   const AdbInternals({
     this.readyTimeout = const Duration(minutes: 2),
     this.attemptTimeout = _attemptTimeout,
+    this.commandTimeout = const Duration(minutes: 2),
     this.startProcess = io.Process.start,
   });
 
@@ -64,8 +65,42 @@ class AdbInternals {
   /// How long one readiness check may take before it is stopped and retried.
   final Duration attemptTimeout;
 
-  /// Starts the `adb` processes of the device service checks.
+  /// How long a command run with [run] may take before it is stopped.
+  final Duration commandTimeout;
+
+  /// Starts the `adb` processes of the device service checks and of [run].
   final ProcessStarter startProcess;
+
+  /// Runs `adb` with [arguments] and returns its result. Kills it and throws
+  /// [AdbTimeout] if it hasn't exited within [commandTimeout]. `adb` is started
+  /// directly, without a shell, so the kill reaches it.
+  Future<io.ProcessResult> run(List<String> arguments) async {
+    final process = await startProcess('adb', arguments);
+    // Malformed bytes are replaced rather than thrown: after a timeout these
+    // futures are never awaited.
+    const decoder = Utf8Decoder(allowMalformed: true);
+    final stdout = process.stdout.transform(decoder).join();
+    final stderr = process.stderr.transform(decoder).join();
+    var timedOut = false;
+    final exitCode = await process.exitCode.timeout(
+      commandTimeout,
+      onTimeout: () {
+        timedOut = true;
+        process.kill();
+        return -1;
+      },
+    );
+    if (timedOut) {
+      stdout.ignore();
+      stderr.ignore();
+      throw AdbTimeout(
+        message:
+            '`adb ${arguments.join(' ')}` did not finish within '
+            '${commandTimeout.inSeconds} s',
+      );
+    }
+    return io.ProcessResult(process.pid, exitCode, await stdout, await stderr);
+  }
 
   /// Calls `adb devices` and returns its stdout.
   Future<String> devices() async {

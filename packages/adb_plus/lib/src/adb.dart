@@ -66,7 +66,8 @@ class Adb {
   /// If there is more than 1 device attached, decide which one to use by
   /// passing [device].
   ///
-  /// Thorws if there are no devices attached.
+  /// Thorws if there are no devices attached. Throws [AdbTimeout] if the
+  /// uninstall itself doesn't finish in time.
   Future<io.ProcessResult> uninstall(
     String packageName, {
     String? device,
@@ -75,11 +76,11 @@ class Adb {
     await _adbInternals.ensurePackageServiceRunning(device: device);
     await _adbInternals.ensureActivityServiceRunning(device: device);
 
-    final result = await io.Process.run('adb', [
+    final result = await _adbInternals.run([
       if (device != null) ...['-s', device],
       'uninstall',
       packageName,
-    ], runInShell: true);
+    ]);
 
     if (result.stdErr.isNotEmpty) {
       _handleAdbExceptions(result.stdErr);

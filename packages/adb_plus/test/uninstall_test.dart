@@ -8,7 +8,7 @@ import 'package:test/test.dart';
 /// Skips the server and service checks, so only `adb uninstall` is left.
 class _ReadyDevice extends AdbInternals {
   const _ReadyDevice({required super.startProcess})
-    : super(readyTimeout: const Duration(milliseconds: 50));
+    : super(commandTimeout: const Duration(milliseconds: 50));
 
   @override
   Future<void> ensureServerRunning() async {}
