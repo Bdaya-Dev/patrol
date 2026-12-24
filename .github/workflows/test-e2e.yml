@@ -396,6 +396,9 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Run patrol develop test
+        # A step timeout fails the step, so the diagnostics are still collected;
+        # the job timeout would cancel the job and skip them.
+        timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35

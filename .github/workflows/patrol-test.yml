@@ -177,6 +177,9 @@ jobs:
       # --- Run tests (platform-specific) ---
       - name: Run Android tests on emulator
         if: matrix.platform == 'android'
+        # A step timeout fails the step, so the diagnostics are still collected;
+        # the job timeout would cancel the job and skip them.
+        timeout-minutes: 30
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ inputs.android-api-level }}
