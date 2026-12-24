@@ -573,3 +573,18 @@ test("runAuthFlow: forwards a custom timeoutMs to every step; defaults to " + "3
   await run(page2, baseSpec)
   assert.ok(page2.calls.every(c => c.kind !== "evaluate" && c.timeout === 30000))
 })
+
+// timeoutMs 0 means no limit, as it does for every Playwright action in the flow.
+test("runAuthFlow: a timeoutMs of 0 does not time out the boot test", async () => {
+  process.env.PATROL_TEST_ZITADEL_USERNAME = "user"
+  process.env.PATROL_TEST_ZITADEL_PASSWORD = "pw"
+  const page = new FakePage("https://dev-dashboard.invora.app/", [
+    "https://dev-auth.invora.app/login",
+    "https://dev-dashboard.invora.app/callback",
+  ])
+  page.evaluate = () => new Promise(resolve => setTimeout(() => resolve({ result: "success", details: null }), 20))
+
+  await run(page, { ...baseSpec, bootTestName: "boot test", timeoutMs: 0 })
+
+  assert.equal(page.calls.at(-1)?.kind, "waitForURL")
+})

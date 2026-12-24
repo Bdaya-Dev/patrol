@@ -254,7 +254,9 @@ export async function runAuthFlow(page: Page, spec: AuthFlowSpec): Promise<void>
       async name => await window.__patrol__runTest!(name),
       bootTestName,
     )
+    // A timeout of 0 means no limit, as for every Playwright action below.
     const timeoutPromise = new Promise<never>((_, reject) => {
+      if (timeout === 0) return
       setTimeout(
         () => reject(new Error(`Auth flow boot test "${bootTestName}" did not resolve within ${timeout}ms`)),
         timeout,
