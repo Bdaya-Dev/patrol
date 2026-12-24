@@ -1335,6 +1335,9 @@ void main() {
           ['xcodebuild', '-version'] => xcodeVersion,
           ['plutil', ...] =>
             '{"RunnerUITests":{"SystemAttachmentLifetime":"deleteOnSuccess"}}',
+          // A run that tested nothing fails, so the bundle lists one test.
+          ['xcrun', 'xcresulttool', 'get', 'test-results', ...] =>
+            '{"testNodes":[{"name":"a","nodeType":"Test Case","result":"Passed"}]}',
           _ => '',
         };
         return ProcessResult(0, 0, stdout, '');
