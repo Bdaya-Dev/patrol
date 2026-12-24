@@ -1,3 +1,9 @@
+## 5.1.1
+
+ - **FIX**(adb_plus): ignore malformed output of a killed service check. ([3b9e3c6a](https://github.com/Bdaya-Dev/patrol/commit/3b9e3c6afa7a9a6609399c4528c998f65bbeebf8))
+ - **FIX**(adb_plus,patrol_cli_plus): kill timed-out service checks, warn on pre-run uninstall. ([0ee16f8f](https://github.com/Bdaya-Dev/patrol/commit/0ee16f8fe3d11618b9cd406ad1f8811ad9bf67e6))
+ - **FIX**(adb_plus,patrol_cli_plus): don't fail a green run on a hung uninstall check. ([45246b2a](https://github.com/Bdaya-Dev/patrol/commit/45246b2a1f76a14cd3485a1afb94eb7f3bee5797))
+
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
