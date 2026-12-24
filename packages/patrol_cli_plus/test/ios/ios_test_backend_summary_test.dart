@@ -4,6 +4,7 @@ import 'dart:io' show ProcessResult;
 import 'package:dispose_scope/dispose_scope.dart';
 import 'package:file/memory.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:patrol_cli_plus/src/base/exceptions.dart';
 import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
 import 'package:patrol_cli_plus/src/devices.dart';
 import 'package:patrol_cli_plus/src/ios/ios_test_backend.dart';
@@ -250,10 +251,32 @@ void main() {
       expect(summary, contains('  - adds 1+1 '));
     });
 
+    final noTests = throwsA(
+      isA<ToolExit>().having(
+        (e) => e.message,
+        'message',
+        contains('ran no test'),
+      ),
+    );
+
+    test('fails a run whose .xcresult has no test case', () async {
+      await expectLater(
+        run(logLines: lossyLog, results: ProcessResult(0, 0, _results([]), '')),
+        noTests,
+      );
+      expect(printed, contains(contains('Total: 0\n')));
+    });
+
+    test('fails a run with no test in the .xcresult or the log', () async {
+      await expectLater(
+        run(logLines: [], results: ProcessResult(0, 64, '', 'unknown command')),
+        noTests,
+      );
+    });
+
     for (final (description, results) in [
       ('xcresulttool fails', ProcessResult(0, 64, '', 'unknown command')),
       ('xcresulttool prints no JSON', ProcessResult(0, 0, 'nope', '')),
-      ('the .xcresult has no test case', ProcessResult(0, 0, _results([]), '')),
     ]) {
       test(
         'falls back to the device log and says so when $description',
