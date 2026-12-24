@@ -93,25 +93,26 @@ class AdbInternals {
     const decoder = Utf8Decoder(allowMalformed: true);
     final stdout = process.stdout.transform(decoder).join();
     final stderr = process.stderr.transform(decoder).join();
+    // One limit covers the exit and the output, because a child of `adb` can
+    // hold the pipes open after `adb` itself has exited.
+    final finished = (process.exitCode, stdout, stderr).wait;
     var timedOut = false;
-    final exitCode = await process.exitCode.timeout(
+    final (exitCode, out, err) = await finished.timeout(
       limit,
       onTimeout: () {
         timedOut = true;
         process.kill();
-        return -1;
+        return (-1, '', '');
       },
     );
     if (timedOut) {
-      stdout.ignore();
-      stderr.ignore();
       throw AdbTimeout(
         message:
-            '`adb ${arguments.join(' ')}` did not finish within '
+            '`${['adb', ...arguments].join(' ')}` did not finish within '
             '${limit.inSeconds} s',
       );
     }
-    return io.ProcessResult(process.pid, exitCode, await stdout, await stderr);
+    return io.ProcessResult(process.pid, exitCode, out, err);
   }
 
   /// Calls `adb devices` and returns its stdout.
@@ -131,17 +132,26 @@ class AdbInternals {
 
   /// Ensures that the ADB server is running.
   Future<void> ensureServerRunning() async {
+    // Only finds out whether `adb` can be started at all.
     try {
-      await io.Process.run('adb', []);
+      await run([], timeout: attemptTimeout);
     } on io.ProcessException catch (err) {
       throw AdbExecutableNotFound(message: err.message);
     }
-    await waitUntilReady('The ADB server', (_) async {
-      final result = await io.Process.run('adb', [
-        'start-server',
-      ], runInShell: true);
-      return !result.stdErr.contains(AdbDaemonNotRunning.trigger);
-    }, timeout: readyTimeout);
+    await waitUntilReady(
+      'The ADB server',
+      (limit) async {
+        try {
+          final result = await run(['start-server'], timeout: limit);
+          return !result.stdErr.contains(AdbDaemonNotRunning.trigger);
+        } on AdbTimeout {
+          // Killed; the next attempt starts a new one.
+          return false;
+        }
+      },
+      timeout: readyTimeout,
+      attemptTimeout: attemptTimeout,
+    );
   }
 
   /// Ensures that the `activity` service is running on the device.

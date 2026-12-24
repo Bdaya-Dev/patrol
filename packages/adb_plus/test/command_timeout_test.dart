@@ -34,6 +34,9 @@ class _HungProcess implements io.Process {
   void exit(int code) => _exitCode.complete(code);
 
   @override
+  int get pid => 1;
+
+  @override
   Stream<List<int>> get stdout => const Stream.empty();
 
   @override

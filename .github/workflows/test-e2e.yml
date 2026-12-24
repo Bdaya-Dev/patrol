@@ -233,6 +233,10 @@ jobs:
           dart pub global activate melos
           melos bootstrap
 
+      - name: Run adb_plus unit tests
+        working-directory: packages/adb_plus
+        run: dart test
+
       - name: Run patrol_cli unit tests with branch coverage
         working-directory: packages/patrol_cli_plus
         run: |
