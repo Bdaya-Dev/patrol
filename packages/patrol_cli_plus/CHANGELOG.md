@@ -1,6 +1,12 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_cli_plus): the iOS test summary could count fewer tests than ran, for example
+  `Total: 15, Successful: 13` for 16 passed tests, because it was counted from the device log,
+  which drops lines. `patrol_plus test` and `test-without-building` now count the tests from the
+  `.xcresult` bundle (Xcode 16+), and list tests that have no result as `Incomplete`. When the
+  bundle can't be read, it warns and counts from the device log as before.
+  ([#72](https://github.com/Bdaya-Dev/patrol/issues/72))
 - **FEAT**(patrol_cli_plus): add `--web-redact-artifacts` (default on;
   disable with `--no-web-redact-artifacts`), `--web-redact-selector`
   (a JSON array; repeat the flag and the arrays are combined), and

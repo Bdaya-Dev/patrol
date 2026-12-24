@@ -25,6 +25,7 @@ import 'package:patrol_cli_plus/src/ios/ios_host_server.dart';
 import 'package:patrol_cli_plus/src/ios/ios_video_recording_manager.dart';
 import 'package:patrol_cli_plus/src/ios/simulator_hinge.dart';
 import 'package:patrol_cli_plus/src/ios/xcode_test_codegen.dart';
+import 'package:patrol_cli_plus/src/ios/xcresult_test_summary.dart';
 import 'package:patrol_log_plus/patrol_log.dart';
 import 'package:patrol_log_plus/patrol_log_reader.dart';
 import 'package:platform/platform.dart';
@@ -564,6 +565,7 @@ class IOSTestBackend {
             )
             ..listen()
             ..startTimer();
+      final stopwatch = Stopwatch()..start();
 
       final subject = '${options.description} on ${device.description}';
       final task = _logger.task('Running $subject');
@@ -614,6 +616,7 @@ class IOSTestBackend {
       }
       await closeVmConnectionController(_vmConnectionController);
       patrolLogReader.stopTimer();
+      stopwatch.stop();
       processLogs.kill();
 
       // Cleanup video recording manager
@@ -638,7 +641,13 @@ class IOSTestBackend {
 
       // Don't print the summary in develop
       if (!interruptible) {
-        _logger.info(patrolLogReader.summary);
+        _logger.info(
+          await _testSummary(
+            patrolLogReader,
+            xcresultPath: reportPath,
+            duration: stopwatch.elapsed,
+          ),
+        );
         final recordingSummary =
             videoRecordingManager?.recordingSummary ??
             videoRecordingSummary(savedVideos);
@@ -661,6 +670,49 @@ class IOSTestBackend {
         throwToolExit(cause);
       }
     });
+  }
+
+  /// The test summary of a run, counted from its [xcresultPath] bundle. Falls
+  /// back to what [patrolLogReader] saw in the device log, with a warning, when
+  /// the bundle can't be read (xcresulttool older than Xcode 16, or no bundle).
+  Future<String> _testSummary(
+    PatrolLogReader patrolLogReader, {
+    required String xcresultPath,
+    required Duration duration,
+  }) async {
+    String reason;
+    try {
+      final result = await _processManager.run([
+        'xcrun',
+        'xcresulttool',
+        'get',
+        'test-results',
+        'tests',
+        '--path',
+        xcresultPath,
+      ], runInShell: true);
+      if (result.exitCode == 0) {
+        final dartNamesBySelector = _dartNamesBySelector();
+        final summary = XcresultTestSummary.tryParse(
+          result.stdOut,
+          dartName: (testId) => _dartTestName(testId, dartNamesBySelector),
+        );
+        if (summary != null) {
+          return summary.format(reportPath: xcresultPath, duration: duration);
+        }
+        reason = 'xcresulttool listed no test';
+      } else {
+        reason = 'xcresulttool exited with code ${result.exitCode}';
+        _logger.detail(result.stdErr);
+      }
+    } catch (err) {
+      reason = '$err';
+    }
+    _logger.warn(
+      'Could not read the test results from the .xcresult bundle ($reason). '
+      'The tests below are counted from the device log, which can drop lines.',
+    );
+    return patrolLogReader.summary;
   }
 
   Future<IOSHostServer> _startHostServer(
