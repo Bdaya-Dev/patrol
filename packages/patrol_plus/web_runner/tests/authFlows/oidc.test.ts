@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { afterEach, beforeEach, test } from "node:test"
+import { afterEach, beforeEach, mock, test } from "node:test"
 import { parseAuthFlowSpec, runAuthFlow } from "./oidc.ts"
 import type { AuthFlowSpec } from "./oidc.ts"
 import type { PatrolTestResult } from "../types.ts"
@@ -573,3 +573,82 @@ test("runAuthFlow: forwards a custom timeoutMs to every step; defaults to " + "3
   await run(page2, baseSpec)
   assert.ok(page2.calls.every(c => c.kind !== "evaluate" && c.timeout === 30000))
 })
+
+// timeoutMs 0 means no limit, as it does for every Playwright action in the flow.
+test("runAuthFlow: a timeoutMs of 0 does not time out the boot test", async () => {
+  process.env.PATROL_TEST_ZITADEL_USERNAME = "user"
+  process.env.PATROL_TEST_ZITADEL_PASSWORD = "pw"
+  const page = new FakePage("https://dev-dashboard.invora.app/", [
+    "https://dev-auth.invora.app/login",
+    "https://dev-dashboard.invora.app/callback",
+  ])
+  page.evaluate = () => new Promise(resolve => setTimeout(() => resolve({ result: "success", details: null }), 20))
+
+  await run(page, { ...baseSpec, bootTestName: "boot test", timeoutMs: 0 })
+
+  assert.equal(page.calls.at(-1)?.kind, "waitForURL")
+})
+
+/** Replaces setTimeout/clearTimeout, so a test can see the timers still pending and fire them itself. */
+function fakeTimers() {
+  const pending = new Map<number, { delay: number; fire: () => void }>()
+  let next = 0
+  const set = mock.method(globalThis, "setTimeout", (fire: () => void, delay: number) => {
+    pending.set(++next, { delay, fire })
+    return next
+  })
+  const clear = mock.method(globalThis, "clearTimeout", (id: number) => {
+    pending.delete(id)
+  })
+  return {
+    pending,
+    restore() {
+      set.mock.restore()
+      clear.mock.restore()
+    },
+  }
+}
+
+test("runAuthFlow: a hung boot test is rejected after timeoutMs", async () => {
+  process.env.PATROL_TEST_ZITADEL_USERNAME = "user"
+  process.env.PATROL_TEST_ZITADEL_PASSWORD = "pw"
+  const page = new FakePage("https://dev-dashboard.invora.app/")
+  page.evaluate = () => new Promise(() => {})
+  const timers = fakeTimers()
+  try {
+    const flow = run(page, { ...baseSpec, bootTestName: "boot test", timeoutMs: 50 })
+    assert.deepEqual(
+      [...timers.pending.values()].map(timer => timer.delay),
+      [50],
+    )
+    for (const timer of timers.pending.values()) timer.fire()
+
+    await assert.rejects(flow, /boot test "boot test" did not resolve within 50ms/)
+  } finally {
+    timers.restore()
+  }
+})
+
+for (const [outcome, evaluate] of [
+  ["passes", () => Promise.resolve({ result: "success" as const, details: null })],
+  ["fails", () => Promise.resolve({ result: "failure" as const, details: "nope" })],
+  ["rejects", () => Promise.reject(new Error("page closed"))],
+] as const) {
+  test(`runAuthFlow: no boot timer is left pending when the boot test ${outcome}`, async () => {
+    process.env.PATROL_TEST_ZITADEL_USERNAME = "user"
+    process.env.PATROL_TEST_ZITADEL_PASSWORD = "pw"
+    const page = new FakePage("https://dev-dashboard.invora.app/", [
+      "https://dev-auth.invora.app/login",
+      "https://dev-dashboard.invora.app/callback",
+    ])
+    page.evaluate = evaluate
+    const timers = fakeTimers()
+    try {
+      await run(page, { ...baseSpec, bootTestName: "boot test", timeoutMs: 50 }).catch(() => {})
+
+      assert.equal(timers.pending.size, 0)
+    } finally {
+      timers.restore()
+    }
+  })
+}
