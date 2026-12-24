@@ -210,9 +210,13 @@ class PatrolBinding extends LiveTestWidgetsFlutterBinding {
           await patrolAppService.markDartTestAsCompleted(
             dartFileName: _currentDartTest!,
             passed: passed,
-            details: _testResults[_currentDartTest!] is Failure
-                ? (_testResults[_currentDartTest!] as Failure?)?.details
-                : null,
+            details: global_state.currentTestFailureDetails(
+              passed: passed,
+              gathered: switch (_testResults[_currentDartTest!]) {
+                Failure(:final details) => details,
+                _ => null,
+              },
+            ),
           );
         } else {
           logger(

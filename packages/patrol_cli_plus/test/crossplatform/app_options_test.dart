@@ -520,6 +520,67 @@ void main() {
           );
         },
       );
+
+      // A build with dart-defines and emit_test_manifest passes two init
+      // scripts to the same assembleAndroidTest call. Gradle needs each one
+      // after its own --init-script.
+      test('toGradleAssembleTestInvocation passes both init scripts', () {
+        const flutterOpts = FlutterAppOptions(
+          command: flutterCommand,
+          target: '/Users/john/app/patrol_test/app_test.dart',
+          buildMode: BuildMode.debug,
+          flavor: null,
+          buildName: null,
+          buildNumber: null,
+          dartDefines: {'KEY': 'value'},
+          dartDefineFromFilePaths: [],
+        );
+        options = const AndroidAppOptions(
+          flutter: flutterOpts,
+          appServerPort: 1,
+          testServerPort: 2,
+          uninstall: false,
+        );
+
+        final invocation = options.toGradleAssembleTestInvocation(
+          isWindows: false,
+          dartDefinesGradleInitScriptPath: '/tmp/dart_defines.init.gradle',
+          testUtilExport: (
+            initScript: '/app/build/patrol/export_android_test_util.gradle',
+            outputDir: '/app/build/patrol/android_test_util',
+          ),
+        );
+
+        expect(
+          invocation,
+          containsAllInOrder([
+            '--init-script',
+            '/tmp/dart_defines.init.gradle',
+          ]),
+        );
+        expect(
+          invocation,
+          containsAllInOrder([
+            '--init-script',
+            '/app/build/patrol/export_android_test_util.gradle',
+          ]),
+        );
+        expect(invocation.where((arg) => arg == '--init-script'), hasLength(2));
+        // Each script directly after its own --init-script.
+        for (final script in [
+          '/tmp/dart_defines.init.gradle',
+          '/app/build/patrol/export_android_test_util.gradle',
+        ]) {
+          expect(invocation[invocation.indexOf(script) - 1], '--init-script');
+        }
+        expect(
+          invocation,
+          contains(
+            '-P${AndroidAppOptions.androidTestUtilDirProperty}='
+            '/app/build/patrol/android_test_util',
+          ),
+        );
+      });
     });
   });
 

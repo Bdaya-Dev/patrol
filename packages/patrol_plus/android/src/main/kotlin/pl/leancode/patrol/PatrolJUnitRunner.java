@@ -1,3 +1,4 @@
+// Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 // Terminology note:
 // "Run a test" is used interchangeably with "execute a test".
 // "Run a Dart test" is used interchangeably with "request execution of a Dart test" and "execute a Dart test".
@@ -477,7 +478,7 @@ public class PatrolJUnitRunner extends AndroidJUnitRunner {
             // here instead of in finish() avoids racing the process teardown.
             writeMergedCoverage();
             if (response.getResult() == Contracts.RunDartTestResponseResult.failure) {
-                throw new AssertionError("Dart test failed: " + name + "\n" + response.getDetails());
+                throw new AssertionError(dartTestFailureMessage(name, response.getDetails()));
             }
             // The app can skip a test the native side was told to run, for example when a
             // platform-dependent `skip:` was evaluated differently during build-time discovery.
@@ -491,5 +492,18 @@ public class PatrolJUnitRunner extends AndroidJUnitRunner {
             Logger.INSTANCE.e(TAG + e.getMessage(), e.getCause());
             throw new RuntimeException(e);
         }
+    }
+
+    /**
+     * The message of the AssertionError a failed Dart test raises. It carries
+     * the Dart error and its stack trace when the app reported them; otherwise
+     * it says where to find them instead of printing "null".
+     */
+    static String dartTestFailureMessage(String name, String details) {
+        if (details == null || details.trim().isEmpty()) {
+            return "Dart test failed: " + name + "\n"
+                    + "(the app reported no failure details; the Dart error is in logcat under the 'flutter' tag)";
+        }
+        return "Dart test failed: " + name + "\n" + details;
     }
 }

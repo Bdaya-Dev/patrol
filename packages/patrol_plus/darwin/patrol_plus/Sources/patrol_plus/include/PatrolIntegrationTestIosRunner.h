@@ -613,7 +613,8 @@ static inline void PatrolWithoutQuiescenceWait(void (^block)(void)) {
         if (!response && PATROL_SCREENSHOT_ON_FAILURE) {                                                            \
           [PatrolScreenshotBuffer attachCurrentScreenNamed:@"patrol_failure" to:_self];                             \
         }                                                                                                           \
-        XCTAssertTrue(passed, @"%@", details);                                                                      \
+        XCTAssertTrue(passed, @"%@",                                                                                \
+                      details ?: @"(the app reported no failure details; the Dart error is in the device log)");    \
       });                                                                                                           \
       SEL selector = NSSelectorFromString(selectorName);                                                            \
       class_addMethod(self, selector, implementation, "v@:");                                                       \
@@ -826,7 +827,8 @@ static inline void PatrolWithoutQuiescenceWait(void (^block)(void)) {
     if (!response && PATROL_SCREENSHOT_ON_FAILURE) {                                                                   \
       [PatrolScreenshotBuffer attachCurrentScreenNamed:@"patrol_failure" to:self];                                     \
     }                                                                                                                  \
-    XCTAssertTrue(passed, @"%@", details);                                                                             \
+    XCTAssertTrue(passed, @"%@",                                                                                       \
+                  details ?: @"(the app reported no failure details; the Dart error is in the device log)");           \
   }
 
 #define PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_END @end
