@@ -100,16 +100,25 @@ void main() {
       // test it appears well after the old deadline. Nothing may give up early.
       final source = _FakeSource();
       var done = false;
-      final wait = waitForServiceExtension(
-        source,
-        extension: _ready,
-      ).whenComplete(() => done = true);
+      late Future<String?> wait;
 
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      expect(done, isFalse);
-      source.events.add(
-        const ServiceExtensionAdded(isolateId: 'isolates/3', extension: _ready),
-      );
+      fakeAsync((async) {
+        wait = waitForServiceExtension(
+          source,
+          extension: _ready,
+        ).whenComplete(() => done = true);
+
+        async.elapse(const Duration(minutes: 20));
+        expect(done, isFalse);
+        source.events.add(
+          const ServiceExtensionAdded(
+            isolateId: 'isolates/3',
+            extension: _ready,
+          ),
+        );
+        async.flushMicrotasks();
+      });
+
       expect(await wait, 'isolates/3');
     });
 
@@ -146,6 +155,14 @@ void main() {
 
         fakeAsync((async) {
           wait = waitForServiceExtension(source, extension: _ready);
+          async.flushMicrotasks();
+          expect(source.lookups, 1);
+          async.elapse(const Duration(milliseconds: 499));
+          expect(source.lookups, 1, reason: 'waits the 500 ms retry delay');
+          async.elapse(const Duration(milliseconds: 1));
+          expect(source.lookups, 2);
+          async.elapse(const Duration(milliseconds: 500));
+          expect(source.lookups, 3);
           async.elapse(const Duration(minutes: 1));
           expect(source.lookups, 3, reason: 'bounded retries, no polling loop');
 
