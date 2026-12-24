@@ -3,11 +3,14 @@
 
 - **BREAKING** **FIX**(patrol_cli_plus): an iOS or macOS run that ran no test exited 0. It now
   fails with `xcodebuild succeeded but ran no test`. On every platform, a run with no test now
-  exits with code 79, as `dart test` does; Android, web, Windows and Linux already failed it,
-  with code 1.
-  **Behaviour change:** on iOS and macOS, a selection (`--tags`, `--exclude-tags`, `--only`) that
-  matches no test now fails the run. A run whose tests are all skipped still passes. There is no
-  flag to turn this off.
+  exits with code 79, as `dart test` does.
+  **Behaviour changes:**
+  - Android, web, Windows and Linux already failed such a run, with code 1. They now exit with
+    79, so a script that checks for code 1 has to check for 79.
+  - On iOS and macOS, a selection (`--tags`, `--exclude-tags`, `--only`) that matches no test now
+    fails the run.
+
+  A run whose tests are all skipped still passes. There is no flag to turn this off.
 - **FIX**(patrol_cli_plus): the iOS test summary could count fewer tests than ran, for example
   `Total: 15, Successful: 13` for 16 passed tests, because it was counted from the device log,
   which drops lines. `patrol_plus test` and `test-without-building` now count the tests from the
