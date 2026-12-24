@@ -10,6 +10,8 @@ class _ReadyDevice extends AdbInternals {
   const _ReadyDevice({required super.startProcess})
     : super(commandTimeout: const Duration(milliseconds: 50));
 
+  Duration get installTimeout => const Duration(milliseconds: 50);
+
   @override
   Future<void> ensureServerRunning() async {}
 
@@ -59,6 +61,25 @@ void main() {
           (e) => e.message,
           'message',
           contains('uninstall com.example.app'),
+        ),
+      ),
+    );
+    expect(process.killed, isTrue);
+  }, timeout: const Timeout(Duration(seconds: 30)));
+
+  test('install kills an adb that never answers', () async {
+    final process = _HungProcess();
+    final adb = Adb(
+      adbInternals: _ReadyDevice(startProcess: (_, _) async => process),
+    );
+
+    await expectLater(
+      adb.install('app.apk', device: 'no-such-device'),
+      throwsA(
+        isA<AdbTimeout>().having(
+          (e) => e.message,
+          'message',
+          contains('install app.apk'),
         ),
       ),
     );
