@@ -177,6 +177,9 @@ jobs:
       # --- Run tests (platform-specific) ---
       - name: Run Android tests on emulator
         if: matrix.platform == 'android'
+        # A step timeout fails the step, so the diagnostics are still collected;
+        # the job timeout would cancel the job and skip them.
+        timeout-minutes: 30
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ inputs.android-api-level }}
@@ -184,16 +187,45 @@ jobs:
           target: google_apis
           profile: pixel_7
           force-avd-creation: false
-          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 2048
+          # Also copied to a file for the diagnostics; stderr still reaches the
+          # action, which fails at once on a bad option.
+          # The options end in a pipe, so the action must not append `-accel off`
+          # after them. KVM is enabled above.
+          disable-linux-hw-accel: false
+          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 2048 -logcat '*:V' -logcat-output /tmp/emulator-logcat.txt 2>&1 | tee /tmp/emulator.log >&2
           emulator-boot-timeout: 900
           disable-animations: true
-          script: >-
-            cd ${{ inputs.working-directory }} &&
-            patrol_plus test
-            -d emulator-5554
-            ${{ inputs.test-target != '' && format('--target {0}', inputs.test-target) || '' }}
-            ${{ inputs.verbose && '--verbose' || '' }}
-            ${{ inputs.coverage && '--coverage --coverage-package patrol_plus --coverage-package patrol_finders_plus' || '' }}
+          # Each line runs in its own shell. The first three keep the evidence
+          # for when the emulator drops off adb mid-run.
+          script: |
+            mkdir -p "$RUNNER_TEMP/android-diagnostics"
+            nohup sh -c 'adb logcat -v threadtime > "$RUNNER_TEMP/android-diagnostics/logcat.txt" 2>&1' > /dev/null 2>&1 &
+            nohup sh -c 'while true; do date -u +%FT%TZ; adb devices -l; free -m; sleep 5; done > "$RUNNER_TEMP/android-diagnostics/adb-devices.txt" 2>&1' > /dev/null 2>&1 &
+            cd ${{ inputs.working-directory }} && patrol_plus test -d emulator-5554 ${{ inputs.test-target != '' && format('--target {0}', inputs.test-target) || '' }} ${{ inputs.verbose && '--verbose' || '' }} ${{ inputs.coverage && '--coverage --coverage-package patrol_plus --coverage-package patrol_finders_plus' || '' }}
+
+      # The emulator is gone by now; the logcat and `adb devices` files were
+      # written while it ran.
+      - name: Collect Android diagnostics
+        if: failure() && matrix.platform == 'android'
+        run: |
+          d="$RUNNER_TEMP/android-diagnostics"
+          mkdir -p "$d"
+          for f in /tmp/adb.*.log; do
+            if [ -f "$f" ]; then cp "$f" "$d/adb-server-$(basename "$f")"; fi
+          done
+          if [ -f /tmp/emulator.log ]; then cp /tmp/emulator.log "$d/"; fi
+          # Written by the emulator itself, so it does not stop when adb does.
+          if [ -f /tmp/emulator-logcat.txt ]; then cp /tmp/emulator-logcat.txt "$d/"; fi
+          sudo dmesg -T > "$d/dmesg.txt"
+          tail -n 100 "$d"/*
+
+      - name: Upload Android diagnostics
+        if: failure() && matrix.platform == 'android'
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-diagnostics-e2e-${{ job.check_run_id }}
+          path: ${{ runner.temp }}/android-diagnostics
+          if-no-files-found: warn
 
       - name: Run iOS tests
         if: matrix.platform == 'ios'
