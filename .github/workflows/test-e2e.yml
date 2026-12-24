@@ -4,11 +4,11 @@ on:
   push:
     branches: [master]
     paths:
-      - 'packages/patrol_plus/**'
-      - 'packages/patrol_finders_plus/**'
-      - 'packages/patrol_log_plus/**'
-      - 'packages/patrol_cli_plus/**'
-      - 'packages/adb_plus/**'
+      # Every package, so that none can change without the test coverage
+      # check running.
+      - 'packages/**'
+      - 'melos.yaml'
+      - 'pubspec.yaml'
       - 'dev/e2e_app/**'
       - 'dev/cli_tests/**'
       # Any workflow or tool change can break CI, and this workflow holds the
@@ -19,11 +19,11 @@ on:
   pull_request:
     branches: [master]
     paths:
-      - 'packages/patrol_plus/**'
-      - 'packages/patrol_finders_plus/**'
-      - 'packages/patrol_log_plus/**'
-      - 'packages/patrol_cli_plus/**'
-      - 'packages/adb_plus/**'
+      # Every package, so that none can change without the test coverage
+      # check running.
+      - 'packages/**'
+      - 'melos.yaml'
+      - 'pubspec.yaml'
       - 'dev/e2e_app/**'
       - 'dev/cli_tests/**'
       # Any workflow or tool change can break CI, and this workflow holds the
@@ -239,7 +239,15 @@ jobs:
           dart pub global activate coverage
           dart pub global run coverage:test_with_coverage \
             --branch-coverage --function-coverage \
-            -- --reporter expanded
+            -- --reporter expanded \
+            --file-reporter "json:$RUNNER_TEMP/test-reports/patrol_cli_plus.json"
+
+      - name: Upload the test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-patrol-cli
+          path: ${{ runner.temp }}/test-reports
 
       - name: Upload coverage to Codecov
         if: always()
@@ -269,7 +277,114 @@ jobs:
 
       - name: Run patrol_plus unit tests
         working-directory: packages/patrol_plus
-        run: flutter test --reporter expanded
+        run: >-
+          flutter test --reporter expanded
+          --file-reporter "json:$RUNNER_TEMP/test-reports/patrol_plus.json"
+
+      - name: Upload the test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-patrol-plus
+          path: ${{ runner.temp }}/test-reports
+
+  # The unit tests of the other packages. Each step writes a JSON report named
+  # after its package, which test-coverage reads.
+  package-unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Set up Melos
+        run: |
+          dart pub global activate melos
+          melos bootstrap
+
+      - name: Run adb_plus unit tests
+        if: ${{ !cancelled() }}
+        working-directory: packages/adb_plus
+        run: >-
+          dart test --reporter expanded
+          --file-reporter "json:$RUNNER_TEMP/test-reports/adb_plus.json"
+
+      - name: Run patrol_log_plus unit tests
+        if: ${{ !cancelled() }}
+        working-directory: packages/patrol_log_plus
+        run: >-
+          dart test --reporter expanded
+          --file-reporter "json:$RUNNER_TEMP/test-reports/patrol_log_plus.json"
+
+      - name: Run patrol_finders_plus unit tests
+        if: ${{ !cancelled() }}
+        working-directory: packages/patrol_finders_plus
+        run: >-
+          flutter test --reporter expanded
+          --file-reporter "json:$RUNNER_TEMP/test-reports/patrol_finders_plus.json"
+
+      - name: Run patrol_finders_plus_example unit tests
+        if: ${{ !cancelled() }}
+        working-directory: packages/patrol_finders_plus/example
+        run: >-
+          flutter test --reporter expanded
+          --file-reporter "json:$RUNNER_TEMP/test-reports/patrol_finders_plus_example.json"
+
+      - name: Run patrol_devtools_extension_plus unit tests
+        if: ${{ !cancelled() }}
+        working-directory: packages/patrol_devtools_extension_plus
+        run: >-
+          flutter test --reporter expanded
+          --file-reporter "json:$RUNNER_TEMP/test-reports/patrol_devtools_extension_plus.json"
+
+      - name: Run example unit tests
+        if: ${{ !cancelled() }}
+        working-directory: packages/patrol_plus/example
+        run: >-
+          flutter test --reporter expanded
+          --file-reporter "json:$RUNNER_TEMP/test-reports/example.json"
+
+      - name: Upload the test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-packages
+          path: ${{ runner.temp }}/test-reports
+
+  # Fails when a package with a test/ directory has no report of a successful
+  # run, so a new package cannot go untested unnoticed.
+  test-coverage:
+    needs: [unit-tests, patrol-plus-unit-tests, package-unit-tests]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Test the check
+        run: python3 .github/scripts/check_test_coverage_test.py
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: test-reports-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/test-reports
+
+      - name: Check that every package ran its tests
+        run: |
+          dart pub global activate melos
+          melos list --dir-exists=test --json > "$RUNNER_TEMP/packages.json"
+          python3 .github/scripts/check_test_coverage.py \
+            "$RUNNER_TEMP/packages.json" "$RUNNER_TEMP/test-reports"
 
   # JVM unit tests of the Android plugin (packages/patrol_plus/android/src/test),
   # which upstream ran in its patrol-prepare job (`:patrol:testDebug`) before
