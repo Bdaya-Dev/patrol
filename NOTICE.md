@@ -257,6 +257,7 @@ Fork point: 6c5bf17b8fd37ac96a44a8f796dbbfd218ca6e4c (upstream master, 2026-12-1
 - packages/patrol_plus/example/patrol_test/example_test.dart (notice in file)
 - packages/patrol_plus/example/patrol_test/main_test.dart (notice in file)
 - packages/patrol_plus/example/pubspec.yaml (notice in file)
+- packages/patrol_plus/example/test/widget_test.dart (notice in file)
 - packages/patrol_plus/extension/devtools/config.yaml (notice in file)
 - packages/patrol_plus/lib/patrol.dart (notice in file)
 - packages/patrol_plus/lib/src/binding.dart (notice in file)
