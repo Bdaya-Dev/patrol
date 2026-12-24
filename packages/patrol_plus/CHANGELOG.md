@@ -1,6 +1,8 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_plus): a web auth flow with `timeoutMs: 0` and a `bootTestName` failed at once
+  with "did not resolve within 0ms". 0 now means no timeout, as it does for the rest of the flow.
 - **FEAT**(patrol_plus): on-by-default artifact secret redaction. Every
   `input[type="password"]` plus any selector added via
   `--web-redact-selector` is covered by a live, position-tracking DOM
