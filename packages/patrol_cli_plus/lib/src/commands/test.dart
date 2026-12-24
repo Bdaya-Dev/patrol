@@ -9,6 +9,7 @@ import 'package:patrol_cli_plus/src/analytics/analytics.dart';
 import 'package:patrol_cli_plus/src/android/android_test_backend.dart';
 import 'package:patrol_cli_plus/src/base/extensions/core.dart';
 import 'package:patrol_cli_plus/src/base/logger.dart';
+import 'package:patrol_cli_plus/src/commands/uninstall_after_run.dart';
 import 'package:patrol_cli_plus/src/compatibility_checker/compatibility_checker.dart';
 import 'package:patrol_cli_plus/src/coverage/coverage_mode.dart';
 import 'package:patrol_cli_plus/src/coverage/coverage_tool.dart';
@@ -561,7 +562,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       );
     }
 
-    await _preExecute(androidOpts, iosOpts, macosOpts, device, uninstall);
+    await preExecute(androidOpts, iosOpts, macosOpts, device, uninstall);
 
     // Web uses V8 JS coverage collected inside the Playwright runner (see
     // web_test_backend), so the Dart-side CoverageTool only runs for VM
@@ -595,7 +596,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       }();
     }
 
-    final allPassed = await _execute(
+    final allPassed = await execute(
       flutterOpts,
       androidOpts,
       iosOpts,
@@ -608,9 +609,16 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       showFlutterLogs: boolArg('show-flutter-logs'),
       hideTestSteps: boolArg('hide-test-steps'),
       clearTestSteps: boolArg('clear-test-steps'),
-      testDirectory: testDirectory,
       screenshotsOutputDir:
           stringArg('screenshots-output-dir') ?? '$testDirectory/screenshots',
+      videoConfig: VideoRecordingConfig(
+        enabled: boolArg('record-video'),
+        outputDirectory:
+            stringArg('video-output-dir') ?? '$testDirectory/videos',
+        size: stringArg('video-size'),
+        bitRate: int.tryParse(stringArg('video-bit-rate') ?? ''),
+      ),
+      webIsolation: stringArg('web-isolation') ?? 'context',
     );
 
     if (coverageFuture != null) {
@@ -622,7 +630,8 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
   }
 
   /// Uninstall the apps before running the tests.
-  Future<void> _preExecute(
+  @visibleForTesting
+  Future<void> preExecute(
     AndroidAppOptions androidOpts,
     IOSAppOptions iosOpts,
     MacOSAppOptions macosOpts,
@@ -634,7 +643,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
     }
     _logger.detail('Will uninstall apps before running tests');
 
-    late Future<void> Function()? action;
+    Future<void> Function()? action;
     switch (device.targetPlatform) {
       case TargetPlatform.android:
         final packageName = androidOpts.packageName;
@@ -657,11 +666,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       // No uninstall needed for macOS, web, and desktop
     }
 
-    try {
-      await action?.call();
-    } catch (_) {
-      // ignore any failures, we don't care
-    }
+    await uninstallBeforeRun(action, logger: _logger);
   }
 
   Future<void> _build(
@@ -692,7 +697,10 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
     }
   }
 
-  Future<bool> _execute(
+  /// Runs the tests on [device], then uninstalls the app when [uninstall] is
+  /// set. Returns whether the tests passed.
+  @visibleForTesting
+  Future<bool> execute(
     FlutterAppOptions flutterOpts,
     AndroidAppOptions android,
     IOSAppOptions ios,
@@ -705,18 +713,12 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
     required bool showFlutterLogs,
     required bool hideTestSteps,
     required bool clearTestSteps,
-    required String testDirectory,
     required String screenshotsOutputDir,
+    required VideoRecordingConfig videoConfig,
+    required String webIsolation,
   }) async {
     Future<void> Function() action;
     Future<void> Function()? finalizer;
-
-    final videoConfig = VideoRecordingConfig(
-      enabled: boolArg('record-video'),
-      outputDirectory: stringArg('video-output-dir') ?? '$testDirectory/videos',
-      size: stringArg('video-size'),
-      bitRate: int.tryParse(stringArg('video-bit-rate') ?? ''),
-    );
 
     switch (device.targetPlatform) {
       case TargetPlatform.android:
@@ -763,7 +765,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
           hideTestSteps: hideTestSteps,
           clearTestSteps: clearTestSteps,
           coverageEnabled: coverageEnabled,
-          webIsolation: stringArg('web-isolation') ?? 'context',
+          webIsolation: webIsolation,
         );
       case TargetPlatform.linux:
       case TargetPlatform.windows:
@@ -776,25 +778,12 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
         );
     }
 
-    var allPassed = true;
-    try {
-      await action();
-    } catch (err, st) {
-      _logger
-        ..err('$err')
-        ..detail('$st')
-        ..err(defaultFailureMessage);
-      allPassed = false;
-    } finally {
-      try {
-        await finalizer?.call();
-      } catch (err) {
-        _logger.err('Failed to call finalizer: $err');
-        rethrow;
-      }
-    }
-
-    return allPassed;
+    return await runThenUninstall(
+      action,
+      uninstall: finalizer,
+      logger: _logger,
+      failureMessage: defaultFailureMessage,
+    );
   }
 
   void useCoverageOptions() {
@@ -839,6 +828,32 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
         defaultsTo: 'context',
       );
   }
+}
+
+/// Runs the tests with [action], then [uninstall], and returns whether the
+/// tests passed.
+///
+/// A failed uninstall is logged as a warning; see [uninstallAfterRun].
+@visibleForTesting
+Future<bool> runThenUninstall(
+  Future<void> Function() action, {
+  required Future<void> Function()? uninstall,
+  required Logger logger,
+  required String failureMessage,
+}) async {
+  var allPassed = true;
+  try {
+    await action();
+  } catch (err, st) {
+    logger
+      ..err('$err')
+      ..detail('$st')
+      ..err(failureMessage);
+    allPassed = false;
+  } finally {
+    await uninstallAfterRun(uninstall, logger: logger);
+  }
+  return allPassed;
 }
 
 /// Whether a REAL `--web-trace` (i.e. not explicitly `off`, the default

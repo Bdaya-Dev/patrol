@@ -1,6 +1,13 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_cli_plus): `patrol_plus test` exited 1 after a green run when the uninstall
+  after the tests failed (for example `AdbTimeout: The package service on emulator-5554 was not
+  ready after 120 s`), and in `patrol_plus develop` that error replaced the error of a failed
+  run. The uninstall after a run only tidies the device: the next run with `--uninstall`
+  removes the apps before it installs them anyway. Both commands now log a failed uninstall as
+  a warning, and the test result decides the exit code. A failed uninstall before the tests,
+  which used to be ignored silently, is now a warning too.
 - **FEAT**(patrol_cli_plus): add `--web-redact-artifacts` (default on;
   disable with `--no-web-redact-artifacts`), `--web-redact-selector`
   (a JSON array; repeat the flag and the arrays are combined), and

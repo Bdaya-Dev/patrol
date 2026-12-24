@@ -1,26 +1,36 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io' as io;
 
 import 'package:adb_plus/src/exceptions.dart';
 import 'package:adb_plus/src/extensions.dart';
 
 const _interval = Duration(milliseconds: 100);
+const _attemptTimeout = Duration(seconds: 10);
 
 /// Calls [isReady], pausing [interval] between calls, until it returns true.
 /// Throws [AdbTimeout] naming [what] once [timeout] has passed, including while
 /// a call is still pending.
+///
+/// A call that hasn't answered after [attemptTimeout] counts as "not ready" and
+/// the next call starts, so one hung `adb` call can't use up all of [timeout].
+/// [isReady] gets that time limit, so it can stop whatever it started when the
+/// limit passes.
 Future<void> waitUntilReady(
   String what,
-  Future<bool> Function() isReady, {
+  Future<bool> Function(Duration limit) isReady, {
   required Duration timeout,
   Duration interval = _interval,
+  Duration attemptTimeout = _attemptTimeout,
 }) async {
   final stopwatch = Stopwatch()..start();
   while (true) {
     final remaining = timeout - stopwatch.elapsed;
+    final limit = remaining < attemptTimeout ? remaining : attemptTimeout;
     final ready =
         remaining > Duration.zero &&
-        await isReady().timeout(remaining, onTimeout: () => false);
+        await isReady(limit).timeout(limit, onTimeout: () => false);
     if (ready) {
       return;
     }
@@ -33,15 +43,29 @@ Future<void> waitUntilReady(
   }
 }
 
+/// Starts a process, like [io.Process.start].
+typedef ProcessStarter =
+    Future<io.Process> Function(String executable, List<String> arguments);
+
 /// This class makes it easy to swap out the implementation of the some ADB
 /// commands.
 class AdbInternals {
   /// Creates a new [AdbInternals] instance.
-  const AdbInternals({this.readyTimeout = const Duration(minutes: 2)});
+  const AdbInternals({
+    this.readyTimeout = const Duration(minutes: 2),
+    this.attemptTimeout = _attemptTimeout,
+    this.startProcess = io.Process.start,
+  });
 
   /// How long to wait for the ADB server or a device service before throwing
   /// [AdbTimeout].
   final Duration readyTimeout;
+
+  /// How long one readiness check may take before it is stopped and retried.
+  final Duration attemptTimeout;
+
+  /// Starts the `adb` processes of the device service checks.
+  final ProcessStarter startProcess;
 
   /// Calls `adb devices` and returns its stdout.
   Future<String> devices() async {
@@ -65,7 +89,7 @@ class AdbInternals {
     } on io.ProcessException catch (err) {
       throw AdbExecutableNotFound(message: err.message);
     }
-    await waitUntilReady('The ADB server', () async {
+    await waitUntilReady('The ADB server', (_) async {
       final result = await io.Process.run('adb', [
         'start-server',
       ], runInShell: true);
@@ -75,35 +99,64 @@ class AdbInternals {
 
   /// Ensures that the `activity` service is running on the device.
   Future<void> ensureActivityServiceRunning({required String? device}) =>
-      _waitForService(
-        'activity: [android.app.IActivityManager]',
-        name: 'activity',
-        device: device,
-      );
+      _waitForService('activity', device: device);
 
   /// Ensures that the `package` service is running on the device.
   Future<void> ensurePackageServiceRunning({required String? device}) =>
-      _waitForService(
-        'package: [android.content.pm.IPackageManager]',
-        name: 'package',
-        device: device,
+      _waitForService('package', device: device);
+
+  // `service check <name>` asks servicemanager about that one service.
+  // `service list` also calls into every registered service to read its
+  // interface name, so a single service that doesn't answer hangs it.
+  Future<void> _waitForService(String name, {required String? device}) =>
+      waitUntilReady(
+        'The $name service on ${device ?? 'the device'}',
+        (limit) => _checkService(name, device: device, limit: limit),
+        timeout: readyTimeout,
+        attemptTimeout: attemptTimeout,
       );
 
-  Future<void> _waitForService(
-    String trigger, {
-    required String name,
+  /// Runs `adb shell service check <name>` and kills it if it hasn't exited
+  /// within [limit]. A hung check left running would outlive the CLI, and a
+  /// long wait starts a new one every [attemptTimeout]. `adb` is started
+  /// directly, without a shell, so the kill reaches it.
+  Future<bool> _checkService(
+    String name, {
     required String? device,
-  }) => waitUntilReady(
-    'The $name service on ${device ?? 'the device'}',
-    () async {
-      final result = await io.Process.run('adb', [
-        if (device != null) ...['-s', device],
-        'shell',
-        'service',
-        'list',
-      ], runInShell: true);
-      return result.stdOut.contains(trigger);
-    },
-    timeout: readyTimeout,
-  );
+    required Duration limit,
+  }) async {
+    final process = await startProcess('adb', [
+      if (device != null) ...['-s', device],
+      'shell',
+      'service',
+      'check',
+      name,
+    ]);
+    // Malformed bytes are replaced rather than thrown: on a check that times
+    // out this future is never awaited, and a FormatException from it would
+    // be an uncaught error that ends the CLI.
+    final stdout = process.stdout
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .join();
+    unawaited(process.stderr.drain<void>());
+    var timedOut = false;
+    await process.exitCode.timeout(
+      limit,
+      onTimeout: () {
+        timedOut = true;
+        process.kill();
+        return -1;
+      },
+    );
+    if (timedOut) {
+      stdout.ignore();
+      return false;
+    }
+    return isServiceFound(await stdout, name);
+  }
 }
+
+/// Whether [output] of `service check <name>` reports [name] as registered.
+/// It prints `Service <name>: found` or `Service <name>: not found`.
+bool isServiceFound(String output, String name) =>
+    output.contains('Service $name: found');
