@@ -7,6 +7,12 @@
   `.xcresult` bundle (Xcode 16+), and list tests that have no result as `Incomplete`. When the
   bundle can't be read, it warns and counts from the device log as before.
   ([#72](https://github.com/Bdaya-Dev/patrol/issues/72))
+- **FEAT**(patrol_cli_plus): add `--web-redact-artifacts` (default on;
+  disable with `--no-web-redact-artifacts`), `--web-redact-selector`
+  (a JSON array; repeat the flag and the arrays are combined), and
+  `--web-redact-color`. See `patrol_plus`'s
+  matching Unreleased entry for what artifact secret redaction does and
+  why.
 - **FIX**(patrol_cli_plus): `--web-report-dir` with a trailing `/` or `\` put the json and
   junit reports inside the html report folder (`/ci/report/-machine-reports`), and the html
   reporter clears that folder when it finishes. Trailing separators are now dropped, so the
