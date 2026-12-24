@@ -419,7 +419,7 @@ jobs:
           script: |
             mkdir -p "$RUNNER_TEMP/android-diagnostics"
             nohup sh -c 'adb logcat -v threadtime > "$RUNNER_TEMP/android-diagnostics/logcat.txt" 2>&1' > /dev/null 2>&1 &
-            nohup sh -c 'while sleep 5; do date -u +%FT%TZ; adb devices -l; free -m; done > "$RUNNER_TEMP/android-diagnostics/adb-devices.txt" 2>&1' > /dev/null 2>&1 &
+            nohup sh -c 'while true; do date -u +%FT%TZ; adb devices -l; free -m; sleep 5; done > "$RUNNER_TEMP/android-diagnostics/adb-devices.txt" 2>&1' > /dev/null 2>&1 &
             cd dev/cli_tests && dart pub get && dart patrol_develop_test.dart
 
       # The emulator is gone by now; the logcat and `adb devices` files were
