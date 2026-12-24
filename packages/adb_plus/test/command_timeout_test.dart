@@ -104,6 +104,9 @@ void main() {
         (e) => e.key.endsWith('start-server'),
       );
       expect(attempts.length, greaterThan(1));
+      // The last attempt's kill can come just after the overall wait gives up.
+      // A killed process exits, so wait for that instead of for a duration.
+      await Future.wait(attempts.map((e) => e.value.exitCode));
       expect(attempts.map((e) => e.value.killed), everyElement(isTrue));
     });
   });
