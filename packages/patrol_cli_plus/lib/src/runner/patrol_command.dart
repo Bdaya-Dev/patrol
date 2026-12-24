@@ -543,7 +543,8 @@ abstract class PatrolCommand extends Command<int> {
             'one continuous video. Required fields: loginUrlPattern, '
             'loginNameSelector, loginNameEnvVar, passwordSelector, '
             'passwordEnvVar, submitSelector, successUrlPattern. Optional: '
-            'triggerSelector, timeoutMs. Unset by default (no prelude runs — '
+            'triggerSelector, timeoutMs (per-step timeout in milliseconds, '
+            'default 30000; pass 0 to disable timeout). Unset by default (no prelude runs — '
             'the correct setting for mocked-mode runs against a fake auth '
             'service). Credential values are never placed in this spec — '
             'only the NAMES of environment variables that carry them.',
