@@ -710,6 +710,7 @@ allprojects { project ->
           'testInstrumentationRunner is not pl.leancode.patrol.PatrolJUnitRunner '
           '- see the Android setup steps in the patrol docs. Treating this as a '
           'pass would report a green run that verified nothing.',
+          exitCode: noTestsRanExitCode,
         );
       }
 
@@ -1066,6 +1067,7 @@ allprojects { project ->
           'testInstrumentationRunner is not pl.leancode.patrol.PatrolJUnitRunner '
           '- see the Android setup steps in the patrol docs. Treating this as a '
           'pass would report a green run that verified nothing.',
+          exitCode: noTestsRanExitCode,
         );
       }
 

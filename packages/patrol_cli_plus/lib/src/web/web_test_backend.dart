@@ -306,10 +306,14 @@ class PlaywrightRunVerdict {
   const PlaywrightRunVerdict({
     required this.failure,
     required this.printPatrolLogSummary,
+    this.ranNoTests = false,
   });
 
   /// Why the run failed, or null when it passed.
   final String? failure;
+
+  /// Whether the run failed because no test ran, which has its own exit code.
+  final bool ranNoTests;
 
   /// Whether to print the PATROL_LOG-derived summary: only in the fallback,
   /// and never in smoke mode, which has no PATROL_LOG entries.
@@ -359,7 +363,11 @@ PlaywrightRunVerdict decidePlaywrightRun({
   } else {
     failure = null;
   }
-  return PlaywrightRunVerdict(failure: failure, printPatrolLogSummary: false);
+  return PlaywrightRunVerdict(
+    failure: failure,
+    printPatrolLogSummary: false,
+    ranNoTests: !realResult.hasFailures && realResult.ranNoTests,
+  );
 }
 
 /// The summary `patrol test` prints for a run with Playwright's own counts.
@@ -1068,7 +1076,11 @@ class WebTestBackend {
           }
 
           if (verdict.failure case final failure?) {
-            completer.completeError(failure);
+            completer.completeError(
+              verdict.ranNoTests
+                  ? ToolExit(failure, exitCode: noTestsRanExitCode)
+                  : failure,
+            );
           } else {
             completer.complete();
           }

@@ -115,6 +115,7 @@ class DesktopTestBackend {
               'applied, so a non-matching tag yields an empty bundle), or the '
               'test directory contains no *_test.dart files, or the bundle is '
               'stale and needs regenerating.',
+              exitCode: noTestsRanExitCode,
             );
           }
 

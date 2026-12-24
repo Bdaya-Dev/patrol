@@ -97,6 +97,7 @@ void main() {
 
     test('fails when no test ran at all', () {
       expect(decide(_result()).failure, contains('No tests ran'));
+      expect(decide(_result()).ranNoTests, isTrue);
     });
 
     test('fails on a non-zero exit code with no failed or skipped test', () {

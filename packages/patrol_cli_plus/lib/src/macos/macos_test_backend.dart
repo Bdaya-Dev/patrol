@@ -14,6 +14,7 @@ import 'package:patrol_cli_plus/src/coverage/vm_connection_details.dart';
 import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
 import 'package:patrol_cli_plus/src/crossplatform/patrol_build_environment.dart';
 import 'package:patrol_cli_plus/src/devices.dart';
+import 'package:patrol_cli_plus/src/ios/xcresult_test_summary.dart';
 import 'package:platform/platform.dart';
 import 'package:process/process.dart';
 
@@ -228,7 +229,14 @@ class MacOSTestBackend {
       _filePoller?.cancel();
       await closeVmConnectionController(_vmConnectionController);
 
-      if (exitCode == 0) {
+      if (exitCode == 0 &&
+          !interruptible &&
+          await _ranNoTest(xcresultPath: resultsPath)) {
+        // Nothing was tested, so nothing passed.
+        const cause = 'xcodebuild succeeded but ran no test';
+        task.fail('Failed to execute tests of $subject ($cause)');
+        throwToolExit(cause, exitCode: noTestsRanExitCode);
+      } else if (exitCode == 0) {
         task.complete('Completed executing $subject');
       } else if (exitCode != 0 && interruptible) {
         task.complete('App shut down on request');
@@ -242,6 +250,41 @@ class MacOSTestBackend {
         throwToolExit(cause);
       }
     });
+  }
+
+  /// Whether the [xcresultPath] bundle lists no test case. When the bundle
+  /// can't be read (xcresulttool older than Xcode 16) there is nothing else to
+  /// count from, so it warns and returns false.
+  Future<bool> _ranNoTest({required String xcresultPath}) async {
+    String reason;
+    try {
+      final result = await _processManager.run([
+        'xcrun',
+        'xcresulttool',
+        'get',
+        'test-results',
+        'tests',
+        '--path',
+        xcresultPath,
+      ], runInShell: true);
+      if (result.exitCode == 0) {
+        final summary = XcresultTestSummary.tryParse(
+          result.stdOut,
+          dartName: (testId) => testId,
+        );
+        if (summary != null) {
+          return summary.total == 0;
+        }
+        reason = 'xcresulttool printed no test results';
+      } else {
+        reason = 'xcresulttool exited with code ${result.exitCode}';
+        _logger.detail(result.stdErr);
+      }
+    } catch (err) {
+      reason = '$err';
+    }
+    _logger.warn('Could not check that any test ran ($reason).');
+    return false;
   }
 
   Future<String> xcTestRunPath({
