@@ -5,6 +5,7 @@ import 'package:patrol_cli_plus/src/base/exceptions.dart';
 import 'package:patrol_cli_plus/src/commands/test_without_building.dart';
 import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
 import 'package:patrol_cli_plus/src/devices.dart';
+import 'package:patrol_cli_plus/src/ios/ios_test_backend.dart';
 import 'package:patrol_cli_plus/src/pubspec_reader.dart';
 import 'package:patrol_cli_plus/src/runner/flutter_command.dart';
 import 'package:test/test.dart';
@@ -45,7 +46,7 @@ void main() {
   });
 
   group('TestWithoutBuildingCommand on iOS', () {
-    Future<int?> runWith(Object error) {
+    Future<int?> runWith(Exception error) {
       final deviceFinder = MockDeviceFinder();
       final testBundler = MockTestBundler();
       final pubspecReader = MockPubspecReader();
@@ -71,7 +72,7 @@ void main() {
           clearTestSteps: any(named: 'clearTestSteps'),
           onlyTests: any(named: 'onlyTests'),
         ),
-      ).thenAnswer((_) async => throw error);
+      ).thenAnswer((_) => Future<void>.error(error));
 
       final runner = CommandRunner<int>('patrol', 'test')
         ..argParser.addOption('flutter-command', defaultsTo: 'flutter')
