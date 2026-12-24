@@ -23,7 +23,7 @@ class _ReadyDevice extends AdbInternals {
 /// A process that never exits until it is killed.
 class _HungProcess implements io.Process {
   final _exitCode = Completer<int>();
-  var killed = false;
+  bool killed = false;
 
   @override
   Future<int> get exitCode => _exitCode.future;
