@@ -89,8 +89,6 @@
  - **FEAT**(patrol_plus,patrol_cli_plus): auto-enable CanvasKit semantics for every web test ([#64](https://github.com/Bdaya-Dev/patrol/issues/64)). ([74406bfe](https://github.com/Bdaya-Dev/patrol/commit/74406bfe46346395c08401bb732273c3e6f0e35a))
  - **FEAT**(patrol_plus,patrol_cli_plus): deployed-URL smoke mode (--web-base-url) ([#62](https://github.com/Bdaya-Dev/patrol/issues/62)). ([5fc9cf7d](https://github.com/Bdaya-Dev/patrol/commit/5fc9cf7db899d9f13aecf5288224483fceb63c59))
 
-## Unreleased
-
 - **FEAT**(patrol_plus): deployed-URL smoke mode (F-URL) — `--web-base-url`
   skips building and serving a local Flutter web app and instead runs web
   tests directly against an already-deployed site (e.g. a production bundle
@@ -201,8 +199,6 @@
 - Fork of `patrol` as `patrol_plus` for independent pub.dev publishing.
 - Bump version to 5.0.0 to align with the patrol_plus ecosystem.
 - Depends on `patrol_finders_plus` and `patrol_log_plus`.
-
-## Unreleased
 
 - Replace `custom_lint` with `leancode_lint` 28, which runs as an analyzer plugin, and fix the new lint warnings. No behavior changes. (#3523)
 - Fix `patrol develop` never reporting the end of a run, so `patrol mcp` waited for it until the timeout,
