@@ -253,6 +253,27 @@ void main() {
       },
     );
 
+    test('fails with exit code 79 when Playwright ran no test', () async {
+      File('${projectDir.path}/playwright-report/$internalResultsFilename')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          jsonEncode({
+            'stats': {'expected': 0, 'unexpected': 0, 'flaky': 0, 'skipped': 0},
+          }),
+        );
+      when(startPlaywright).thenAnswer((_) async => playwrightProcess);
+      playwrightExitCode.complete(0);
+
+      await expectLater(
+        execute(),
+        throwsA(
+          isA<ToolExit>()
+              .having((e) => e.message, 'message', contains('No tests ran'))
+              .having((e) => e.exitCode, 'exitCode', 79),
+        ),
+      );
+    });
+
     test('kills Playwright when interrupted while it starts', () async {
       final playwrightStarted = Completer<Process>();
       when(startPlaywright).thenAnswer((_) => playwrightStarted.future);
