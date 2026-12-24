@@ -192,7 +192,7 @@ jobs:
           # The options end in a pipe, so the action must not append `-accel off`
           # after them. KVM is enabled above.
           disable-linux-hw-accel: false
-          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 2048 2>&1 | tee /tmp/emulator.log >&2
+          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 2048 -logcat '*:V' -logcat-output /tmp/emulator-logcat.txt 2>&1 | tee /tmp/emulator.log >&2
           emulator-boot-timeout: 900
           disable-animations: true
           # Each line runs in its own shell. The first three keep the evidence
@@ -214,6 +214,8 @@ jobs:
             if [ -f "$f" ]; then cp "$f" "$d/adb-server-$(basename "$f")"; fi
           done
           if [ -f /tmp/emulator.log ]; then cp /tmp/emulator.log "$d/"; fi
+          # Written by the emulator itself, so it does not stop when adb does.
+          if [ -f /tmp/emulator-logcat.txt ]; then cp /tmp/emulator-logcat.txt "$d/"; fi
           sudo dmesg -T > "$d/dmesg.txt"
           tail -n 100 "$d"/*
 

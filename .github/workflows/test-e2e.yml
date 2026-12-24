@@ -413,7 +413,7 @@ jobs:
           # the diagnostics), so the action must not append `-accel off` after
           # them. KVM is enabled above.
           disable-linux-hw-accel: false
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim 2>&1 | tee /tmp/emulator.log >&2
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -logcat '*:V' -logcat-output /tmp/emulator-logcat.txt 2>&1 | tee /tmp/emulator.log >&2
           # logcat is streamed to a file for the whole run: when the emulator
           # drops off adb mid-run there is nothing left to dump afterwards.
           script: |
@@ -433,6 +433,8 @@ jobs:
             if [ -f "$f" ]; then cp "$f" "$d/adb-server-$(basename "$f")"; fi
           done
           if [ -f /tmp/emulator.log ]; then cp /tmp/emulator.log "$d/"; fi
+          # Written by the emulator itself, so it does not stop when adb does.
+          if [ -f /tmp/emulator-logcat.txt ]; then cp /tmp/emulator-logcat.txt "$d/"; fi
           sudo dmesg -T > "$d/dmesg.txt"
           tail -n 100 "$d"/*
 
