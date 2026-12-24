@@ -1,6 +1,7 @@
 import 'dart:convert';
 
-import 'package:patrol_log_plus/patrol_log.dart' show AnsiCodes;
+import 'package:patrol_log_plus/patrol_log.dart'
+    show AnsiCodes, TestEntry, TestEntryStatus;
 
 /// Test results of an `.xcresult` bundle, read from the JSON of
 /// `xcrun xcresulttool get test-results tests` (Xcode 16+).
@@ -11,11 +12,11 @@ class XcresultTestSummary {
   XcresultTestSummary._();
 
   /// Reads the JSON in [output]. Returns null when it isn't that JSON or lists
-  /// no test case. [dartNamesBySelector] renames the generated static XCTest
-  /// methods back to their Dart test names.
+  /// no test case. [dartName] turns a test identifier (`<class>/<method>`) back
+  /// into the Dart test name.
   static XcresultTestSummary? tryParse(
     String output, {
-    Map<String, String> dartNamesBySelector = const {},
+    required String Function(String testId) dartName,
   }) {
     final Object? json;
     try {
@@ -27,7 +28,7 @@ class XcresultTestSummary {
       return null;
     }
     final summary = XcresultTestSummary._()
-      .._visit(json['testNodes'], dartNamesBySelector);
+      .._visit(json['testNodes'], dartName);
     return summary.total == 0 ? null : summary;
   }
 
@@ -39,7 +40,7 @@ class XcresultTestSummary {
   /// The number of test cases in the bundle.
   int get total => _successful + _skipped + _failed.length + _incomplete.length;
 
-  void _visit(Object? nodes, Map<String, String> dartNamesBySelector) {
+  void _visit(Object? nodes, String Function(String testId) dartName) {
     if (nodes is! List) {
       return;
     }
@@ -49,12 +50,19 @@ class XcresultTestSummary {
       }
       // What hangs under a test case (retries, failure messages) is part of it.
       if (node['nodeType'] != 'Test Case') {
-        _visit(node['children'], dartNamesBySelector);
+        _visit(node['children'], dartName);
         continue;
       }
       // A Swift test's identifier ends in `()`; a selector doesn't.
-      final selector = '${node['nodeIdentifier']}'.replaceFirst('()', '');
-      final name = dartNamesBySelector[selector] ?? '${node['name']}';
+      final testId = '${node['nodeIdentifier'] ?? node['name']}'.replaceFirst(
+        RegExp(r'\(\)$'),
+        '',
+      );
+      // Rendered like the device-log summary: `signs in (dir/a_test.dart)`.
+      final name = TestEntry(
+        name: dartName(testId),
+        status: TestEntryStatus.failure,
+      ).nameWithPath;
       switch (node['result']) {
         case 'Passed' || 'Expected Failure':
           _successful++;

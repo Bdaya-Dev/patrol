@@ -28,10 +28,11 @@ void main() {
           'nodeType': 'Test Case',
           'result': 'Failed',
         }),
-        dartNamesBySelector: {'app_test/test_logs_in': 'app_test logs in'},
+        dartName: (id) =>
+            {'app_test/test_logs_in': 'app_test logs in'}[id] ?? id,
       )!;
 
-      expect(format(summary), contains('  - app_test logs in\n'));
+      expect(format(summary), contains('  - logs in '));
       expect(format(summary), contains('Report: /a%20b.xcresult\n'));
       expect(format(summary), contains('Duration: 1h 0m 5s\n'));
     });
@@ -47,6 +48,7 @@ void main() {
             {'name': 'Retry 2', 'nodeType': 'Repetition', 'result': 'Passed'},
           ],
         }),
+        dartName: (id) => id,
       )!;
 
       expect(summary.total, 1);

@@ -225,9 +225,9 @@ void main() {
 
       expect(summary, contains('Total: 4\n'));
       expect(summary, contains('Successful: 1\n'));
-      expect(summary, contains('Failed: 1\n  - app_test first\n'));
+      expect(summary, contains('Failed: 1\n  - first '));
       expect(summary, contains('Skipped: 1\n'));
-      expect(summary, contains('Incomplete: 1\n  - app_test second\n'));
+      expect(summary, contains('Incomplete: 1\n  - second '));
     });
 
     test('names tests of the runtime runner by their Dart names', () async {

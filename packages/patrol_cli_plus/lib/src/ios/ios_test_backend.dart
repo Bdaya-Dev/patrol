@@ -692,9 +692,10 @@ class IOSTestBackend {
         xcresultPath,
       ], runInShell: true);
       if (result.exitCode == 0) {
+        final dartNamesBySelector = _dartNamesBySelector();
         final summary = XcresultTestSummary.tryParse(
           result.stdOut,
-          dartNamesBySelector: _dartNamesBySelector(),
+          dartName: (testId) => _dartTestName(testId, dartNamesBySelector),
         );
         if (summary != null) {
           return summary.format(reportPath: xcresultPath, duration: duration);
