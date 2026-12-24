@@ -1,6 +1,8 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_cli_plus): an iOS `patrol_plus test` or `test-without-building` that ran no test
+  exited 0. It now fails with `xcodebuild succeeded but ran no test`.
 - **FIX**(patrol_cli_plus): the iOS test summary could count fewer tests than ran, for example
   `Total: 15, Successful: 13` for 16 passed tests, because it was counted from the device log,
   which drops lines. `patrol_plus test` and `test-without-building` now count the tests from the

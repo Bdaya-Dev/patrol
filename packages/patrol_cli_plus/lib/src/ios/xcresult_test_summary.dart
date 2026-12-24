@@ -11,8 +11,7 @@ import 'package:patrol_log_plus/patrol_log.dart'
 class XcresultTestSummary {
   XcresultTestSummary._();
 
-  /// Reads the JSON in [output]. Returns null when it isn't that JSON or lists
-  /// no test case. [dartName] turns a test identifier (`<class>/<method>`) back
+  /// Reads the JSON in [output]. Returns null when it isn't that JSON. [dartName] turns a test identifier (`<class>/<method>`) back
   /// into the Dart test name.
   static XcresultTestSummary? tryParse(
     String output, {
@@ -24,12 +23,10 @@ class XcresultTestSummary {
     } on FormatException {
       return null;
     }
-    if (json is! Map<String, dynamic>) {
+    if (json is! Map<String, dynamic> || json['testNodes'] is! List) {
       return null;
     }
-    final summary = XcresultTestSummary._()
-      .._visit(json['testNodes'], dartName);
-    return summary.total == 0 ? null : summary;
+    return XcresultTestSummary._().._visit(json['testNodes'], dartName);
   }
 
   int _successful = 0;
