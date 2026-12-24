@@ -230,6 +230,26 @@ void main() {
       expect(summary, contains('Incomplete: 1\n  - app_test second\n'));
     });
 
+    test('names tests of the runtime runner by their Dart names', () async {
+      // That runner's XCTest selectors encode spaces as `+`, and `+` itself.
+      final summary = await run(
+        logLines: lossyLog,
+        results: ProcessResult(
+          0,
+          0,
+          _results([
+            _testCase('example_test+signs+in', 'Failed'),
+            _testCase('example_test+adds+1__PLUS__1', 'unknown'),
+          ]),
+          '',
+        ),
+      );
+
+      expect(summary, contains('  - signs in '));
+      expect(summary, contains('/example_test.dart)'));
+      expect(summary, contains('  - adds 1+1 '));
+    });
+
     for (final (description, results) in [
       ('xcresulttool fails', ProcessResult(0, 64, '', 'unknown command')),
       ('xcresulttool prints no JSON', ProcessResult(0, 0, 'nope', '')),
