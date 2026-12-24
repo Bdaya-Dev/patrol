@@ -20,6 +20,7 @@ Fork point: 6c5bf17b8fd37ac96a44a8f796dbbfd218ca6e4c (upstream master, 2026-12-1
 - lib/src/android/android_test_codegen.dart (notice in file)
 - lib/src/android/android_video_recording_manager.dart (notice in file)
 - lib/src/base/constants.dart (notice in file)
+- lib/src/base/exceptions.dart (notice in file)
 - lib/src/base/interactive_prompts.dart (notice in file)
 - lib/src/base/process.dart (notice in file)
 - lib/src/commands/build.dart (notice in file)

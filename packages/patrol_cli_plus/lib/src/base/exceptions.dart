@@ -1,3 +1,4 @@
+// Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 const exitCodeInterrupted = 130;
 
 /// Throw a specialized exception for expected situations where the tool should
