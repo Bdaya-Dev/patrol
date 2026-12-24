@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:patrol_cli_plus/src/analytics/analytics.dart';
 import 'package:patrol_cli_plus/src/android/android_test_backend.dart';
+import 'package:patrol_cli_plus/src/base/exceptions.dart';
 import 'package:patrol_cli_plus/src/base/logger.dart';
 import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
 import 'package:patrol_cli_plus/src/devices.dart';
@@ -185,7 +186,7 @@ class TestWithoutBuildingCommand extends PatrolCommand {
         ..err('$err')
         ..detail('$st')
         ..err(defaultFailureMessage);
-      return 1;
+      return testFailureExitCode(err);
     }
 
     return 0;

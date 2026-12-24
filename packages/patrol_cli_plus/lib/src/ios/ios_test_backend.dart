@@ -661,7 +661,7 @@ class IOSTestBackend {
         // Nothing was tested, so nothing passed.
         const cause = 'xcodebuild succeeded but ran no test';
         task.fail('Failed to execute tests of $subject ($cause)');
-        throwToolExit(cause);
+        throwToolExit(cause, exitCode: noTestsRanExitCode);
       } else if (exitCode == 0) {
         task.complete('Completed executing $subject');
       } else if (exitCode != 0 && interruptible) {

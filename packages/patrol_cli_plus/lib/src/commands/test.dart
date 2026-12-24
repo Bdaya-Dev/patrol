@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:glob/glob.dart';
 import 'package:patrol_cli_plus/src/analytics/analytics.dart';
 import 'package:patrol_cli_plus/src/android/android_test_backend.dart';
+import 'package:patrol_cli_plus/src/base/exceptions.dart';
 import 'package:patrol_cli_plus/src/base/extensions/core.dart';
 import 'package:patrol_cli_plus/src/base/logger.dart';
 import 'package:patrol_cli_plus/src/compatibility_checker/compatibility_checker.dart';
@@ -548,7 +549,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       }();
     }
 
-    final allPassed = await _execute(
+    final testExitCode = await _execute(
       flutterOpts,
       androidOpts,
       iosOpts,
@@ -571,7 +572,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       await coverageFuture;
     }
 
-    return allPassed ? 0 : 1;
+    return testExitCode;
   }
 
   /// Uninstall the apps before running the tests.
@@ -645,7 +646,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
     }
   }
 
-  Future<bool> _execute(
+  Future<int> _execute(
     FlutterAppOptions flutterOpts,
     AndroidAppOptions android,
     IOSAppOptions ios,
@@ -729,7 +730,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
         );
     }
 
-    var allPassed = true;
+    var exitCode = 0;
     try {
       await action();
     } catch (err, st) {
@@ -737,7 +738,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
         ..err('$err')
         ..detail('$st')
         ..err(defaultFailureMessage);
-      allPassed = false;
+      exitCode = testFailureExitCode(err);
     } finally {
       try {
         await finalizer?.call();
@@ -747,7 +748,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       }
     }
 
-    return allPassed;
+    return exitCode;
   }
 
   void useCoverageOptions() {

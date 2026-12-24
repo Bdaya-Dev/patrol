@@ -7,6 +7,15 @@ Never throwToolExit(String message, {int? exitCode}) {
   throw ToolExit(message, exitCode: exitCode);
 }
 
+/// The exit code of a run that ran no test, the one `dart test` uses for that.
+const noTestsRanExitCode = 79;
+
+/// The exit code of a test command whose run failed with [error].
+int testFailureExitCode(Object error) =>
+    error is ToolExit && error.exitCode == noTestsRanExitCode
+    ? noTestsRanExitCode
+    : 1;
+
 /// Throw a specialized exception for when the tool is interrupted by the user.
 ///
 /// Details should document what exactly was interrupted. They shouldn't be
