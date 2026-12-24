@@ -55,6 +55,7 @@ class AdbInternals {
     this.readyTimeout = const Duration(minutes: 2),
     this.attemptTimeout = _attemptTimeout,
     this.commandTimeout = const Duration(minutes: 2),
+    this.installTimeout = const Duration(minutes: 10),
     this.startProcess = io.Process.start,
   });
 
@@ -68,13 +69,24 @@ class AdbInternals {
   /// How long a command run with [run] may take before it is stopped.
   final Duration commandTimeout;
 
+  /// How long `adb install` may take before it is stopped. It covers copying
+  /// the APK to the device and installing it: Android's ddmlib allows 4 minutes
+  /// for the install alone, and the rest is for copying a large APK over a slow
+  /// connection.
+  final Duration installTimeout;
+
   /// Starts the `adb` processes of the device service checks and of [run].
   final ProcessStarter startProcess;
 
   /// Runs `adb` with [arguments] and returns its result. Kills it and throws
-  /// [AdbTimeout] if it hasn't exited within [commandTimeout]. `adb` is started
-  /// directly, without a shell, so the kill reaches it.
-  Future<io.ProcessResult> run(List<String> arguments) async {
+  /// [AdbTimeout] if it hasn't exited within [timeout], by default
+  /// [commandTimeout]. `adb` is started directly, without a shell, so the kill
+  /// reaches it.
+  Future<io.ProcessResult> run(
+    List<String> arguments, {
+    Duration? timeout,
+  }) async {
+    final limit = timeout ?? commandTimeout;
     final process = await startProcess('adb', arguments);
     // Malformed bytes are replaced rather than thrown: after a timeout these
     // futures are never awaited.
@@ -83,7 +95,7 @@ class AdbInternals {
     final stderr = process.stderr.transform(decoder).join();
     var timedOut = false;
     final exitCode = await process.exitCode.timeout(
-      commandTimeout,
+      limit,
       onTimeout: () {
         timedOut = true;
         process.kill();
@@ -96,7 +108,7 @@ class AdbInternals {
       throw AdbTimeout(
         message:
             '`adb ${arguments.join(' ')}` did not finish within '
-            '${commandTimeout.inSeconds} s',
+            '${limit.inSeconds} s',
       );
     }
     return io.ProcessResult(process.pid, exitCode, await stdout, await stderr);

@@ -10,6 +10,7 @@ class _ReadyDevice extends AdbInternals {
   const _ReadyDevice({required super.startProcess})
     : super(commandTimeout: const Duration(milliseconds: 50));
 
+  @override
   Duration get installTimeout => const Duration(milliseconds: 50);
 
   @override

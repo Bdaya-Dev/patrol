@@ -3,6 +3,8 @@
 
 - **FIX**(adb_plus): `Adb.uninstall` could wait forever when `adb uninstall` never returned. It
   now kills the command and throws `AdbTimeout` after 2 minutes.
+- **FIX**(adb_plus): `Adb.install` had the same problem. It now kills `adb install` and throws
+  `AdbTimeout` after 10 minutes, which leaves room to copy and install a large APK.
 - **FIX**(adb_plus): `Adb.uninstall` and the other calls that wait for the `package` or
   `activity` service could wait the full 2 minutes and throw `AdbTimeout` on a healthy device.
   The check ran `adb shell service list`, which calls into every registered service, so one

@@ -39,17 +39,18 @@ class Adb {
   /// Waits for the package service to start up before proceeding with
   /// installation.
   ///
-  /// Throws if there are no devices attached.
+  /// Throws if there are no devices attached. Throws [AdbTimeout] if the
+  /// install itself doesn't finish within [AdbInternals.installTimeout].
   Future<io.ProcessResult> install(String path, {String? device}) async {
     await _adbInternals.ensureServerRunning();
     await _adbInternals.ensurePackageServiceRunning(device: device);
     await _adbInternals.ensureActivityServiceRunning(device: device);
 
-    final result = await io.Process.run('adb', [
+    final result = await _adbInternals.run([
       if (device != null) ...['-s', device],
       'install',
       path,
-    ], runInShell: true);
+    ], timeout: _adbInternals.installTimeout);
 
     if (result.stdErr.isNotEmpty) {
       _handleAdbExceptions(result.stdErr);
