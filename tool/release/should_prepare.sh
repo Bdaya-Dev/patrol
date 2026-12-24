@@ -16,10 +16,14 @@ set -euo pipefail
 releases='[.[] | select((.headRefName | startswith("release-")) and (.isCrossRepository | not))]'
 
 if [ "$EVENT_NAME" = "push" ]; then
-  merged=$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --base master --limit 10 \
-    --json headRefName,isCrossRepository,mergeCommit)
-  is_release_merge=$(jq -e --arg sha "$PUSH_SHA" \
-    "$releases | map(select(.mergeCommit.oid == \$sha)) | length" <<<"$merged")
+  # Ask about the pushed commit itself. A list of recently merged PRs is
+  # ordered by creation date and cut off, so it can miss the release PR.
+  pulls=$(gh api "repos/$GITHUB_REPOSITORY/commits/$PUSH_SHA/pulls")
+  # The merged PRs that produced this commit, in the shape $releases reads.
+  merged=$(jq -e --arg sha "$PUSH_SHA" --arg repo "$GITHUB_REPOSITORY" \
+    'map(select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "master")
+      | {headRefName: .head.ref, isCrossRepository: (.head.repo.full_name != $repo)})' <<<"$pulls")
+  is_release_merge=$(jq -e "$releases | length" <<<"$merged")
   if [ "$is_release_merge" -gt 0 ]; then
     echo "This push is a release PR's own merge commit ($PUSH_SHA); skipping." >&2
     echo "should_run=false"
