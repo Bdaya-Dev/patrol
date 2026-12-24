@@ -8,6 +8,11 @@
   removes the apps before it installs them anyway. Both commands now log a failed uninstall as
   a warning, and the test result decides the exit code. A failed uninstall before the tests,
   which used to be ignored silently, is now a warning too.
+- **FIX**(patrol_cli_plus): `--web-report-dir` with a trailing `/` or `\` put the json and
+  junit reports inside the html report folder (`/ci/report/-machine-reports`), and the html
+  reporter clears that folder when it finishes. Trailing separators are now dropped, so the
+  reports go to `/ci/report-machine-reports`. The temporary Gradle init script for
+  dart-defines is also deleted when the command ends.
 - **FIX**(patrol_cli_plus): `patrol_plus test --coverage` no longer polls the VM service
   (`getVM` plus `getIsolate` on every isolate, every 500 ms) while a test runs. It waits for the
   app's `ServiceExtensionAdded` event for `ext.patrol.coverageReady` instead. The polling gave up

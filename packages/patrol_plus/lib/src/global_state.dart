@@ -1,6 +1,8 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 // This file wraps the Invoker API, which is internal to package:test.
 
+import 'dart:async';
+
 import 'package:patrol_plus/src/common.dart';
 
 /// We need [Group] to check test hierarchy.
@@ -103,6 +105,97 @@ bool get isCurrentTestFailureUnreported =>
 List<Object> get currentTestErrors => [
   for (final error in Invoker.current!.liveTest.errors) error.error,
 ];
+
+/// The failure details Patrol reports to the native runner and the CLI for the
+/// test that is finishing, read in its `tearDown`.
+///
+/// [gathered] is what `PatrolBinding`'s `FlutterError.onError` override
+/// collected while the test ran. The test's own recorded errors
+/// (`LiveTest.errors`) are read here rather than passed in, so the binding
+/// cannot forget them. See [failureDetails].
+String? currentTestFailureDetails({
+  required bool passed,
+  required String? gathered,
+}) => failureDetails(
+  passed: passed,
+  gathered: gathered,
+  recorded: Invoker.current!.liveTest.errors,
+);
+
+/// `error.toString()`, or a placeholder when it throws. The details are read in
+/// `tearDown` right before the test is reported to the native side, so an
+/// exception here would skip that report and leave the runner waiting.
+String _describe(Object error) {
+  try {
+    return error.toString();
+  } catch (e) {
+    return '${error.runtimeType} (its toString() threw ${e.runtimeType})';
+  }
+}
+
+/// The most failure details Patrol sends for one test: 64 KiB, the same limit
+/// androidx.test applies to a failure's stack trace (`StackTrimmer`'s
+/// `MAX_TRACE_SIZE`). iOS, web and the CLI print the details unbounded.
+const maxFailureDetailsLength = 64 * 1024;
+
+/// The failure details Patrol reports to the native runner and the CLI for a
+/// test that has finished.
+///
+/// Some failures never reach the `FlutterError.onError` override that fills
+/// [gathered]: a test that times out, an error in `setUp`, an error reported
+/// after the test body completed. package:test still records those in the
+/// test's own errors, so [recorded] fills in when [gathered] is empty. Without
+/// it the native side gets no details at all, and Android reports only
+/// `AssertionError: Dart test failed: <name>` followed by `null`
+/// (https://github.com/Bdaya-Dev/patrol/issues/77). The result is cut to
+/// [maxFailureDetailsLength].
+String? failureDetails({
+  required bool passed,
+  required String? gathered,
+  required List<AsyncError> recorded,
+}) {
+  if (passed) {
+    return null;
+  }
+  final String details;
+  if (gathered != null && gathered.isNotEmpty) {
+    details = gathered;
+  } else if (recorded.isNotEmpty) {
+    details = recorded
+        .map(
+          (error) =>
+              '${_describe(error.error)}\n${error.stackTrace}'.trimRight(),
+        )
+        .join('\n\n');
+  } else {
+    return null;
+  }
+  return truncateFailureDetails(details);
+}
+
+/// Cuts [details] to [maxLength] UTF-16 code units, saying how much was left
+/// out.
+///
+/// Never ends on the first half of a surrogate pair: a lone high surrogate
+/// (half an emoji, say) is not valid Unicode, and Swift's JSONDecoder then
+/// rejects the whole response, so iOS and macOS would lose the details.
+String truncateFailureDetails(
+  String details, {
+  int maxLength = maxFailureDetailsLength,
+}) {
+  if (details.length <= maxLength) {
+    return details;
+  }
+  var end = maxLength;
+  final last = details.codeUnitAt(end - 1);
+  if (last >= 0xD800 && last <= 0xDBFF) {
+    end--;
+  }
+  final omitted = details.length - end;
+  return '${details.substring(0, end)}\n'
+      '... ($omitted more characters left out; the full error is in the '
+      'device log)';
+}
 
 /// Whether [entry] runs: a test that is not skipped, or a group with such a
 /// test. The test explorer does not count.

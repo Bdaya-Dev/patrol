@@ -1,6 +1,16 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_plus): a Dart test that failed outside `FlutterError.onError` (a timeout, an
+  error in `setUp`, an error reported after the test body completed) reached the native runner
+  with no details: Android printed `Dart test failed: <name>` followed by `null`, and iOS
+  printed `(null)`. Patrol now sends the errors the test recorded, with their stack traces,
+  capped at 64 KiB. When there are still no details, Android and iOS say the Dart error is in
+  the device log. An error whose `toString()` throws is reported by its type.
+  ([#77](https://github.com/Bdaya-Dev/patrol/issues/77))
+- **FIX**(patrol_plus): the web runner drops trailing `/` or `\` separators from the html
+  report folder before it derives the json and junit folder, so a report folder given as
+  `/ci/report/` no longer puts those reports inside the html folder, which gets cleared.
 - **FIX**(patrol_plus): the web runner no longer hangs for the full test timeout while
   enabling Flutter web semantics. On Flutter 3.50 the engine removes
   `<flt-semantics-placeholder>` as soon as semantics turn on by any other route (the
