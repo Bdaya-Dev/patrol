@@ -8,6 +8,12 @@
   removes the apps before it installs them anyway. Both commands now log a failed uninstall as
   a warning, and the test result decides the exit code. A failed uninstall before the tests,
   which used to be ignored silently, is now a warning too.
+- **FEAT**(patrol_cli_plus): add `--web-redact-artifacts` (default on;
+  disable with `--no-web-redact-artifacts`), `--web-redact-selector`
+  (a JSON array; repeat the flag and the arrays are combined), and
+  `--web-redact-color`. See `patrol_plus`'s
+  matching Unreleased entry for what artifact secret redaction does and
+  why.
 - **FIX**(patrol_cli_plus): `--web-report-dir` with a trailing `/` or `\` put the json and
   junit reports inside the html report folder (`/ci/report/-machine-reports`), and the html
   reporter clears that folder when it finishes. Trailing separators are now dropped, so the

@@ -1,5 +1,6 @@
 import type { Page } from "playwright"
 import { logger } from "../logger.ts"
+import { fillSecret } from "./fillSecret.ts"
 
 /**
  * F-A — cross-origin auth prelude (patrol-visual-review-overhaul-DESIGN.md
@@ -286,7 +287,9 @@ export async function runAuthFlow(page: Page, spec: AuthFlowSpec): Promise<void>
   }
   // Playwright locator actions auto-wait for the target to appear, so no
   // separate wait is needed here for a two-step IdP's password page to load.
-  await page.locator(spec.passwordSelector).first().fill(password, { timeout })
+  // Not .fill(): its step title would carry the password into the html
+  // report. See fillSecret.
+  await fillSecret(page.locator(spec.passwordSelector).first(), password, { timeout })
   await page.locator(spec.submitSelector).first().click({ timeout })
 
   logger.info("Auth flow: waiting to return to the app origin (pattern: %s)", spec.successUrlPattern)
