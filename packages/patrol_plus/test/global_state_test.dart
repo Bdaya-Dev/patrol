@@ -6,6 +6,8 @@ import 'package:patrol_plus/src/global_state.dart'
     show
         currentTestFailureDetails,
         failureDetails,
+        isCurrentTestPassing,
+        isCurrentTestSkipped,
         isRunnable,
         lastRunnableEntryName,
         maxFailureDetailsLength,
@@ -21,6 +23,21 @@ import 'package:test_api/src/backend/suite_platform.dart';
 void main() {
   LocalTest localTest(String name, {bool skip = false}) =>
       LocalTest(name, Metadata(skip: skip), () {});
+
+  group('isCurrentTestSkipped', () {
+    test('is false for a running test', () {
+      expect(isCurrentTestSkipped, isFalse);
+      expect(isCurrentTestPassing, isTrue);
+    });
+
+    // package:test counts a skip as passing, so isCurrentTestPassing alone
+    // reported a test that called markTestSkipped() as a success.
+    test('is true once the test calls markTestSkipped()', () {
+      markTestSkipped('needs a reachable endpoint');
+      expect(isCurrentTestPassing, isTrue);
+      expect(isCurrentTestSkipped, isTrue);
+    });
+  });
 
   group('lastRunnableEntryName()', () {
     test('passes over skipped tests at the end', () {
