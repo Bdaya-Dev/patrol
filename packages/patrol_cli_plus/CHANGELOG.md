@@ -1,6 +1,15 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_cli_plus): on an iOS simulator, `patrol_plus test` and `develop` piped the
+  simulator's whole unified log (`log stream` with no predicate, 2,000+ lines a second on a CI
+  runner) into patrol to find its `PATROL_LOG` entries. On a loaded CI host the stream dropped
+  lines, so tests went missing from the summary (`Total: 14, Successful: 13` for 16 passed
+  tests). The stream now has a predicate that passes only `PATROL_LOG` entries and the "Dart VM
+  service is listening on" line, plus the app's `flutter:` lines with `--show-flutter-logs`.
+  Only the pipe into patrol gets smaller: the simulator's logging daemons still process every
+  message, so the load they put on the host is unchanged. With `--show-flutter-logs`, other
+  simulator messages are no longer printed.
 - **FIX**(patrol_cli_plus): `adb install` of prebuilt APKs, in `test-without-building` and the
   `--use-prebuilt-apks` runs, could wait forever. It is now killed after 10 minutes, with a
   message saying whether `adb` was still running and what `adb devices -l` reports.
