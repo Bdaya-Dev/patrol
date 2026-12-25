@@ -79,6 +79,15 @@ on:
         required: false
         type: string
         default: 'dart pub global activate patrol_cli_plus'
+      check-runtime-skip:
+        description: >-
+          For this repository's dev/e2e_app only: write --results-json (and on
+          the web a JUnit report) and check that the runtime-skip probe test is
+          reported as skipped by patrol and by the platform's own result
+          (.github/scripts/check_runtime_skip.py).
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -201,7 +210,7 @@ jobs:
             mkdir -p "$RUNNER_TEMP/android-diagnostics"
             nohup sh -c 'adb logcat -v threadtime > "$RUNNER_TEMP/android-diagnostics/logcat.txt" 2>&1' > /dev/null 2>&1 &
             nohup sh -c 'while true; do date -u +%FT%TZ; adb devices -l; free -m; sleep 5; done > "$RUNNER_TEMP/android-diagnostics/adb-devices.txt" 2>&1' > /dev/null 2>&1 &
-            cd ${{ inputs.working-directory }} && patrol_plus test -d emulator-5554 ${{ inputs.test-target != '' && format('--target {0}', inputs.test-target) || '' }} ${{ inputs.verbose && '--verbose' || '' }} ${{ inputs.coverage && '--coverage --coverage-package patrol_plus --coverage-package patrol_finders_plus' || '' }}
+            cd ${{ inputs.working-directory }} && patrol_plus test -d emulator-5554 ${{ inputs.test-target != '' && format('--target {0}', inputs.test-target) || '' }} ${{ inputs.verbose && '--verbose' || '' }} ${{ inputs.coverage && '--coverage --coverage-package patrol_plus --coverage-package patrol_finders_plus' || '' }} ${{ inputs.check-runtime-skip && '--results-json "$RUNNER_TEMP/patrol-results.json"' || '' }}
 
       # The emulator is gone by now; the logcat and `adb devices` files were
       # written while it ran.
@@ -251,6 +260,9 @@ jobs:
           if [ "${{ inputs.coverage }}" = "true" ]; then
             ARGS="$ARGS --coverage --coverage-package patrol_plus --coverage-package patrol_finders_plus"
           fi
+          if [ "${{ inputs.check-runtime-skip }}" = "true" ]; then
+            ARGS="$ARGS --results-json $RUNNER_TEMP/patrol-results.json"
+          fi
           patrol_plus test $ARGS
 
       - name: Run macOS tests
@@ -296,7 +308,13 @@ jobs:
           if [ "${{ inputs.coverage }}" = "true" ]; then
             ARGS="$ARGS --coverage --coverage-package patrol_plus --coverage-package patrol_finders_plus"
           fi
-          patrol_plus test $ARGS
+          # An array: the reporter list is JSON, which word splitting and
+          # globbing of the unquoted $ARGS would mangle.
+          CHECK_ARGS=()
+          if [ "${{ inputs.check-runtime-skip }}" = "true" ]; then
+            CHECK_ARGS=(--results-json "$RUNNER_TEMP/patrol-results.json" --web-reporter '["html","junit"]')
+          fi
+          patrol_plus test $ARGS ${CHECK_ARGS[@]+"${CHECK_ARGS[@]}"}
 
       - name: Capture web test diagnostics
         if: failure() && matrix.platform == 'web'
@@ -339,6 +357,9 @@ jobs:
           if [ "${{ inputs.coverage }}" = "true" ]; then
             ARGS="$ARGS --coverage --coverage-package patrol_plus --coverage-package patrol_finders_plus"
           fi
+          if [ "${{ inputs.check-runtime-skip }}" = "true" ]; then
+            ARGS="$ARGS --results-json $RUNNER_TEMP/patrol-results.json"
+          fi
           dbus-run-session -- xvfb-run -a patrol_plus test $ARGS
 
       # On Windows, `patrol_plus` is pub's .bat binstub. The binstub that
@@ -376,8 +397,51 @@ jobs:
           if ("${{ inputs.coverage }}" -eq "true") {
             $args += @("--coverage", "--coverage-package", "patrol_plus", "--coverage-package", "patrol_finders_plus")
           }
+          if ("${{ inputs.check-runtime-skip }}" -eq "true") {
+            $args += @("--results-json", "$env:RUNNER_TEMP/patrol-results.json")
+          }
           dart pub global run patrol_cli_plus:main test @args
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # --- Runtime-skip probe (dev/e2e_app only) ---
+      # Runs whether the tests passed or not: a probe reported as passed is
+      # exactly what a green run would hide.
+      - name: Check the runtime-skip probe
+        if: ${{ !cancelled() && inputs.check-runtime-skip }}
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          PY="$(command -v python3 || command -v python)"
+          NATIVE=()
+          case "$PLATFORM" in
+            android) NATIVE=(--junit-dir build/app/outputs/androidTest-results) ;;
+            web) NATIVE=(--junit-dir playwright-report-machine-reports) ;;
+            ios|macos)
+              bundle="$(ls -td build/"${PLATFORM}"_results_*.xcresult | head -n 1)"
+              NATIVE=(--xcresult "$bundle")
+              ;;
+          esac
+          RESULTS=()
+          if [ "$PLATFORM" != macos ]; then
+            RESULTS=(--results-json "$RUNNER_TEMP/patrol-results.json")
+          fi
+          "$PY" "$GITHUB_WORKSPACE/.github/scripts/check_runtime_skip.py" \
+            --platform "$PLATFORM" \
+            ${RESULTS[@]+"${RESULTS[@]}"} ${NATIVE[@]+"${NATIVE[@]}"} \
+            --json-out "$RUNNER_TEMP/runtime-skip-check.json"
+
+      - name: Upload the runtime-skip records
+        if: ${{ !cancelled() && inputs.check-runtime-skip }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: runtime-skip-${{ matrix.platform }}
+          path: |
+            ${{ runner.temp }}/patrol-results.json
+            ${{ runner.temp }}/runtime-skip-check.json
+          if-no-files-found: warn
 
       # --- Coverage upload ---
       - name: Upload coverage to Codecov

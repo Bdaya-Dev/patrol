@@ -22,6 +22,7 @@ import 'package:patrol_cli_plus/src/crossplatform/video_recording_manager.dart';
 import 'package:patrol_cli_plus/src/devices.dart';
 import 'package:patrol_cli_plus/src/ios/ios_test_backend.dart';
 import 'package:patrol_cli_plus/src/runner/flutter_command.dart';
+import 'package:patrol_cli_plus/src/test_results_json.dart';
 import 'package:patrol_log_plus/patrol_log.dart';
 import 'package:patrol_log_plus/patrol_log_reader.dart';
 import 'package:platform/platform.dart';
@@ -549,6 +550,7 @@ allprojects { project ->
     VideoRecordingConfig? videoConfig,
     bool pullScreenshots = false,
     String? screenshotsOutputDir,
+    String? resultsJsonPath,
   }) async {
     await _disposeScope.run((scope) async {
       // Create video recording manager if enabled
@@ -685,6 +687,15 @@ allprojects { project ->
       // that throws on failure - so failing runs still yield their screenshots.
       if (pullScreenshots && screenshotsOutputDir != null) {
         await pullDeviceScreenshots(device, screenshotsOutputDir);
+      }
+
+      // Before the exit-code checks below, so a failed run has it too.
+      if (resultsJsonPath != null) {
+        writeTestResultsJson(
+          _rootDirectory.fileSystem,
+          resultsJsonPath,
+          patrolLogReader.toResultsJson(),
+        );
       }
 
       // Don't print the summary in develop

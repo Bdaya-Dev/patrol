@@ -13,6 +13,7 @@ Fork point: 6c5bf17b8fd37ac96a44a8f796dbbfd218ca6e4c (upstream master, 2026-12-1
 - CHANGELOG.md (notice in file)
 - README.md (notice in file)
 - example/patrol_log_example.dart (notice in file)
+- lib/patrol_log.dart (notice in file)
 - lib/src/entries/entry.dart (notice in file)
 - lib/src/patrol_log_reader.dart (notice in file)
 - lib/src/patrol_log_writer.dart (notice in file)

@@ -1,4 +1,10 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
+## Unreleased
+
+- **FEAT**(patrol_log_plus): add `PatrolLogReader.toResultsJson()` and
+  `buildTestResultsJson`, the document `patrol_plus test --results-json` writes: each
+  test with its outcome (`passed`, `failed`, `skipped` or `unfinished`) and the totals.
+
 ## 5.1.0
 
  - **FEAT**: sync upstream leancodepl/patrol to 4e19760bd (2026-08-31) ([#53](https://github.com/Bdaya-Dev/patrol/issues/53)). ([68a4712d](https://github.com/Bdaya-Dev/patrol/commit/68a4712d08a74c013499d2ba9f77a6271023efa5))

@@ -422,6 +422,23 @@ class PatrolLogReader {
       '${Emojis.report} Report: ${reportPath.replaceAll(' ', '%20')}\n'
       '${Emojis.duration} Duration: ${_stopwatch.elapsed.toFormattedString()}\n';
 
+  /// The run's outcome as `patrol_plus test --results-json` writes it: each
+  /// test in the order it started, with its outcome, and the totals. A test
+  /// that started and never reported a result is `unfinished`.
+  Map<String, Object?> toResultsJson() => buildTestResultsJson([
+    for (final entry in _singleEntries)
+      (
+        // The closing entry carries the full name, with the test file.
+        name: entry.closingTestEntry?.name ?? entry.name,
+        status: switch (entry.status) {
+          TestEntryStatus.success => TestResultStatus.passed,
+          TestEntryStatus.failure => TestResultStatus.failed,
+          TestEntryStatus.skip => TestResultStatus.skipped,
+          TestEntryStatus.start => TestResultStatus.unfinished,
+        },
+      ),
+  ]);
+
   /// Closes the stream subscription and the stream controller.
   void close() {
     _streamSubscription.cancel();

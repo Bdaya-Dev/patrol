@@ -180,6 +180,21 @@ class MainTest(unittest.TestCase):
             self.assertEqual(verdict['result'], 'failed')
             self.assertIn('::error', proc.stdout)
 
+    def test_linux_needs_the_patrol_results(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / 'verdict.json'
+            proc = self.run_script('--platform', 'linux', '--json-out', str(out))
+            self.assertEqual(proc.returncode, 64, proc.stdout + proc.stderr)
+            self.assertEqual(json.loads(out.read_text())['result'], 'usage_error')
+
+    # The CLI writes no --results-json on macOS, so only the bundle is read.
+    def test_macos_needs_only_the_xcresult(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / 'verdict.json'
+            proc = self.run_script('--platform', 'macos', '--json-out', str(out))
+            self.assertEqual(proc.returncode, 64, proc.stdout + proc.stderr)
+            self.assertIn('--xcresult', json.loads(out.read_text())['errors'][0])
+
     def test_missing_results_file_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

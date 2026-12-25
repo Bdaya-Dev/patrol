@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:collection/collection.dart';
 import 'package:dispose_scope/dispose_scope.dart';
+import 'package:file/local.dart';
 import 'package:meta/meta.dart';
 import 'package:package_config/package_config.dart';
 import 'package:path/path.dart' as p;
@@ -16,6 +17,7 @@ import 'package:patrol_cli_plus/src/coverage/vm_connection_details.dart';
 import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
 import 'package:patrol_cli_plus/src/crossplatform/flutter_tool.dart';
 import 'package:patrol_cli_plus/src/devices.dart';
+import 'package:patrol_cli_plus/src/test_results_json.dart';
 import 'package:patrol_log_plus/patrol_log_reader.dart';
 import 'package:process/process.dart';
 
@@ -456,6 +458,7 @@ class WebTestBackend {
     bool clearTestSteps = false,
     bool coverageEnabled = false,
     String webIsolation = 'context',
+    String? resultsJsonPath,
   }) async {
     // F-URL — deployed-URL smoke mode (--web-base-url). There is no local
     // Flutter app to build or serve: the caller already deployed a site at
@@ -478,6 +481,7 @@ class WebTestBackend {
         webIsolation: webIsolation,
         specFile: playwrightSpecFileFor(options),
         smokeMode: true,
+        resultsJsonPath: resultsJsonPath,
       );
       return;
     }
@@ -519,6 +523,7 @@ class WebTestBackend {
         coverageDir: coverageEnabled
             ? '${Directory.current.path}/coverage'
             : null,
+        resultsJsonPath: resultsJsonPath,
       );
     } catch (_) {
       _throwIfInterrupted();
@@ -920,6 +925,7 @@ class WebTestBackend {
     String? coverageDir,
     String specFile = 'tests/test.spec.ts',
     bool smokeMode = false,
+    String? resultsJsonPath,
   }) async {
     _throwIfInterrupted();
 
@@ -1026,6 +1032,15 @@ class WebTestBackend {
         if (!completer.isCompleted) {
           stderrSubscription.cancel();
           patrolLogReader.stopTimer();
+          // From PATROL_LOG, like the other platforms: each Dart test and
+          // its outcome. Playwright's own reports hold its view of the run.
+          if (resultsJsonPath != null) {
+            writeTestResultsJson(
+              const LocalFileSystem(),
+              resultsJsonPath,
+              patrolLogReader.toResultsJson(),
+            );
+          }
 
           // #61: prefer Playwright's own ground-truth result over
           // PATROL_LOG-derived counts for BOTH the printed summary and the
