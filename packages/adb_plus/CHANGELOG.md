@@ -24,6 +24,7 @@
   runs `service check <name>`, which asks only about that service, and a check that hasn't
   answered after 10 s is killed and retried. `adb` is started directly, without a shell, so
   the kill reaches it and a hung check no longer outlives the CLI.
+- Replace `custom_lint` with `leancode_lint` 28, which runs as an analyzer plugin, and fix the new lint warnings. No behavior changes. (#3523)
 
 ## 5.1.0
 
@@ -38,10 +39,6 @@
 
 - Fork of `adb` as `adb_plus` for independent pub.dev publishing.
 - Bump version to 5.0.0 to align with the patrol_plus ecosystem.
-
-## Unreleased
-
-- Replace `custom_lint` with `leancode_lint` 28, which runs as an analyzer plugin, and fix the new lint warnings. No behavior changes. (#3523)
 
 ## 0.6.2
 

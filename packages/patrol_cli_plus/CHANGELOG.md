@@ -53,13 +53,31 @@
   `package-lock.json` is unchanged since the last successful install.
   `npx playwright install chromium` still runs every time; it returns at once when the browser
   is already installed.
+- Fix the generated test bundle not compiling when a test file is named after a Dart keyword or a name the bundle uses, e.g. `main.dart` or `Future.dart` with `test_file_suffix: .dart`. (#3328)
+- Replace `custom_lint` with `leancode_lint` 28, which runs as an analyzer plugin, and fix the new lint warnings. No behavior changes. (#3523)
+- When Chromium cannot be installed for web tests because the OS is newer than the Playwright
+  bundled with `patrol`, the error now says to update `patrol` and, on Ubuntu, which
+  `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE` value works as a fallback. On an Ubuntu older than 20.04 it
+  says the OS is too old instead.
+- Add native screenshots on iOS, collected by `patrol test` from the `.xcresult` into
+  `<test-directory>/screenshots`. Requires Xcode 16 or newer. See the
+  [docs](https://patrol.leancode.co/cli-commands/test#on-ios). (#3271)
+- Add `--record-video` on physical iOS devices: `patrol test` takes each test's recording from the
+  `.xcresult`, named and placed like on Android, on simulators too. Requires Xcode 16 or newer and
+  iOS 17 or newer; otherwise simulators are still recorded with `simctl`. `patrol develop` still
+  records simulators only. (#3289)
+- Warn when `--video-size` or `--video-bit-rate` is passed on iOS, where they have no effect. (#3289)
+- `patrol test-without-building` on Android now installs the `androidTestUtil` APKs (orchestrator,
+  test-services) from the last `patrol build android`, so tools that write through `TestStorage`,
+  such as allure-android, work on a fresh device. (#3427)
+- Fix Ctrl+C during a web `patrol test` being ignored until the web app finished building, after
+  which the run hung. It now stops the Flutter web server and exits at any phase of the run. (#3339)
+- Report a dead `flutter attach` or `flutter logs` in `patrol develop`. (#3234)
 
 ## 5.7.0
 
  - **FEAT**(patrol_plus,patrol_cli_plus): auto-enable CanvasKit semantics for every web test ([#64](https://github.com/Bdaya-Dev/patrol/issues/64)). ([74406bfe](https://github.com/Bdaya-Dev/patrol/commit/74406bfe46346395c08401bb732273c3e6f0e35a))
  - **FEAT**(patrol_plus,patrol_cli_plus): deployed-URL smoke mode (--web-base-url) ([#62](https://github.com/Bdaya-Dev/patrol/issues/62)). ([5fc9cf7d](https://github.com/Bdaya-Dev/patrol/commit/5fc9cf7db899d9f13aecf5288224483fceb63c59))
-
-## Unreleased
 
 - **FEAT**(patrol_cli_plus): deployed-URL smoke mode (F-URL) — add
   `--web-base-url` and `--web-smoke-flow-module`. `--web-base-url` skips
@@ -133,29 +151,6 @@
 - Bump version to 5.0.0 to align with the patrol_plus ecosystem.
 - Depends on `adb_plus` and `patrol_log_plus`.
 - Executable renamed to `patrol_plus`.
-
-## Unreleased
-
-- Fix the generated test bundle not compiling when a test file is named after a Dart keyword or a name the bundle uses, e.g. `main.dart` or `Future.dart` with `test_file_suffix: .dart`. (#3328)
-- Replace `custom_lint` with `leancode_lint` 28, which runs as an analyzer plugin, and fix the new lint warnings. No behavior changes. (#3523)
-- When Chromium cannot be installed for web tests because the OS is newer than the Playwright
-  bundled with `patrol`, the error now says to update `patrol` and, on Ubuntu, which
-  `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE` value works as a fallback. On an Ubuntu older than 20.04 it
-  says the OS is too old instead.
-- Add native screenshots on iOS, collected by `patrol test` from the `.xcresult` into
-  `<test-directory>/screenshots`. Requires Xcode 16 or newer. See the
-  [docs](https://patrol.leancode.co/cli-commands/test#on-ios). (#3271)
-- Add `--record-video` on physical iOS devices: `patrol test` takes each test's recording from the
-  `.xcresult`, named and placed like on Android, on simulators too. Requires Xcode 16 or newer and
-  iOS 17 or newer; otherwise simulators are still recorded with `simctl`. `patrol develop` still
-  records simulators only. (#3289)
-- Warn when `--video-size` or `--video-bit-rate` is passed on iOS, where they have no effect. (#3289)
-- `patrol test-without-building` on Android now installs the `androidTestUtil` APKs (orchestrator,
-  test-services) from the last `patrol build android`, so tools that write through `TestStorage`,
-  such as allure-android, work on a fresh device. (#3427)
-- Fix Ctrl+C during a web `patrol test` being ignored until the web app finished building, after
-  which the run hung. It now stops the Flutter web server and exits at any phase of the run. (#3339)
-- Report a dead `flutter attach` or `flutter logs` in `patrol develop`. (#3234)
 
 ## 4.10.0
 

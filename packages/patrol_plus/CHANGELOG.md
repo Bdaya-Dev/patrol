@@ -90,13 +90,34 @@
   builds were not affected.
 - **FIX**(patrol_plus): `$.platform.desktop.findElements()` returned an empty list on Windows,
   and reading an element it returned threw a type error on Windows and Linux.
+- Replace `custom_lint` with `leancode_lint` 28, which runs as an analyzer plugin, and fix the new lint warnings. No behavior changes. (#3523)
+- Fix `patrol develop` never reporting the end of a run, so `patrol mcp` waited for it until the timeout,
+  when the file ends with skipped tests, a skipped group or a test that is not a `patrolTest`, or
+  skips every test. The last test that runs reports the end, and a test whose `setUp` throws or a
+  `setUpAll` that throws is reported as failed. (#3460)
+- Fix web test discovery failing with `page.goto: Timeout 30000ms exceeded` when a debug web build
+  takes longer than 30 s to load, for example on a small CI runner. The setup navigation now waits
+  up to 300 s, like the runner's other waits for the app. (#3389)
+- Agent skills: `patrol-write-test` now covers the state a restart of a running session keeps,
+  what a failed run leaves behind, what a new session resets, assertions that cannot fail, steps a test does not need, and
+  `settlePolicy` on screens with never-ending animations.
+- Fix web tests failing on Ubuntu 26.04 (now `ubuntu-latest` on GitHub Actions) with "Playwright does
+  not support chromium on ubuntu26.04-x64", by updating Playwright to 1.61.1, which also moves web
+  tests to Chromium 149. This also fixes `npx playwright install` hanging while extracting Chromium
+  on Node.js 26 and newer Node.js 24 releases. With `--web-reporter junit`, some failures are now
+  reported as `<error>` instead of `<failure>` in the XML.
+- `--full-isolation` deletes the app on iOS in seconds instead of minutes. Patrol no longer waits
+  for the home screen to stop animating after every step, and waits for each button of the deletion
+  instead. When it cannot delete the app, the test fails instead of running in the previous install.
+  (#3416)
+- Add native screenshots on iOS: `screenshot_on_failure: true` and `$.takeNativeScreenshot('tag')`
+  now work on simulators and physical devices. See the
+  [docs](https://patrol.leancode.co/cli-commands/test#on-ios). (#3271)
 
 ## 5.8.0
 
  - **FEAT**(patrol_plus,patrol_cli_plus): auto-enable CanvasKit semantics for every web test ([#64](https://github.com/Bdaya-Dev/patrol/issues/64)). ([74406bfe](https://github.com/Bdaya-Dev/patrol/commit/74406bfe46346395c08401bb732273c3e6f0e35a))
  - **FEAT**(patrol_plus,patrol_cli_plus): deployed-URL smoke mode (--web-base-url) ([#62](https://github.com/Bdaya-Dev/patrol/issues/62)). ([5fc9cf7d](https://github.com/Bdaya-Dev/patrol/commit/5fc9cf7db899d9f13aecf5288224483fceb63c59))
-
-## Unreleased
 
 - **FEAT**(patrol_plus): deployed-URL smoke mode (F-URL) — `--web-base-url`
   skips building and serving a local Flutter web app and instead runs web
@@ -208,32 +229,6 @@
 - Fork of `patrol` as `patrol_plus` for independent pub.dev publishing.
 - Bump version to 5.0.0 to align with the patrol_plus ecosystem.
 - Depends on `patrol_finders_plus` and `patrol_log_plus`.
-
-## Unreleased
-
-- Replace `custom_lint` with `leancode_lint` 28, which runs as an analyzer plugin, and fix the new lint warnings. No behavior changes. (#3523)
-- Fix `patrol develop` never reporting the end of a run, so `patrol mcp` waited for it until the timeout,
-  when the file ends with skipped tests, a skipped group or a test that is not a `patrolTest`, or
-  skips every test. The last test that runs reports the end, and a test whose `setUp` throws or a
-  `setUpAll` that throws is reported as failed. (#3460)
-- Fix web test discovery failing with `page.goto: Timeout 30000ms exceeded` when a debug web build
-  takes longer than 30 s to load, for example on a small CI runner. The setup navigation now waits
-  up to 300 s, like the runner's other waits for the app. (#3389)
-- Agent skills: `patrol-write-test` now covers the state a restart of a running session keeps,
-  what a failed run leaves behind, what a new session resets, assertions that cannot fail, steps a test does not need, and
-  `settlePolicy` on screens with never-ending animations.
-- Fix web tests failing on Ubuntu 26.04 (now `ubuntu-latest` on GitHub Actions) with "Playwright does
-  not support chromium on ubuntu26.04-x64", by updating Playwright to 1.61.1, which also moves web
-  tests to Chromium 149. This also fixes `npx playwright install` hanging while extracting Chromium
-  on Node.js 26 and newer Node.js 24 releases. With `--web-reporter junit`, some failures are now
-  reported as `<error>` instead of `<failure>` in the XML.
-- `--full-isolation` deletes the app on iOS in seconds instead of minutes. Patrol no longer waits
-  for the home screen to stop animating after every step, and waits for each button of the deletion
-  instead. When it cannot delete the app, the test fails instead of running in the previous install.
-  (#3416)
-- Add native screenshots on iOS: `screenshot_on_failure: true` and `$.takeNativeScreenshot('tag')`
-  now work on simulators and physical devices. See the
-  [docs](https://patrol.leancode.co/cli-commands/test#on-ios). (#3271)
 
 ## 4.12.0
 

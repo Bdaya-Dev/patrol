@@ -4,6 +4,7 @@
 - **FEAT**(patrol_log_plus): add `PatrolLogReader.toResultsJson()` and
   `buildTestResultsJson`, the document `patrol_plus test --results-json` writes: each
   test with its outcome (`passed`, `failed`, `skipped` or `unfinished`) and the totals.
+- Replace `custom_lint` with `leancode_lint` 28, which runs as an analyzer plugin, and fix the new lint warnings. No behavior changes. (#3523)
 
 ## 5.1.0
 
@@ -22,10 +23,6 @@
 
 - Fork of `patrol_log` as `patrol_log_plus` for independent pub.dev publishing.
 - Bump version to 5.0.0 to align with the patrol_plus ecosystem.
-
-## Unreleased
-
-- Replace `custom_lint` with `leancode_lint` 28, which runs as an analyzer plugin, and fix the new lint warnings. No behavior changes. (#3523)
 
 ## 0.10.2
 
