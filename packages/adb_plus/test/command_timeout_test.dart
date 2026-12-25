@@ -5,13 +5,16 @@ import 'package:adb_plus/adb.dart';
 import 'package:adb_plus/src/internals.dart';
 import 'package:test/test.dart';
 
+const _commandTimeout = Duration(milliseconds: 50);
+const _installTimeout = Duration(seconds: 2);
+
 /// Skips the server and service checks, so only `adb uninstall` is left.
 class _ReadyDevice extends AdbInternals {
   const _ReadyDevice({required super.startProcess})
-    : super(commandTimeout: const Duration(milliseconds: 50));
+    : super(commandTimeout: _commandTimeout);
 
   @override
-  Duration get installTimeout => const Duration(milliseconds: 50);
+  Duration get installTimeout => _installTimeout;
 
   @override
   Future<void> ensureServerRunning() async {}
@@ -31,7 +34,11 @@ class _HungProcess implements io.Process {
   @override
   Future<int> get exitCode => _exitCode.future;
 
-  void exit(int code) => _exitCode.complete(code);
+  void exit(int code) {
+    if (!_exitCode.isCompleted) {
+      _exitCode.complete(code);
+    }
+  }
 
   @override
   int get pid => 1;
@@ -72,6 +79,37 @@ void main() {
     );
     expect(process.killed, isTrue);
   }, timeout: const Timeout(Duration(seconds: 30)));
+
+  test('install may take longer than other commands', () async {
+    final adb = Adb(
+      adbInternals: _ReadyDevice(
+        startProcess: (_, _) async {
+          final process = _HungProcess();
+          Timer(_commandTimeout * 4, () => process.exit(0));
+          return process;
+        },
+      ),
+    );
+
+    await expectLater(adb.install('app.apk'), completes);
+    await expectLater(
+      adb.uninstall('com.example.app'),
+      throwsA(isA<AdbTimeout>()),
+    );
+  }, timeout: const Timeout(Duration(seconds: 30)));
+
+  test('run returns the exit code, stdout and stderr of adb', () async {
+    final internals = AdbInternals(
+      startProcess: (_, _) async =>
+          _AnsweredProcess('to stdout', error: 'to stderr', code: 7),
+    );
+
+    final result = await internals.run(['shell', 'true']);
+
+    expect(result.exitCode, 7);
+    expect(result.stdout, 'to stdout');
+    expect(result.stderr, 'to stderr');
+  });
 
   group('a timed-out uninstall says', () {
     Future<String> messageFor(io.Process hung) async {
@@ -164,11 +202,15 @@ void main() {
 
 /// A process that has already exited, having printed [output].
 class _AnsweredProcess extends _HungProcess {
-  _AnsweredProcess(this.output) {
-    exit(0);
+  _AnsweredProcess(this.output, {this.error = '', int code = 0}) {
+    exit(code);
   }
 
   final String output;
+  final String error;
+
+  @override
+  Stream<List<int>> get stderr => Stream.value(error.codeUnits);
 
   @override
   Stream<List<int>> get stdout => Stream.value(output.codeUnits);
