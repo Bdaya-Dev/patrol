@@ -410,6 +410,76 @@ void main() {
       });
     });
 
+    group('skip entries', () {
+      late PatrolLogReader reader;
+      late List<String> logs;
+
+      setUp(() async {
+        logs = [];
+        reader = _buildReader(capturedLogs: logs, hideTestLifecycle: false);
+        await reader.readEntries();
+      });
+
+      tearDown(() => reader.close());
+
+      // A test that calls markTestSkipped() has already logged `start`, so its
+      // `skip` closes that entry rather than counting as another test.
+      test('a skip closes the started test of the same name', () async {
+        reader
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test a', status: 'start')),
+          )
+          ..parse(
+            _patrolLogLine(
+              _testEntryJson(
+                name: 'patrol_test.app_test test a',
+                status: 'skip',
+              ),
+            ),
+          )
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test b', status: 'start')),
+          )
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test b', status: 'success')),
+          );
+
+        await pumpEventQueue();
+
+        expect(reader.totalTests, 2);
+        expect(reader.successfulTests, 1);
+        expect(reader.skippedTests, 1);
+        expect(reader.failedTestsCount, 0);
+      });
+
+      // A statically skipped test never starts: its `skip` is the whole test.
+      test('a skip with no started test still counts as one test', () async {
+        reader.parse(
+          _patrolLogLine(_testEntryJson(name: 'test c', status: 'skip')),
+        );
+
+        await pumpEventQueue();
+
+        expect(reader.totalTests, 1);
+        expect(reader.skippedTests, 1);
+      });
+
+      test('a skip after a start prints one skip line', () async {
+        reader
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test a', status: 'start')),
+          )
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test a', status: 'skip')),
+          );
+
+        await pumpEventQueue();
+
+        expect(logs.where((l) => l.contains('test a')), hasLength(2));
+        expect(logs.last, contains(TestEntryStatus.skip.name));
+      });
+    });
+
     group('parse (showFlutterLogs verbose mode)', () {
       // Regression test for the F-A auth-prelude root cause: a raw
       // Node/Playwright exception thrown out of the Playwright test fixture
@@ -430,30 +500,23 @@ void main() {
         );
       });
 
-      test(
-        'still drops unmatched lines when showFlutterLogs is false (default, unchanged)',
-        () {
-          final captured = <String>[];
-          _buildReader(
-            capturedLogs: captured,
-          ).parse('TimeoutError: locator.click: Timeout 30000ms exceeded');
+      test('still drops unmatched lines when showFlutterLogs is false (default, unchanged)', () {
+        final captured = <String>[];
+        _buildReader(capturedLogs: captured)
+            .parse('TimeoutError: locator.click: Timeout 30000ms exceeded');
 
-          expect(captured, isEmpty);
-        },
-      );
+        expect(captured, isEmpty);
+      });
 
-      test(
-        'still routes known-prefixed lines to their own parser, not the passthrough',
-        () {
-          final captured = <String>[];
-          _buildReader(
-            capturedLogs: captured,
-            showFlutterLogs: true,
-          ).parse('Playwright: hello from the browser console');
+      test('still routes known-prefixed lines to their own parser, not the passthrough', () {
+        final captured = <String>[];
+        _buildReader(
+          capturedLogs: captured,
+          showFlutterLogs: true,
+        ).parse('Playwright: hello from the browser console');
 
-          expect(captured, ['hello from the browser console']);
-        },
-      );
+        expect(captured, ['hello from the browser console']);
+      });
     });
 
     group('_clearLines', () {
@@ -499,35 +562,30 @@ void main() {
         },
       );
 
-      test(
-        'writes ANSI clear sequence for the start line when hideTestLifecycle is false',
-        () async {
-          // Verify the normal (non-sharded) clearing path still works: one
-          // clear for the test-start line on successful completion.
-          final output = await runWithCapturedStdout(() async {
-            final reader = _buildReader(
-              clearTestSteps: true,
-              hideTestLifecycle: false,
+      test('writes ANSI clear sequence for the start line when hideTestLifecycle is false', () async {
+        // Verify the normal (non-sharded) clearing path still works: one
+        // clear for the test-start line on successful completion.
+        final output = await runWithCapturedStdout(() async {
+          final reader = _buildReader(
+            clearTestSteps: true,
+            hideTestLifecycle: false,
+          );
+          await reader.readEntries();
+          reader
+            ..parse(
+              _patrolLogLine(_testEntryJson(name: 'my test', status: 'start')),
+            )
+            ..parse(
+              _patrolLogLine(
+                _testEntryJson(name: 'my test', status: 'success'),
+              ),
             );
-            await reader.readEntries();
-            reader
-              ..parse(
-                _patrolLogLine(
-                  _testEntryJson(name: 'my test', status: 'start'),
-                ),
-              )
-              ..parse(
-                _patrolLogLine(
-                  _testEntryJson(name: 'my test', status: 'success'),
-                ),
-              );
-            await pumpEventQueue();
-            reader.close();
-          });
+          await pumpEventQueue();
+          reader.close();
+        });
 
-          expect(output, contains('\x1B[A\x1B[K'));
-        },
-      );
+        expect(output, contains('\x1B[A\x1B[K'));
+      });
     });
   });
 }
