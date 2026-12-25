@@ -1,0 +1,38 @@
+name: Consumer iOS build
+
+# patrol_plus 5.8.0 was published with no "patrol-plus" SwiftPM product, so no
+# app could build it for iOS. Nothing here built an app from the published
+# files. A release PR bumps a package's version, so these paths include it.
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'packages/patrol_plus/**'
+      - 'packages/patrol_finders_plus/**'
+      - 'packages/patrol_log_plus/**'
+      # packages/patrol_plus/skills links here, so packing fails without it.
+      - 'skills/**'
+      - 'tool/release/consumer_ios_build.sh'
+      - '.github/workflows/consumer-ios-build.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  consumer-ios-build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build a consumer app for iOS
+        run: tool/release/consumer_ios_build.sh
