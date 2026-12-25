@@ -33,4 +33,4 @@ jobs:
           cache: true
 
       - name: Build a consumer app for iOS
-        run: tool/release/consumer_ios_build.sh 5.8.0
+        run: tool/release/consumer_ios_build.sh
