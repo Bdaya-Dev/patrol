@@ -26,12 +26,9 @@ import { appendZeroFillLcov } from "./zeroFillLcov"
 /**
  * Loads the full list of discovered patrol tests.
  *
- * Prefers the file persisted by globalSetup (tests/setup.ts), because it crosses
- * the main->worker process boundary reliably. Playwright forks worker child
- * processes that do NOT observe the `process.env.PATROL_TESTS` mutation made by
- * globalSetup in the main process, so reading the env alone made a worker
- * occasionally see an empty list and run 0 tests. Falls back to PATROL_TESTS for
- * back-compat (e.g. callers that set it directly without a discovery file).
+ * Prefers the file persisted by globalSetup (tests/setup.ts). Falls back to
+ * PATROL_TESTS for back-compat (e.g. callers that set it directly without a
+ * discovery file).
  */
 function loadDiscoveredTests(): PatrolTestEntry[] {
   const testsFile = path.resolve(process.cwd(), ".patrol_tests.json")

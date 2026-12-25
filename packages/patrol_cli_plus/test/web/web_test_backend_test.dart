@@ -37,6 +37,35 @@ const _options = WebAppOptions(
 );
 
 void main() {
+  group('checkStoragePartitioningSupport', () {
+    late Directory webRunner;
+
+    setUp(() {
+      webRunner = Directory.systemTemp.createTempSync('web_runner');
+      addTearDown(() => webRunner.deleteSync(recursive: true));
+    });
+
+    test('refuses a patrol_plus whose web_runner would ignore the option', () {
+      expect(
+        () => WebTestBackend.checkStoragePartitioningSupport(webRunner.path),
+        throwsA(
+          isA<ToolExit>().having(
+            (e) => e.message,
+            'message',
+            contains('--web-storage-partitioning'),
+          ),
+        ),
+      );
+    });
+
+    test('accepts a web_runner that implements it', () {
+      File('${webRunner.path}/tests/storagePartitioning.ts')
+          .createSync(recursive: true);
+
+      WebTestBackend.checkStoragePartitioningSupport(webRunner.path);
+    });
+  });
+
   setUpAll(() => registerFallbackValue(ProcessSignal.sigterm));
 
   group('WebTestBackend.execute', () {

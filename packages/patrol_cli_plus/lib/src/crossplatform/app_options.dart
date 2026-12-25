@@ -740,6 +740,7 @@ class WebAppOptions {
     this.browserTimeout,
     this.tracesDir,
     this.bypassCsp,
+    this.storagePartitioning,
     this.ignoreHttpsErrors,
     this.offline,
     this.httpCredentials,
@@ -828,6 +829,10 @@ class WebAppOptions {
   final int? browserTimeout;
   final String? tracesDir;
   final bool? bypassCsp;
+
+  /// Keeps Chromium's third-party storage partitioning on, which Playwright
+  /// turns off by default.
+  final bool? storagePartitioning;
   final bool? ignoreHttpsErrors;
   final bool? offline;
   final String? httpCredentials;
@@ -990,6 +995,7 @@ class WebAppOptions {
       'PATROL_WEB_BROWSER_TIMEOUT': browserTimeout,
       'PATROL_WEB_TRACES_DIR': tracesDir,
       'PATROL_WEB_BYPASS_CSP': bypassCsp,
+      'PATROL_WEB_STORAGE_PARTITIONING': storagePartitioning,
       'PATROL_WEB_IGNORE_HTTPS_ERRORS': ignoreHttpsErrors,
       'PATROL_WEB_OFFLINE': offline,
       'PATROL_WEB_HTTP_CREDENTIALS': httpCredentials,

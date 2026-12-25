@@ -463,6 +463,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       browserTimeout: intArg('web-browser-timeout'),
       tracesDir: stringArg('web-traces-dir'),
       bypassCsp: optionalBoolArg('web-bypass-csp'),
+      storagePartitioning: optionalBoolArg('web-storage-partitioning'),
       ignoreHttpsErrors: optionalBoolArg('web-ignore-https-errors'),
       offline: optionalBoolArg('web-offline'),
       httpCredentials: stringArg('web-http-credentials'),
