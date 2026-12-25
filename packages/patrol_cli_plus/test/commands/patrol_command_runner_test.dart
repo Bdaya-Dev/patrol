@@ -175,7 +175,7 @@ packages:
 
         when(
           () => pubUpdater.getLatestVersion(any()),
-        ).thenAnswer((_) async => '6.0.0');
+        ).thenAnswer((_) async => latestVersion);
 
         String? capturedMessage;
         when(() => logger.info(any())).thenAnswer((invocation) {
@@ -189,7 +189,10 @@ packages:
         expect(result, equals(0));
 
         expect(capturedMessage, contains('Update available!'));
-        expect(capturedMessage, contains('${constants.version} → 6.0.0'));
+        expect(
+          capturedMessage,
+          contains('${constants.version} → $latestVersion'),
+        );
         expect(
           capturedMessage,
           contains(

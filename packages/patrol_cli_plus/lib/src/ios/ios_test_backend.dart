@@ -451,6 +451,48 @@ class IOSTestBackend {
     return getObservationUrl(line);
   }
 
+  /// The command whose output patrol follows during a run on [device].
+  ///
+  /// On a simulator it's `log stream` with a predicate that passes only the
+  /// lines patrol reads: `PATROL_LOG` entries, the engine's "Dart VM service
+  /// is listening on" line, and with [showFlutterLogs] the app's `flutter:`
+  /// lines. Without one, every message of every process in the simulator
+  /// came through the pipe for patrol to parse (2,000+ lines a second on a CI
+  /// runner); on a loaded host patrol fell behind and the stream dropped
+  /// `PATROL_LOG` lines, so tests went missing from the summary. The
+  /// predicate shrinks only what crosses the pipe. The unified log still
+  /// collects every message and `log` still evaluates the predicate against
+  /// each one, so the simulator's logging daemons cost the same CPU as
+  /// before.
+  @visibleForTesting
+  static List<String> deviceLogCommand(
+    Device device, {
+    required bool showFlutterLogs,
+  }) {
+    if (device.real) {
+      return ['idevicesyslog', '-u', device.id];
+    }
+    final predicate = [
+      'eventMessage CONTAINS "PATROL_LOG"',
+      'eventMessage CONTAINS "Dart VM service"',
+      if (showFlutterLogs) 'eventMessage CONTAINS "flutter:"',
+    ].join(' OR ');
+    return [
+      'xcrun',
+      'simctl',
+      'spawn',
+      device.id,
+      'log',
+      'stream',
+      '--type',
+      'log',
+      '--color',
+      'none',
+      '--predicate',
+      predicate,
+    ];
+  }
+
   /// Executes the tests of the given [options] on the given [device].
   ///
   /// [build] must be called before this method.
@@ -503,20 +545,10 @@ class IOSTestBackend {
           ? null
           : await _startHostServer(device, scope);
 
-      final patrolLogCommand = device.real
-          ? ['idevicesyslog', '-u', device.id]
-          : [
-              'xcrun',
-              'simctl',
-              'spawn',
-              device.id,
-              'log',
-              'stream',
-              '--type',
-              'log',
-              '--color',
-              'none',
-            ];
+      final patrolLogCommand = deviceLogCommand(
+        device,
+        showFlutterLogs: showFlutterLogs,
+      );
 
       // Read patrol logs from log stream
       final processLogs =

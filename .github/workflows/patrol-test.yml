@@ -54,6 +54,13 @@ on:
         required: false
         type: number
         default: 20
+      apple-runner:
+        description: >-
+          JSON value for runs-on of the ios and macos jobs, e.g. '"macos-latest"'
+          or a label list for a self-hosted Mac.
+        required: false
+        type: string
+        default: '"macos-latest"'
       ios-simulator:
         description: 'iOS simulator device name'
         required: false
@@ -99,8 +106,10 @@ jobs:
       matrix: ${{ steps.parse.outputs.matrix }}
     steps:
       - id: parse
+        env:
+          APPLE_RUNNER: ${{ inputs.apple-runner }}
         run: |
-          RUNNERS='{"android":"ubuntu-latest","ios":"macos-latest","macos":"macos-latest","web":"ubuntu-latest","linux":"ubuntu-latest","windows":"windows-latest"}'
+          RUNNERS=$(jq -nc --argjson apple "$APPLE_RUNNER" '{"android":"ubuntu-latest","ios":$apple,"macos":$apple,"web":"ubuntu-latest","linux":"ubuntu-latest","windows":"windows-latest"}')
           MATRIX=$(echo '${{ inputs.platforms }}' | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$' \
             | jq -R --argjson runners "$RUNNERS" '{"platform":.,"runner":$runners[.]}' | jq -sc .)
           echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
@@ -113,7 +122,9 @@ jobs:
       matrix:
         include: ${{ fromJson(needs.setup.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    # A self-hosted Mac runs one job at a time across repositories, and the wait
+    # for the other job (up to 60 minutes) counts against this limit.
+    timeout-minutes: ${{ contains(toJSON(matrix.runner), 'self-hosted') && 110 || 45 }}
     steps:
       - uses: actions/checkout@v6
 
@@ -160,7 +171,12 @@ jobs:
           runtimes = json.load(sys.stdin)['runtimes']
           print(runtimes[-1]['identifier'])
           ")
-          UDID=$(xcrun simctl create "patrol-test" "$DEVICE" "$RUNTIME_ID")
+          NAME="patrol-test"
+          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
+            # The runner's job-completed hook deletes simulators with this prefix.
+            NAME="ci-${RUNNER_NAME}__${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          fi
+          UDID=$(xcrun simctl create "$NAME" "$DEVICE" "$RUNTIME_ID")
           xcrun simctl boot "$UDID" || true
           echo "PATROL_IOS_UDID=$UDID" >> $GITHUB_ENV
 
@@ -460,6 +476,8 @@ jobs:
           path: ${{ inputs.working-directory }}/coverage/
 
       # --- Cleanup ---
+      # On a self-hosted Mac the runner's job-completed hook shuts the simulator
+      # down and deletes it, and it expects to find it still booted.
       - name: Shutdown iOS simulator
-        if: matrix.platform == 'ios' && always()
+        if: matrix.platform == 'ios' && always() && runner.environment != 'self-hosted'
         run: xcrun simctl shutdown "$PATROL_IOS_UDID" || true
