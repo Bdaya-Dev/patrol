@@ -16,10 +16,17 @@ import 'package:patrol_log_plus/patrol_log.dart';
 import 'package:patrol_plus/src/platform/contracts/contracts.dart';
 
 class _TestExecutionResult {
-  const _TestExecutionResult({required this.passed, required this.details});
+  const _TestExecutionResult({
+    required this.passed,
+    required this.details,
+    this.skipped = false,
+  });
 
   final bool passed;
   final String? details;
+
+  /// The test skipped itself while it ran (`markTestSkipped()`).
+  final bool skipped;
 }
 
 @JS()
@@ -163,16 +170,18 @@ class PatrolAppService {
   /// Marks [dartFileName] as completed with the given [passed] status.
   ///
   /// If an exception was thrown during the test, [details] should contain the
-  /// useful information.
+  /// useful information. [skipped] is true when the test skipped itself while
+  /// it ran; it is then reported as skipped, not as passed.
   Future<void> markDartTestAsCompleted({
     required String dartFileName,
     required bool passed,
     required String? details,
+    bool skipped = false,
   }) async {
     final requestedDartTestName = await testExecutionRequested;
     assert(requestedDartTestName == dartFileName);
     _testExecutionCompleted.complete(
-      _TestExecutionResult(passed: passed, details: details),
+      _TestExecutionResult(passed: passed, details: details, skipped: skipped),
     );
   }
 
@@ -196,6 +205,15 @@ class PatrolAppService {
   Future<RunDartTestResponse> runDartTest(RunDartTestRequest request) async {
     _testExecutionRequested.complete(request.name);
     final result = await testExecutionCompleted;
+    if (result.skipped) {
+      _patrolLog.log(
+        TestEntry(name: request.name, status: TestEntryStatus.skip),
+      );
+      return RunDartTestResponse(
+        result: RunDartTestResponseResult.skipped,
+        details: result.details,
+      );
+    }
     if (!result.passed) {
       _patrolLog.log(
         TestEntry(name: request.name, status: TestEntryStatus.failure),

@@ -20,6 +20,8 @@ import 'package:test_api/src/backend/invoker.dart';
 /// We need [LiveTest] to check test hierarchy.
 // ignore: implementation_imports
 import 'package:test_api/src/backend/live_test.dart';
+// ignore: implementation_imports
+import 'package:test_api/src/backend/state.dart' show Result;
 
 /// Maximum test case length for ATO, after transformations.
 ///
@@ -64,8 +66,17 @@ String get currentTestIndividualName {
 }
 
 /// Returns whether the current test is passing.
+///
+/// True for a skipped test too: package:test counts a skip as passing. Check
+/// [isCurrentTestSkipped] first.
 bool get isCurrentTestPassing {
   return Invoker.current!.liveTest.state.result.isPassing;
+}
+
+/// Returns whether the current test was skipped while it ran, by
+/// `markTestSkipped()`.
+bool get isCurrentTestSkipped {
+  return Invoker.current!.liveTest.state.result == Result.skipped;
 }
 
 LiveTest? _failureReportedFor;
