@@ -113,7 +113,9 @@ jobs:
       matrix:
         include: ${{ fromJson(needs.setup.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    # A self-hosted Mac runs one job at a time across repositories, and the wait
+    # for the other job (up to 60 minutes) counts against this limit.
+    timeout-minutes: ${{ contains(toJSON(matrix.runner), 'self-hosted') && 110 || 45 }}
     steps:
       - uses: actions/checkout@v6
 
