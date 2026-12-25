@@ -56,7 +56,9 @@ class AndroidTestBackend {
     required Directory rootDirectory,
     required DisposeScope parentDisposeScope,
     required Logger logger,
+    AdbInternals adbInternals = const AdbInternals(),
   }) : _adb = adb,
+       _adbInternals = adbInternals,
        _processManager = processManager,
        _rootDirectory = rootDirectory,
        _platform = platform,
@@ -66,6 +68,7 @@ class AndroidTestBackend {
   }
 
   final Adb _adb;
+  final AdbInternals _adbInternals;
   final ProcessManager _processManager;
   final Platform _platform;
   final Directory _rootDirectory;
@@ -1305,27 +1308,45 @@ allprojects { project ->
   }
 
   /// Runs `adb install -r -t <path>` on [device]. `Adb.install` does not pass
-  /// the reinstall/allow-test-package flags, so shell out directly.
+  /// the reinstall/allow-test-package flags, so shell out directly, with the
+  /// same time limit.
   Future<void> _adbInstall(
     String path,
     Device device, {
     List<String> extraFlags = const [],
     bool failOnError = true,
   }) async {
-    final result = await _processManager.run([
-      'adb',
+    final arguments = [
       ...['-s', device.id],
       'install',
       ...['-r', '-t'],
       ...extraFlags,
       path,
-    ], runInShell: true);
-    if (result.exitCode == 0) {
-      return;
+    ];
+    // Without a shell, so that a kill reaches `adb`.
+    final environment = AdbInternals.markedEnvironment();
+    final process = await _processManager.start([
+      'adb',
+      ...arguments,
+    ], environment: environment);
+    String message;
+    try {
+      final result = await _adbInternals.wait(
+        process,
+        arguments,
+        environment: environment,
+        timeout: _adbInternals.installTimeout,
+        diagnose: true,
+      );
+      if (result.exitCode == 0) {
+        return;
+      }
+      message =
+          'Failed to install $path (adb install exited ${result.exitCode}):\n'
+          '${result.stderr}';
+    } on AdbCommandTimeout catch (err) {
+      message = 'Failed to install $path: $err';
     }
-    final message =
-        'Failed to install $path (adb install exited ${result.exitCode}):\n'
-        '${result.stdErr}';
     if (failOnError) {
       throwToolExit(message);
     }
