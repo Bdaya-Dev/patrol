@@ -189,7 +189,10 @@ packages:
         expect(result, equals(0));
 
         expect(capturedMessage, contains('Update available!'));
-        expect(capturedMessage, contains('${constants.version} → $latestVersion'));
+        expect(
+          capturedMessage,
+          contains('${constants.version} → $latestVersion'),
+        );
         expect(
           capturedMessage,
           contains(
