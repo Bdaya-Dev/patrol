@@ -84,6 +84,9 @@ jobs:
       - name: Check the publish script's argument handling
         run: tool/release/publish_in_order_test.sh
 
+      - name: Check that no unreleased heading would ship
+        run: python3 tool/release/changelog.py check
+
       - name: Plan the publish
         run: tool/release/publish_in_order.sh --dry-run
 
