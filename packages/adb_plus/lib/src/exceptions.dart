@@ -1,3 +1,4 @@
+// Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 /// Used when `adb` command fails.
 abstract class AdbException implements Exception {
   /// Creates a new [AdbException].
