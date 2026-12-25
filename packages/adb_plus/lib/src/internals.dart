@@ -82,9 +82,13 @@ class AdbInternals {
   /// [AdbTimeout] if it hasn't exited within [timeout], by default
   /// [commandTimeout]. `adb` is started directly, without a shell, so the kill
   /// reaches it.
+  ///
+  /// With [diagnose], the [AdbTimeout] also says whether `adb` had exited and
+  /// what `adb devices -l` reported.
   Future<io.ProcessResult> run(
     List<String> arguments, {
     Duration? timeout,
+    bool diagnose = false,
   }) async {
     final limit = timeout ?? commandTimeout;
     final process = await startProcess('adb', arguments);
@@ -95,12 +99,17 @@ class AdbInternals {
     final stderr = process.stderr.transform(decoder).join();
     // One limit covers the exit and the output, because a child of `adb` can
     // hold the pipes open after `adb` itself has exited.
-    final finished = (process.exitCode, stdout, stderr).wait;
+    int? exited;
+    final exit = process.exitCode.then((code) => exited = code);
+    final finished = (exit, stdout, stderr).wait;
     var timedOut = false;
+    int? exitedInTime;
     final (exitCode, out, err) = await finished.timeout(
       limit,
       onTimeout: () {
         timedOut = true;
+        // Read before the kill, which makes a running `adb` exit.
+        exitedInTime = exited;
         process.kill();
         return (-1, '', '');
       },
@@ -109,10 +118,25 @@ class AdbInternals {
       throw AdbTimeout(
         message:
             '`${['adb', ...arguments].join(' ')}` did not finish within '
-            '${limit.inSeconds} s',
+            '${limit.inSeconds} s'
+            '${diagnose ? await _diagnostics(exitedInTime) : ''}',
       );
     }
     return io.ProcessResult(process.pid, exitCode, out, err);
+  }
+
+  Future<String> _diagnostics(int? exitCode) async {
+    final state = exitCode == null
+        ? 'adb was still running'
+        : 'adb had exited with code $exitCode but its output stayed open';
+    String devices;
+    try {
+      final result = await run(['devices', '-l'], timeout: attemptTimeout);
+      devices = '${result.stdOut}${result.stdErr}'.trim();
+    } on Exception catch (err) {
+      devices = 'failed: $err';
+    }
+    return ' ($state). `adb devices -l`:\n$devices';
   }
 
   /// Calls `adb devices` and returns its stdout.

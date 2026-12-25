@@ -4,12 +4,14 @@
 - **FIX**(adb_plus): `Adb.uninstall` could wait forever when `adb uninstall` never returned. It
   now kills the command and throws `AdbTimeout` after 2 minutes.
 - **FIX**(adb_plus): `Adb.install` had the same problem. It now kills `adb install` and throws
-  `AdbTimeout` after 10 minutes, which leaves room to copy and install a large APK.
+  `AdbTimeout` after 10 minutes, which leaves room to copy and install a large APK. The
+  `AdbTimeout` of a stopped install or uninstall says whether `adb` was still running and what
+  `adb devices -l` reports.
 - **FIX**(adb_plus): the `adb` probe and `adb start-server` that run before every command had
   no working limit: a hung probe blocked forever, and each abandoned `start-server` stayed
   running. Both are now killed when their 10 s run out.
 - **FIX**(adb_plus): `Adb.uninstall` and the other calls that wait for the `package` or
-  `activity` service could wait the full 2 minutes and throw `AdbTimeout` on a healthy device.
+  `activity` service could hang on a healthy device: forever in 5.1.0, which had no time limit.
   The check ran `adb shell service list`, which calls into every registered service, so one
   service that didn't answer hung it, and that first call used the whole timeout. The check now
   runs `service check <name>`, which asks only about that service, and a check that hasn't

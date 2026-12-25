@@ -46,11 +46,15 @@ class Adb {
     await _adbInternals.ensurePackageServiceRunning(device: device);
     await _adbInternals.ensureActivityServiceRunning(device: device);
 
-    final result = await _adbInternals.run([
-      if (device != null) ...['-s', device],
-      'install',
-      path,
-    ], timeout: _adbInternals.installTimeout);
+    final result = await _adbInternals.run(
+      [
+        if (device != null) ...['-s', device],
+        'install',
+        path,
+      ],
+      timeout: _adbInternals.installTimeout,
+      diagnose: true,
+    );
 
     if (result.stdErr.isNotEmpty) {
       _handleAdbExceptions(result.stdErr);
@@ -81,7 +85,7 @@ class Adb {
       if (device != null) ...['-s', device],
       'uninstall',
       packageName,
-    ]);
+    ], diagnose: true);
 
     if (result.stdErr.isNotEmpty) {
       _handleAdbExceptions(result.stdErr);
