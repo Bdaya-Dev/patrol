@@ -7,8 +7,9 @@
   `AdbTimeout` after 10 minutes, which leaves room to copy and install a large APK. The
   stopped command throws `AdbCommandTimeout`, an `AdbTimeout` with the arguments, the limit and
   whether `adb` was still running. For an install or uninstall it also carries what
-  `adb devices -l` reports. The processes `adb` started are killed with it; where `ps` or
-  `taskkill` can't be run, only `adb` is killed, with a warning and `treeKill` false.
+  `adb devices -l` reports. The processes `adb` started are killed with it. They can't
+  be when `ps` or `taskkill` can't be run, or when `adb` had already exited: a warning says so
+  and `treeKill` is false.
 - **FIX**(adb_plus): `package:adb_plus/adb.dart` now exports `AdbInternals`, with the
   `ProcessStarter` and `ToolRunner` types, so callers can apply the same limits to an `adb` they
   start themselves.

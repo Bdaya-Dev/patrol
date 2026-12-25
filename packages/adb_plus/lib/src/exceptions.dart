@@ -99,7 +99,7 @@ class AdbCommandTimeout extends AdbTimeout {
   /// it wasn't asked.
   final String? devices;
 
-  /// False if only `adb` could be killed, so processes it started may still
+  /// False if the processes `adb` started couldn't be killed, so they may still
   /// run.
   final bool treeKill;
 
@@ -115,7 +115,7 @@ class AdbCommandTimeout extends AdbTimeout {
         : 'adb had exited with code $exitCode but its output stayed open';
     return '`${['adb', ...arguments].join(' ')}` did not finish within '
         '${limit.inSeconds} s ($state).'
-        '${treeKill ? '' : ' Only `adb` was killed: processes it started may still run.'}'
+        '${treeKill ? '' : ' What `adb` started was not killed and may still run.'}'
         '${devices == null ? '' : ' `adb devices -l`:\n$devices'}';
   }
 }

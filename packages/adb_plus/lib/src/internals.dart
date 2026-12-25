@@ -143,7 +143,7 @@ class AdbInternals {
       },
     );
     if (timedOut) {
-      final treeKill = await _killTree(process);
+      final treeKill = await _killTree(process, exited: exitedInTime != null);
       throw AdbCommandTimeout(
         arguments: arguments,
         limit: limit,
@@ -157,13 +157,16 @@ class AdbInternals {
 
   /// Kills [process] and every process it started. Killing only [process] would
   /// leave its children running. Returns false, after [warn], if the children
-  /// couldn't be reached.
-  Future<bool> _killTree(io.Process process) async {
+  /// couldn't be reached, as when [process] has already [exited]: they then have
+  /// a new parent.
+  Future<bool> _killTree(io.Process process, {required bool exited}) async {
     final pid = process.pid;
     var descendants = const <int>[];
     String? failure;
     // A real child never has an id this low, and everything descends from 1.
-    if (pid > 1) {
+    if (exited) {
+      failure = '`adb` had already exited';
+    } else if (pid > 1) {
       final tool = io.Platform.isWindows ? 'taskkill' : 'ps';
       try {
         if (io.Platform.isWindows) {
@@ -187,7 +190,7 @@ class AdbInternals {
       io.Process.killPid(descendant, io.ProcessSignal.sigkill);
     }
     if (failure != null) {
-      warn('$failure, so only `adb` was killed, not what it started.');
+      warn('$failure, so what `adb` started was not killed.');
     }
     return failure == null;
   }

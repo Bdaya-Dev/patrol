@@ -145,6 +145,8 @@ void main() {
       final timeout = await timeoutFor(_OpenPipeProcess());
 
       expect(timeout.exitCode, 0);
+      // What holds the pipes can no longer be found from `adb`.
+      expect(timeout.treeKill, isFalse);
     });
   });
 
