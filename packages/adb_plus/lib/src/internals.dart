@@ -7,6 +7,7 @@ import 'package:adb_plus/src/exceptions.dart';
 import 'package:adb_plus/src/extensions.dart';
 
 const _interval = Duration(milliseconds: 100);
+const _scanInterval = Duration(milliseconds: 50);
 const _attemptTimeout = Duration(seconds: 10);
 
 /// Calls [isReady], pausing [interval] between calls, until it returns true.
@@ -45,7 +46,15 @@ Future<void> waitUntilReady(
 
 /// Starts a process, like [io.Process.start].
 typedef ProcessStarter =
-    Future<io.Process> Function(String executable, List<String> arguments);
+    Future<io.Process> Function(
+      String executable,
+      List<String> arguments, {
+      Map<String, String>? environment,
+    });
+
+/// Lists the running processes that have [marker] in their environment, without
+/// the adb server, or returns null if this system can't tell.
+typedef MarkedProcessFinder = Future<List<int>?> Function(String marker);
 
 /// Runs a tool to completion, like [io.Process.run].
 typedef ToolRunner =
@@ -67,6 +76,7 @@ class AdbInternals {
     this.installTimeout = const Duration(minutes: 10),
     this.startProcess = io.Process.start,
     this.runTool = io.Process.run,
+    this.findMarked = _findMarkedInProc,
     this.warn = _warnOnStderr,
   });
 
@@ -92,8 +102,20 @@ class AdbInternals {
   /// Runs `ps` or `taskkill` to kill what a stopped `adb` had started.
   final ToolRunner runTool;
 
+  /// Finds what a stopped `adb` had started by the mark it inherited.
+  final MarkedProcessFinder findMarked;
+
   /// Reports that only `adb` itself could be killed.
   final void Function(String message) warn;
+
+  static const _mark = 'ADB_PLUS_COMMAND';
+  static var _commands = 0;
+
+  /// An environment for one `adb` command. Start the process with it and pass
+  /// it to [wait], so that what `adb` started can be found after `adb` exits.
+  static Map<String, String> markedEnvironment() => {
+    _mark: '${io.pid}-${DateTime.now().microsecondsSinceEpoch}-${_commands++}',
+  };
 
   /// Runs `adb` with [arguments] and returns its result, within the limits of
   /// [wait]. `adb` is started directly, without a shell, so a kill reaches it.
@@ -101,12 +123,16 @@ class AdbInternals {
     List<String> arguments, {
     Duration? timeout,
     bool diagnose = false,
-  }) async => await wait(
-    await startProcess('adb', arguments),
-    arguments,
-    timeout: timeout,
-    diagnose: diagnose,
-  );
+  }) async {
+    final environment = markedEnvironment();
+    return await wait(
+      await startProcess('adb', arguments, environment: environment),
+      arguments,
+      environment: environment,
+      timeout: timeout,
+      diagnose: diagnose,
+    );
+  }
 
   /// Returns the result of [process], an `adb` started with [arguments] and
   /// without a shell.
@@ -114,10 +140,12 @@ class AdbInternals {
   /// If it hasn't exited and closed its output within [timeout], by default
   /// [commandTimeout], kills it and the processes it started and throws
   /// [AdbCommandTimeout]. With [diagnose], that also carries what
-  /// `adb devices -l` reported.
+  /// `adb devices -l` reported. [environment] is the [markedEnvironment] the
+  /// process was started with.
   Future<io.ProcessResult> wait(
     io.Process process,
     List<String> arguments, {
+    Map<String, String>? environment,
     Duration? timeout,
     bool diagnose = false,
   }) async {
@@ -143,7 +171,11 @@ class AdbInternals {
       },
     );
     if (timedOut) {
-      final treeKill = await _killTree(process, exited: exitedInTime != null);
+      final treeKill = await _killTree(
+        process,
+        marker: environment?[_mark],
+        exited: exitedInTime != null,
+      );
       throw AdbCommandTimeout(
         arguments: arguments,
         limit: limit,
@@ -156,10 +188,19 @@ class AdbInternals {
   }
 
   /// Kills [process] and every process it started. Killing only [process] would
-  /// leave its children running. Returns false, after [warn], if the children
-  /// couldn't be reached, as when [process] has already [exited]: they then have
-  /// a new parent.
-  Future<bool> _killTree(io.Process process, {required bool exited}) async {
+  /// leave its children running.
+  ///
+  /// Where processes can be found by [marker], that reaches them even once
+  /// [process] has [exited] and they have a new parent. Elsewhere they are
+  /// found below [process]. Returns false, after [warn], if some may still run.
+  Future<bool> _killTree(
+    io.Process process, {
+    required String? marker,
+    required bool exited,
+  }) async {
+    if (marker != null && await findMarked(marker) != null) {
+      return await _killMarked(process, marker);
+    }
     final pid = process.pid;
     var descendants = const <int>[];
     String? failure;
@@ -193,6 +234,25 @@ class AdbInternals {
       warn('$failure, so what `adb` started was not killed.');
     }
     return failure == null;
+  }
+
+  /// Kills [process] and what carries [marker], until a scan finds nothing.
+  Future<bool> _killMarked(io.Process process, String marker) async {
+    process.kill(io.ProcessSignal.sigkill);
+    // A process can start another between a scan and its kill, and a killed one
+    // takes a moment to go.
+    for (var scan = 0; scan < 40; scan++) {
+      final found = await findMarked(marker) ?? const [];
+      if (found.isEmpty) {
+        return true;
+      }
+      for (final id in found) {
+        io.Process.killPid(id, io.ProcessSignal.sigkill);
+      }
+      await Future<void>.delayed(_scanInterval);
+    }
+    warn('Some processes `adb` started are still running after being killed.');
+    return false;
   }
 
   Future<String> _listDevices() async {
@@ -306,6 +366,38 @@ class AdbInternals {
 /// It prints `Service <name>: found` or `Service <name>: not found`.
 bool isServiceFound(String output, String name) =>
     output.contains('Service $name: found');
+
+/// Reads each process's environment from `/proc`, so only Linux can tell. A
+/// server that `adb` started is left out: other commands use it.
+Future<List<int>?> _findMarkedInProc(String marker) async {
+  if (!io.Platform.isLinux && !io.Platform.isAndroid) {
+    return null;
+  }
+  final entry = '${AdbInternals._mark}=$marker';
+  final found = <int>[];
+  await for (final directory in io.Directory('/proc').list()) {
+    final id = int.tryParse(directory.path.split('/').last);
+    if (id == null) {
+      continue;
+    }
+    try {
+      final environment = await io.File(
+        '${directory.path}/environ',
+      ).readAsBytes();
+      if (!String.fromCharCodes(environment).split('\x00').contains(entry)) {
+        continue;
+      }
+      final command = await io.File('${directory.path}/cmdline').readAsBytes();
+      final words = String.fromCharCodes(command).split('\x00');
+      if (!words.contains('fork-server')) {
+        found.add(id);
+      }
+    } on io.FileSystemException {
+      // The process has ended, or belongs to another user.
+    }
+  }
+  return found;
+}
 
 /// The ids of the processes below [root], from `ps -o pid=,ppid=` output.
 List<int> _descendants(int root, String table) {

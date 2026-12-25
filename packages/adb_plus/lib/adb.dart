@@ -6,4 +6,5 @@ library;
 
 export 'src/adb.dart';
 export 'src/exceptions.dart';
-export 'src/internals.dart' show AdbInternals, ProcessStarter, ToolRunner;
+export 'src/internals.dart'
+    show AdbInternals, MarkedProcessFinder, ProcessStarter, ToolRunner;

@@ -1313,12 +1313,17 @@ allprojects { project ->
       path,
     ];
     // Without a shell, so that a kill reaches `adb`.
-    final process = await _processManager.start(['adb', ...arguments]);
+    final environment = AdbInternals.markedEnvironment();
+    final process = await _processManager.start([
+      'adb',
+      ...arguments,
+    ], environment: environment);
     String message;
     try {
       final result = await _adbInternals.wait(
         process,
         arguments,
+        environment: environment,
         timeout: _adbInternals.installTimeout,
         diagnose: true,
       );

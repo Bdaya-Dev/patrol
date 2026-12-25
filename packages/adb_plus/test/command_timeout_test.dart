@@ -7,10 +7,13 @@ import 'package:test/test.dart';
 const _commandTimeout = Duration(milliseconds: 50);
 const _installTimeout = Duration(seconds: 2);
 
+/// Stands for a system whose processes can't be scanned.
+Future<List<int>?> _cannotScan(String marker) async => null;
+
 /// Skips the server and service checks, so only `adb uninstall` is left.
 class _ReadyDevice extends AdbInternals {
   const _ReadyDevice({required super.startProcess})
-    : super(commandTimeout: _commandTimeout);
+    : super(commandTimeout: _commandTimeout, findMarked: _cannotScan);
 
   @override
   Duration get installTimeout => _installTimeout;
@@ -67,7 +70,9 @@ void main() {
   test('uninstall kills an adb that never answers', () async {
     final process = _HungProcess();
     final adb = Adb(
-      adbInternals: _ReadyDevice(startProcess: (_, _) async => process),
+      adbInternals: _ReadyDevice(
+        startProcess: (_, _, {environment}) async => process,
+      ),
     );
 
     await expectLater(
@@ -89,7 +94,7 @@ void main() {
   test('install may take longer than other commands', () async {
     final adb = Adb(
       adbInternals: _ReadyDevice(
-        startProcess: (_, _) async {
+        startProcess: (_, _, {environment}) async {
           final process = _HungProcess();
           Timer(_commandTimeout * 4, () => process.exit(0));
           return process;
@@ -106,7 +111,7 @@ void main() {
 
   test('run returns the exit code, stdout and stderr of adb', () async {
     final internals = AdbInternals(
-      startProcess: (_, _) async =>
+      startProcess: (_, _, {environment}) async =>
           _AnsweredProcess('to stdout', error: 'to stderr', code: 7),
     );
 
@@ -121,7 +126,8 @@ void main() {
     Future<AdbCommandTimeout> timeoutFor(io.Process hung) async {
       final adb = Adb(
         adbInternals: _ReadyDevice(
-          startProcess: (_, arguments) async => arguments.first == 'devices'
+          startProcess: (_, arguments, {environment}) async =>
+              arguments.first == 'devices'
               ? _AnsweredProcess('emulator-5554 offline')
               : hung,
         ),
@@ -153,9 +159,10 @@ void main() {
   test('a timeout says when only adb could be killed', () async {
     final warnings = <String>[];
     final internals = AdbInternals(
-      startProcess: (_, _) async => _HungProcess(id: 999999),
+      startProcess: (_, _, {environment}) async => _HungProcess(id: 999999),
       runTool: (executable, arguments) async =>
           throw io.ProcessException(executable, arguments, 'not found'),
+      findMarked: _cannotScan,
       warn: warnings.add,
     );
     final tool = io.Platform.isWindows ? 'taskkill' : 'ps';
@@ -172,37 +179,57 @@ void main() {
   test(
     'run kills a real adb and what it started',
     () async {
-      final directory = await io.Directory.systemTemp.createTemp('adb_plus');
-      addTearDown(() => directory.delete(recursive: true));
-      final pidFile = io.File('${directory.path}/pids');
-      final script = io.File('${directory.path}/adb');
-      // A stand-in `adb` that starts a child of its own and never exits.
-      await script.writeAsString(r'''
+      final run = await _runStandIn(r'''
 sleep 600 &
 echo "$$ $!" > "$1"
 wait
 ''');
-      final internals = AdbInternals(
-        startProcess: (_, arguments) =>
-            io.Process.start('sh', [script.path, ...arguments]),
-      );
-      const limit = Duration(seconds: 2);
-      final stopwatch = Stopwatch()..start();
 
-      await expectLater(
-        internals.run([pidFile.path], timeout: limit),
-        throwsA(isA<AdbCommandTimeout>()),
-      );
-
-      expect(stopwatch.elapsed, lessThan(limit + const Duration(seconds: 10)));
-      final pids = (await pidFile.readAsString()).trim().split(' ');
-      expect(pids, hasLength(2));
-      for (final pid in pids) {
+      expect(run.timeout.treeKill, isTrue);
+      expect(run.pids, hasLength(2));
+      for (final pid in run.pids) {
         expect(await _isGone(pid), isTrue, reason: 'process $pid still runs');
       }
     },
     testOn: 'posix',
-    skip: _hasPs() ? null : '`ps` is not installed, so only adb can be killed',
+    timeout: const Timeout(Duration(seconds: 60)),
+  );
+
+  test(
+    'run kills what a real adb left holding its output when it exited',
+    () async {
+      final run = await _runStandIn(r'''
+sleep 600 &
+echo "$!" > "$1"
+exit 0
+''');
+
+      expect(run.timeout.exitCode, 0);
+      expect(run.timeout.treeKill, isTrue);
+      expect(await _isGone(run.pids.single), isTrue);
+    },
+    testOn: 'linux',
+    timeout: const Timeout(Duration(seconds: 60)),
+  );
+
+  test(
+    'run leaves an adb server it started running',
+    () async {
+      final run = await _runStandIn(r'''
+mkfifo "$1.fifo"
+sh -c 'read line < "$1"' fork-server "$1.fifo" &
+echo "$!" > "$1"
+exit 0
+''');
+      final server = int.parse(run.pids.single);
+      addTearDown(() => io.Process.killPid(server, io.ProcessSignal.sigkill));
+
+      expect(
+        await io.File('/proc/$server/cmdline').readAsString(),
+        contains('fork-server'),
+      );
+    },
+    testOn: 'linux',
     timeout: const Timeout(Duration(seconds: 60)),
   );
 
@@ -247,7 +274,9 @@ wait
   test('install kills an adb that never answers', () async {
     final process = _HungProcess();
     final adb = Adb(
-      adbInternals: _ReadyDevice(startProcess: (_, _) async => process),
+      adbInternals: _ReadyDevice(
+        startProcess: (_, _, {environment}) async => process,
+      ),
     );
 
     await expectLater(
@@ -296,21 +325,50 @@ class _OpenPipeProcess extends _HungProcess {
   bool kill([io.ProcessSignal signal = io.ProcessSignal.sigterm]) => false;
 }
 
-bool _hasPs() {
+/// Runs [script] in place of `adb` through [AdbInternals.run] until it times
+/// out. The script gets a file to write process ids to as its argument.
+Future<({AdbCommandTimeout timeout, List<String> pids})> _runStandIn(
+  String script,
+) async {
+  final directory = await io.Directory.systemTemp.createTemp('adb_plus');
+  addTearDown(() => directory.delete(recursive: true));
+  final pidFile = io.File('${directory.path}/pids');
+  final adb = io.File('${directory.path}/adb');
+  await adb.writeAsString(script);
+  final internals = AdbInternals(
+    startProcess: (_, arguments, {environment}) => io.Process.start('sh', [
+      adb.path,
+      ...arguments,
+    ], environment: environment),
+  );
+  const limit = Duration(seconds: 2);
+  final stopwatch = Stopwatch()..start();
+
   try {
-    io.Process.runSync('ps', ['-o', 'stat=', '-p', '1']);
-    return true;
-  } on io.ProcessException {
-    return false;
+    await internals.run([pidFile.path], timeout: limit);
+  } on AdbCommandTimeout catch (timeout) {
+    expect(stopwatch.elapsed, lessThan(limit + const Duration(seconds: 10)));
+    final pids = (await pidFile.readAsString()).trim().split(' ');
+    return (timeout: timeout, pids: pids);
   }
+  fail('the command did not time out');
 }
 
 /// Whether the process [pid] has ended. A zombie has ended: it only waits to be
 /// reaped.
 Future<bool> _isGone(String pid) async {
   for (var attempt = 0; attempt < 50; attempt++) {
-    final result = await io.Process.run('ps', ['-o', 'stat=', '-p', pid]);
-    final state = (result.stdout as String).trim();
+    final String state;
+    if (io.Platform.isLinux) {
+      final stat = io.File('/proc/$pid/stat');
+      // The state follows the command name, which is in parentheses.
+      state = stat.existsSync()
+          ? (await stat.readAsString()).split(') ').last
+          : '';
+    } else {
+      final result = await io.Process.run('ps', ['-o', 'stat=', '-p', pid]);
+      state = (result.stdout as String).trim();
+    }
     if (state.isEmpty || state.startsWith('Z')) {
       return true;
     }
@@ -323,7 +381,7 @@ Future<bool> _isGone(String pid) async {
 ProcessStarter _adbServer(
   Map<String, _HungProcess> started, {
   required bool Function(List<String> arguments) answers,
-}) => (_, arguments) async {
+}) => (_, arguments, {environment}) async {
   final process = _HungProcess();
   if (answers(arguments)) {
     process.exit(0);

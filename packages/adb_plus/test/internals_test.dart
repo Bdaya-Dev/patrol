@@ -95,7 +95,7 @@ void main() {
       final internals = AdbInternals(
         readyTimeout: const Duration(milliseconds: 300),
         attemptTimeout: const Duration(milliseconds: 50),
-        startProcess: (executable, arguments) async {
+        startProcess: (executable, arguments, {environment}) async {
           expect(executable, 'adb');
           expect(arguments, [
             '-s',
@@ -126,7 +126,7 @@ void main() {
       var calls = 0;
       final internals = AdbInternals(
         attemptTimeout: const Duration(milliseconds: 50),
-        startProcess: (executable, arguments) async {
+        startProcess: (executable, arguments, {environment}) async {
           calls++;
           return calls == 1
               ? _FakeProcess()
@@ -148,7 +148,7 @@ void main() {
         final internals = AdbInternals(
           readyTimeout: const Duration(milliseconds: 200),
           attemptTimeout: const Duration(milliseconds: 50),
-          startProcess: (executable, arguments) async =>
+          startProcess: (executable, arguments, {environment}) async =>
               _FakeProcess(output: const [0xFF, 0xFE]),
         );
 
@@ -171,7 +171,7 @@ void main() {
       'a check that reports the service before a bad byte is ready',
       () async {
         final internals = AdbInternals(
-          startProcess: (executable, arguments) async =>
+          startProcess: (executable, arguments, {environment}) async =>
               _FakeProcess.exitedWithBytes([
                 ...utf8.encode('Service package: found'),
                 0xFF,

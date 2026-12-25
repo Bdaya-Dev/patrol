@@ -160,8 +160,10 @@ void main() {
           return true;
         });
         when(
-          () =>
-              processManager.start(any(), runInShell: any(named: 'runInShell')),
+          () => processManager.start(
+            any(),
+            environment: any(named: 'environment'),
+          ),
         ).thenAnswer((_) async => hung);
         when(
           () => processManager.run(any(), runInShell: any(named: 'runInShell')),
@@ -177,7 +179,7 @@ void main() {
           adbInternals: AdbInternals(
             installTimeout: const Duration(milliseconds: 50),
             // `adb devices -l`, asked after the timeout.
-            startProcess: (_, _) async => process,
+            startProcess: (_, _, {environment}) async => process,
           ),
         );
       });
@@ -225,8 +227,10 @@ void main() {
       }) {
         runs = [];
         when(
-          () =>
-              processManager.start(any(), runInShell: any(named: 'runInShell')),
+          () => processManager.start(
+            any(),
+            environment: any(named: 'environment'),
+          ),
         ).thenAnswer((invocation) async {
           runs.add(
             (invocation.positionalArguments.first as List).cast<String>(),
