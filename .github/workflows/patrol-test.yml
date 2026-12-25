@@ -412,6 +412,8 @@ jobs:
           path: ${{ inputs.working-directory }}/coverage/
 
       # --- Cleanup ---
+      # On a self-hosted Mac the runner's job-completed hook shuts the simulator
+      # down and deletes it, and it expects to find it still booted.
       - name: Shutdown iOS simulator
-        if: matrix.platform == 'ios' && always()
+        if: matrix.platform == 'ios' && always() && runner.environment != 'self-hosted'
         run: xcrun simctl shutdown "$PATROL_IOS_UDID" || true
