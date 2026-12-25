@@ -1,55 +1,32 @@
 // Added by Bdaya-Dev — not present in the original LeanCode Patrol source. See NOTICE.md.
 import assert from "node:assert/strict"
-import { createServer } from "node:http"
-import type { AddressInfo } from "node:net"
+import { spawnSync } from "node:child_process"
+import * as fs from "node:fs"
+import * as os from "node:os"
+import * as path from "node:path"
 import { after, before, test } from "node:test"
+import { fileURLToPath } from "node:url"
 import { chromium, type LaunchOptions } from "playwright"
+import { reachedFromFrame, startCrossSiteServer } from "./fixtures/storagePartitioning/crossSite.ts"
 import { enableStoragePartitioning, partitionedLaunchOptions } from "./storagePartitioning.ts"
 
-const html = (body: string) => `<!doctype html><html><body>${body}</body></html>`
-
-// `localhost` and `127.0.0.1` are different sites, so a `localhost` frame under
-// a `127.0.0.1` page is third-party content.
-const server = createServer((req, res) => {
-  const url = new URL(req.url ?? "/", "http://localhost")
-  res.setHeader("content-type", "text/html")
-  if (url.pathname === "/app") {
-    res.end(html("<script>window.got = []; new BroadcastChannel('c').onmessage = e => got.push(e.data)</script>"))
-  } else if (url.pathname === "/frame") {
-    res.end(html("<script>new BroadcastChannel('c').postMessage('frame'); localStorage.setItem('k', 'frame')</script>"))
-  } else {
-    res.end(html(`<iframe src="${url.searchParams.get("frame")}"></iframe>`))
-  }
-})
-let port: number
+let server: Awaited<ReturnType<typeof startCrossSiteServer>>
 
 before(async () => {
-  await new Promise<void>(resolve => server.listen(0, resolve))
-  port = (server.address() as AddressInfo).port
+  server = await startCrossSiteServer()
 })
-after(() => void server.close())
+after(() => server.close())
 
-/** What a first-party `localhost` tab receives from a frame of its own origin under a page on `topHost`. */
-async function reachedFromFrame(launchOptions: LaunchOptions, topHost: string) {
+async function reached(launchOptions: LaunchOptions, topHost: string) {
   const browser = await chromium.launch(launchOptions)
   try {
-    const context = await browser.newContext()
-    const app = await context.newPage()
-    await app.goto(`http://localhost:${port}/app`)
-    const top = await context.newPage()
-    const frame = encodeURIComponent(`http://localhost:${port}/frame`)
-    await top.goto(`http://${topHost}:${port}/top?frame=${frame}`, { waitUntil: "load" })
-    await app.waitForTimeout(1000)
-    return await app.evaluate(() => ({
-      broadcastChannel: (window as unknown as { got: string[] }).got.length > 0,
-      localStorage: localStorage.getItem("k") !== null,
-    }))
+    return await reachedFromFrame(browser, server.port, topHost)
   } finally {
     await browser.close()
   }
 }
 
-/** The launch options the runner ends up with after global setup turns the option on. */
+/** The launch options global setup leaves in its own process, which `setup.ts` launches with. */
 async function partitioned(launchOptions: LaunchOptions): Promise<LaunchOptions> {
   const config = { projects: [{ use: { launchOptions } }] }
   const env = { ...process.env }
@@ -63,42 +40,74 @@ async function partitioned(launchOptions: LaunchOptions): Promise<LaunchOptions>
 }
 
 test("by default Playwright lets a cross-site frame reach the first-party tab", async () => {
-  assert.deepEqual(await reachedFromFrame({}, "127.0.0.1"), { broadcastChannel: true, localStorage: true })
+  assert.deepEqual(await reached({}, "127.0.0.1"), { broadcastChannel: true, localStorage: true })
 })
 
 test("with storage partitioning a cross-site frame reaches nothing", async () => {
-  assert.deepEqual(await reachedFromFrame(await partitioned({}), "127.0.0.1"), {
+  assert.deepEqual(await reached(await partitioned({}), "127.0.0.1"), {
     broadcastChannel: false,
     localStorage: false,
   })
 })
 
 test("with storage partitioning a same-site frame still reaches the tab", async () => {
-  assert.deepEqual(await reachedFromFrame(await partitioned({}), "localhost"), {
+  assert.deepEqual(await reached(await partitioned({}), "localhost"), {
     broadcastChannel: true,
     localStorage: true,
   })
 })
 
-test("a caller's own --disable-features is kept, in the one switch Chromium reads", () => {
+// Each test worker loads the config again, so this is the only check that the
+// option reaches the browser a test runs in.
+test("a Playwright run with the runner's config partitions the test worker's browser", () => {
+  const webRunner = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "storage-partitioning-"))
+  const cli = path.join(webRunner, "node_modules", "@playwright", "test", "cli.js")
+  const spec = "tests/fixtures/storagePartitioning/crossSite.spec.ts"
+  const run = spawnSync(process.execPath, [cli, "test", spec], {
+    cwd: webRunner,
+    env: {
+      ...process.env,
+      PATROL_WEB_STORAGE_PARTITIONING: "true",
+      PATROL_WEB_SMOKE_MODE: "true",
+      PATROL_WEB_HEADLESS: "true",
+      PATROL_TEST_REPORT_DIR: path.join(out, "report"),
+      PATROL_TEST_RESULTS_DIR: path.join(out, "results"),
+    },
+    encoding: "utf8",
+  })
+  assert.equal(run.status, 0, `playwright test failed:\n${run.stdout}\n${run.stderr}`)
+
+  const results = path.join(out, "report", "patrol-internal-results.json")
+  const { stats } = JSON.parse(fs.readFileSync(results, "utf8")) as { stats: { expected: number } }
+  assert.equal(stats.expected, 1)
+})
+
+test("a caller's own --disable-features is kept, in the one switch Chromium reads last", () => {
   const result = partitionedLaunchOptions(["--disable-features=A,ThirdPartyStoragePartitioning,B"], {
     args: ["--disable-features=C", "--mute-audio"],
     ignoreDefaultArgs: ["--enable-automation"],
   })
 
   assert.deepEqual(result.args, ["--mute-audio", "--disable-features=A,B,C"])
-  assert.deepEqual(result.ignoreDefaultArgs, [
-    "--enable-automation",
-    "--disable-features=A,ThirdPartyStoragePartitioning,B",
-  ])
+  assert.deepEqual(result.ignoreDefaultArgs, ["--enable-automation"])
 })
 
-test("with every default ignored, only the caller's features stay disabled", () => {
-  const result = partitionedLaunchOptions(["--disable-features=A,ThirdPartyStoragePartitioning"], {
-    args: ["--disable-features=C,ThirdPartyStoragePartitioning"],
-    ignoreDefaultArgs: true,
-  })
+test("Playwright's features stay enabled for a caller who ignores its switch", () => {
+  const playwright = "--disable-features=A,ThirdPartyStoragePartitioning"
+  for (const ignoreDefaultArgs of [true, [playwright]]) {
+    const result = partitionedLaunchOptions([playwright], {
+      args: ["--disable-features=C,ThirdPartyStoragePartitioning"],
+      ignoreDefaultArgs,
+    })
 
-  assert.deepEqual(result.args, ["--disable-features=C"])
-  assert.equal(result.ignoreDefaultArgs, true)
+    assert.deepEqual(result.args, ["--disable-features=C"])
+    assert.deepEqual(result.ignoreDefaultArgs, ignoreDefaultArgs)
+  }
+})
+
+test("a switch left with no features still overrides Playwright's", () => {
+  const result = partitionedLaunchOptions(["--disable-features=ThirdPartyStoragePartitioning"], {})
+
+  assert.deepEqual(result.args, ["--disable-features="])
 })

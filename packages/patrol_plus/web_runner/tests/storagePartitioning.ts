@@ -12,8 +12,9 @@ const isDisableFeatures = (arg: string) => arg.startsWith(DISABLE_FEATURES)
  * a real Chrome does. Playwright turns that off with its own
  * `--disable-features` switch (microsoft/playwright#32230).
  *
- * Chromium reads one `--disable-features` switch, so Playwright's is removed
- * and replaced by a single one holding its features and the caller's, without
+ * Chromium reads the last `--disable-features` switch, and the caller's
+ * arguments come after Playwright's, so one switch is appended holding
+ * Playwright's features and the caller's, without
  * `ThirdPartyStoragePartitioning`.
  *
  * `defaultArgs` are the arguments the installed Playwright launches Chromium
@@ -21,21 +22,22 @@ const isDisableFeatures = (arg: string) => arg.startsWith(DISABLE_FEATURES)
  */
 export function partitionedLaunchOptions(defaultArgs: string[], launchOptions: LaunchOptions): LaunchOptions {
   const { args = [], ignoreDefaultArgs } = launchOptions
-  // `true` drops every default, including Playwright's switch.
-  const ignoresAll = ignoreDefaultArgs === true
-  const replaced = ignoresAll ? [] : defaultArgs.filter(isDisableFeatures)
+  // A default the caller ignores is not on the command line to begin with.
+  const defaults = defaultArgs.filter(
+    arg => ignoreDefaultArgs !== true && !(Array.isArray(ignoreDefaultArgs) && ignoreDefaultArgs.includes(arg)),
+  )
+  const switches = [...defaults, ...args].filter(isDisableFeatures)
+  if (!switches.length) {
+    return launchOptions
+  }
 
-  const features = [...replaced, ...args.filter(isDisableFeatures)]
+  const features = switches
     .flatMap(arg => arg.slice(DISABLE_FEATURES.length).split(","))
     .filter(feature => feature !== "" && feature !== PARTITIONING)
 
-  const otherArgs = args.filter(arg => !isDisableFeatures(arg))
-  const ignored = Array.isArray(ignoreDefaultArgs) ? ignoreDefaultArgs : []
-
   return {
     ...launchOptions,
-    args: features.length ? [...otherArgs, DISABLE_FEATURES + [...new Set(features)].join(",")] : otherArgs,
-    ignoreDefaultArgs: ignoresAll ? true : [...ignored, ...replaced],
+    args: [...args.filter(arg => !isDisableFeatures(arg)), DISABLE_FEATURES + [...new Set(features)].join(",")],
   }
 }
 
@@ -65,6 +67,5 @@ export async function enableStoragePartitioning(config: FullConfig): Promise<voi
     const partitioned = partitionedLaunchOptions(defaultArgs, launchOptions)
     project.use.launchOptions = partitioned
     process.env.PATROL_WEB_BROWSER_ARGS = JSON.stringify(partitioned.args)
-    process.env.PATROL_WEB_IGNORE_DEFAULT_ARGS = JSON.stringify(partitioned.ignoreDefaultArgs)
   }
 }
