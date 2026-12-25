@@ -54,6 +54,7 @@ Fork point: 6c5bf17b8fd37ac96a44a8f796dbbfd218ca6e4c (upstream master, 2026-12-1
 - docs/documentation/other/agent-skills.mdx (notice in file)
 - docs/documentation/other/patrol-mcp.mdx (notice in file)
 - docs/documentation/other/patrol-vs-code-extension.mdx (notice in file)
+- docs/documentation/web.mdx (notice in file)
 - docs/documentation/write-your-first-test.mdx (notice in file)
 - docs/feature-guide/index.mdx (notice in file)
 - docs/feature-guide/meta.json (cannot carry a comment — listed here)
