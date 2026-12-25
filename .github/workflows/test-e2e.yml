@@ -208,6 +208,9 @@ jobs:
             exit 1
           fi
 
+      - name: Test the release guard
+        run: tool/release/should_prepare_test.sh
+
   analyze-native:
     runs-on: ubuntu-latest
     timeout-minutes: 10
