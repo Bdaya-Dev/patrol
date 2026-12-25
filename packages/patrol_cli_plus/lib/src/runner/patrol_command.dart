@@ -492,6 +492,48 @@ abstract class PatrolCommand extends Command<int> {
             'is set.',
         valueHelp: 'is unimplemented,UNIMPLEMENTED',
       )
+      ..addFlag(
+        'web-redact-artifacts',
+        defaultsTo: true,
+        help:
+            'Redact sensitive elements out of captured PIXELS — '
+            'screenshot and video frames. Always covers every '
+            'input[type="password"]; add more with --web-redact-selector. '
+            'Does NOT scrub a --web-trace: Playwright records action '
+            'arguments (e.g. a typed password) and DOM snapshots verbatim, '
+            'so a value typed into a redacted field can still appear in '
+            'the trace in plaintext even though every screenshot/video '
+            'masks it. Combining --web-trace with --web-auth-flow(-module) '
+            'logs a warning for this reason. Covers every page of the test '
+            'browser context, including pages and popups the test opens and '
+            'their iframes. '
+            'Limits: a modal <dialog> or popover shown in the top layer is '
+            'drawn above the mask; elements inside shadow roots are not '
+            'matched; and the mask is placed on the next animation frame, so '
+            'a page that paints a secret on its very first frame can show '
+            'it in that one video frame. On by default; use '
+            '--no-web-redact-artifacts to disable.',
+      )
+      ..addMultiOption(
+        'web-redact-selector',
+        // Each value is a JSON array, whose selectors can contain commas.
+        splitCommas: false,
+        help:
+            'JSON array of additional CSS selectors to redact out of '
+            'captured artifacts, beyond the built-in '
+            'input[type="password"]. Repeatable: the arrays of every use are '
+            'combined. Has no effect unless --web-redact-artifacts is also '
+            'set (the default).',
+        valueHelp: '\'["[data-sensitive]", "input[type=\\"tel\\"]"]\'',
+      )
+      ..addOption(
+        'web-redact-color',
+        help:
+            'CSS color for the redaction overlay. Must be fully opaque; '
+            'a translucent colour fails the run. Defaults to #FF00FF, '
+            "matching Playwright's own page.screenshot({ mask }) default.",
+        valueHelp: '#FF00FF',
+      )
       ..addOption(
         'web-auth-flow',
         help:
@@ -501,7 +543,8 @@ abstract class PatrolCommand extends Command<int> {
             'one continuous video. Required fields: loginUrlPattern, '
             'loginNameSelector, loginNameEnvVar, passwordSelector, '
             'passwordEnvVar, submitSelector, successUrlPattern. Optional: '
-            'triggerSelector, timeoutMs. Unset by default (no prelude runs — '
+            'triggerSelector, timeoutMs (per-step timeout in milliseconds, '
+            'default 30000; pass 0 to disable timeout). Unset by default (no prelude runs — '
             'the correct setting for mocked-mode runs against a fake auth '
             'service). Credential values are never placed in this spec — '
             'only the NAMES of environment variables that carry them.',

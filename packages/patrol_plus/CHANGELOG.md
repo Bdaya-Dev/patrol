@@ -1,6 +1,43 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_plus): a web auth flow with `timeoutMs: 0` and a `bootTestName` failed at once
+  with "did not resolve within 0ms". 0 now means no timeout, as it does for the rest of the flow.
+- **FEAT**(patrol_plus): on-by-default artifact secret redaction. Every
+  `input[type="password"]` plus any selector added via
+  `--web-redact-selector` is covered by a live, position-tracking DOM
+  overlay for the whole page lifetime, so it is masked in every captured
+  PIXEL artifact — screenshot (automatic or manual) and video frames —
+  not just one-off `page.screenshot({ mask })` calls, which have no
+  equivalent for video and don't exist at all for the automatic
+  on-failure screenshot. Works even when the real pixels are painted
+  onto a `<canvas>` (Flutter's CanvasKit renderer) rather than styled
+  DOM, since the overlay is drawn on top using the matched element's own
+  `getBoundingClientRect()` rather than relying on that element's own
+  visual rendering. Also covers the deployed-URL smoke path
+  (`--web-base-url` / `smokeTest.spec.ts`), so a signed-in smoke flow
+  driven by `--web-smoke-flow-module` gets the same masking as the normal
+  instrumented flow. Does NOT reach a `--web-trace` — Playwright records
+  action arguments and DOM snapshots verbatim, so a typed password can
+  still appear there in plaintext; combining `--web-trace` with
+  `--web-auth-flow`/`--web-auth-flow-module`/`--web-smoke-flow-module` now
+  logs a warning for this reason. Also fixed: an invalid
+  `--web-redact-selector` entry now fails the run loudly instead of
+  silently disabling masking for every selector, including the default
+  password one. The `--web-auth-flow` prelude also fills the password
+  without putting it into a Playwright step title, which the html report
+  would otherwise show as `Fill "<password>"`; a custom
+  `--web-auth-flow-module` or `--web-smoke-flow-module` that calls
+  `.fill()` on a secret still puts it there. Verified with a real-screenshot, real-pixel test
+  (`sensitiveRedaction.browser.test.ts`) against a password input, a
+  displayed-text secret, and a canvas-painted secret. On by default;
+  disable with `--no-web-redact-artifacts`. New file:
+  `web_runner/tests/sensitiveRedaction.ts`. The overlay covers every page
+  of the test's browser context and their iframes, including pages and popups
+  the test opens and the attached Chrome of `patrol develop`, and `--web-redact-color` must
+  be fully opaque. Not covered: the browser's top layer (a modal `<dialog>`
+  or popover is drawn above the mask), elements inside shadow roots, and a
+  secret painted on a page's very first frame.
 - **FIX**(patrol_plus): a Dart test that failed outside `FlutterError.onError` (a timeout, an
   error in `setUp`, an error reported after the test body completed) reached the native runner
   with no details: Android printed `Dart test failed: <name>` followed by `null`, and iOS

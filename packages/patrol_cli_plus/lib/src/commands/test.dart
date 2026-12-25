@@ -1,5 +1,7 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io' as io;
 
 import 'package:glob/glob.dart';
 import 'package:meta/meta.dart';
@@ -480,6 +482,11 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       // in web_runner + web_test_backend PATROL_WEB_ERROR_* env forwarding).
       errorDetection: boolArg('web-error-detection'),
       errorAllow: stringArg('web-error-allow'),
+      redactArtifacts: boolArg('web-redact-artifacts'),
+      redactSelectors: mergeRedactSelectorArgs(
+        stringsArg('web-redact-selector'),
+      ),
+      redactColor: stringArg('web-redact-color'),
       // Auto-enables CanvasKit semantics on every page before its test body
       // runs (see canvasKitSemantics.ts in web_runner). On by default; set
       // to false via --no-web-auto-semantics.
@@ -503,6 +510,45 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       webBaseUrl: webBaseUrl,
       webSmokeFlowModule: stringArg('web-smoke-flow-module'),
     );
+
+    // SECURITY: redaction only covers captured PIXELS (screenshot/video);
+    // Playwright's trace records action arguments and DOM snapshots
+    // verbatim, so a password typed during --web-auth-flow(-module) --
+    // or during a --web-smoke-flow-module run against a real, often
+    // signed-in deployed URL -- can still land in a --web-trace in
+    // plaintext even though the same screenshot/video is correctly masked.
+    // Warn loudly rather than silently ship an artifact that
+    // claims-by-omission to be safe -- narrowing the --web-redact-artifacts
+    // help text alone is easy to miss.
+    if (shouldWarnTraceAuthFlowCombo(
+      trace: webOpts.trace,
+      authFlow: webOpts.authFlow,
+      authFlowModule: webOpts.authFlowModule,
+      smokeFlowModule: webOpts.webSmokeFlowModule,
+      environment: io.Platform.environment,
+    )) {
+      _logger.warn(
+        '--web-trace is combined with --web-auth-flow(-module) or '
+        '--web-smoke-flow-module: the resulting trace will contain any '
+        'password typed during that flow in PLAINTEXT (Playwright records '
+        'action arguments and DOM snapshots verbatim -- '
+        '--web-redact-artifacts only masks pixels in screenshots/video). '
+        'Handle this trace file accordingly.',
+      );
+    }
+    if (shouldWarnCustomFlowFillSteps(
+      authFlowModule: webOpts.authFlowModule,
+      smokeFlowModule: webOpts.webSmokeFlowModule,
+      environment: io.Platform.environment,
+    )) {
+      _logger.warn(
+        'A custom --web-auth-flow-module or --web-smoke-flow-module that types '
+        "a secret with Playwright's locator.fill() puts it in the html "
+        'report in plain text: every fill is a step titled Fill "<value>". '
+        'Set secret values from inside the page instead (see fillSecret in '
+        'web_runner/tests/authFlows/fillSecret.ts).',
+      );
+    }
 
     // No need to build web app for testing. It's done in the execute method.
     if (device.targetPlatform != TargetPlatform.web) {
@@ -809,3 +855,129 @@ Future<bool> runThenUninstall(
   }
   return allPassed;
 }
+
+/// Whether a REAL `--web-trace` (i.e. not explicitly `off`, the default
+/// meaning "no trace is produced at all") is combined with a mechanism that
+/// types or otherwise handles a real secret on the page -- `--web-auth-flow`,
+/// `--web-auth-flow-module`, or `--web-smoke-flow-module` -- the case where
+/// `--web-redact-artifacts`'s pixel-only masking does not reach a secret
+/// that Playwright's own trace still records verbatim. Extracted as a pure
+/// function because [TestCommand] has no existing unit-test harness (it is
+/// the one command with no `test/commands/test_command_test.dart`, and
+/// building a full mocktail harness for it is out of scope for this one
+/// warning condition).
+///
+/// `trace == 'off'` must NOT warn: `off` is one of `--web-trace`'s own
+/// allowed values (`patrol_command.dart`'s `allowed: ['off', 'on',
+/// 'only-on-failure', 'on-first-failure']`) and means no trace file is
+/// produced at all, so there is nothing for a secret to leak into.
+///
+/// Each value is the flag, or else the `PATROL_WEB_*` variable already set in
+/// [environment], which the web runner inherits when the flag is absent (see
+/// [effectiveWebSetting]).
+@visibleForTesting
+bool shouldWarnTraceAuthFlowCombo({
+  required String? trace,
+  required String? authFlow,
+  required String? authFlowModule,
+  String? smokeFlowModule,
+  Map<String, String> environment = const {},
+}) {
+  final effectiveTrace = effectiveWebSetting(
+    trace,
+    'PATROL_WEB_TRACE',
+    environment,
+  );
+  return effectiveTrace != null &&
+      effectiveTrace != 'off' &&
+      (effectiveWebSetting(authFlow, 'PATROL_WEB_AUTH_FLOW', environment) !=
+              null ||
+          effectiveWebSetting(
+                authFlowModule,
+                'PATROL_WEB_AUTH_FLOW_MODULE',
+                environment,
+              ) !=
+              null ||
+          effectiveWebSetting(
+                smokeFlowModule,
+                'PATROL_WEB_SMOKE_FLOW_MODULE',
+                environment,
+              ) !=
+              null);
+}
+
+/// The value the web runner ends up with for a setting it reads from
+/// [envKey]: the [flag] when given, since the CLI then sets the variable;
+/// otherwise the variable as already set in [environment], which the
+/// Playwright process inherits. An empty variable counts as unset.
+@visibleForTesting
+String? effectiveWebSetting(
+  String? flag,
+  String envKey,
+  Map<String, String> environment,
+) {
+  if (flag != null) {
+    return flag;
+  }
+  final inherited = environment[envKey];
+  return inherited == null || inherited.isEmpty ? null : inherited;
+}
+
+/// Combines every `--web-redact-selector` value into the single JSON array the
+/// web runner reads from `PATROL_WEB_REDACT_SELECTORS`.
+///
+/// The flag is repeatable. When it was a single-value option, a second use
+/// replaced the first without a warning, so `--web-redact-selector '["#iban"]'
+/// --web-redact-selector '["#cvv"]'` masked only `#cvv`. Returns null when the
+/// flag was not given. Throws a [FormatException] naming the bad value when one
+/// is not a JSON array of strings, so a typo fails the run instead of leaving
+/// a secret unmasked.
+@visibleForTesting
+String? mergeRedactSelectorArgs(List<String> values) {
+  if (values.isEmpty) {
+    return null;
+  }
+  final selectors = <String>[];
+  for (final value in values) {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(value);
+    } on FormatException {
+      throw FormatException(
+        '--web-redact-selector must be a JSON array of CSS selectors, '
+        'got: $value',
+      );
+    }
+    if (decoded is! List || decoded.any((selector) => selector is! String)) {
+      throw FormatException(
+        '--web-redact-selector must be a JSON array of CSS selectors, '
+        'got: $value',
+      );
+    }
+    selectors.addAll(decoded.cast<String>());
+  }
+  return jsonEncode(selectors);
+}
+
+/// Whether `patrol test` should warn that a custom auth or smoke flow module
+/// may leak secrets into the html report through `locator.fill()` step
+/// titles. The built-in `--web-auth-flow` prelude fills its password without
+/// one, so it does not trigger the warning.
+@visibleForTesting
+bool shouldWarnCustomFlowFillSteps({
+  required String? authFlowModule,
+  required String? smokeFlowModule,
+  Map<String, String> environment = const {},
+}) =>
+    effectiveWebSetting(
+          authFlowModule,
+          'PATROL_WEB_AUTH_FLOW_MODULE',
+          environment,
+        ) !=
+        null ||
+    effectiveWebSetting(
+          smokeFlowModule,
+          'PATROL_WEB_SMOKE_FLOW_MODULE',
+          environment,
+        ) !=
+        null;

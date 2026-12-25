@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:patrol_cli_plus/src/coverage/service_extension_wait.dart';
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart';
@@ -99,16 +100,25 @@ void main() {
       // test it appears well after the old deadline. Nothing may give up early.
       final source = _FakeSource();
       var done = false;
-      final wait = waitForServiceExtension(
-        source,
-        extension: _ready,
-      ).whenComplete(() => done = true);
+      late Future<String?> wait;
 
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      expect(done, isFalse);
-      source.events.add(
-        const ServiceExtensionAdded(isolateId: 'isolates/3', extension: _ready),
-      );
+      fakeAsync((async) {
+        wait = waitForServiceExtension(
+          source,
+          extension: _ready,
+        ).whenComplete(() => done = true);
+
+        async.elapse(const Duration(minutes: 20));
+        expect(done, isFalse);
+        source.events.add(
+          const ServiceExtensionAdded(
+            isolateId: 'isolates/3',
+            extension: _ready,
+          ),
+        );
+        async.flushMicrotasks();
+      });
+
       expect(await wait, 'isolates/3');
     });
 
@@ -135,26 +145,38 @@ void main() {
       );
     });
 
+    // On a fake clock: with real delays, a loaded machine could deliver the
+    // event before the third lookup, which ends the retries early.
     test(
       'retries a failing lookup, then still resolves from the event',
       () async {
         final source = _FakeSource()..lookupFailuresLeft = 5;
-        final wait = waitForServiceExtension(
-          source,
-          extension: _ready,
-          lookupRetryDelay: const Duration(milliseconds: 5),
-        );
+        late Future<String?> wait;
 
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        source.events.add(
-          const ServiceExtensionAdded(
-            isolateId: 'isolates/4',
-            extension: _ready,
-          ),
-        );
+        fakeAsync((async) {
+          wait = waitForServiceExtension(source, extension: _ready);
+          async.flushMicrotasks();
+          expect(source.lookups, 1);
+          async.elapse(const Duration(milliseconds: 499));
+          expect(source.lookups, 1, reason: 'waits the 500 ms retry delay');
+          async.elapse(const Duration(milliseconds: 1));
+          expect(source.lookups, 2);
+          async.elapse(const Duration(milliseconds: 500));
+          expect(source.lookups, 3);
+          async.elapse(const Duration(minutes: 1));
+          expect(source.lookups, 3, reason: 'bounded retries, no polling loop');
 
+          source.events.add(
+            const ServiceExtensionAdded(
+              isolateId: 'isolates/4',
+              extension: _ready,
+            ),
+          );
+          async.flushMicrotasks();
+        });
+
+        // Cancelling the subscription finishes on a real microtask.
         expect(await wait, 'isolates/4');
-        expect(source.lookups, 3, reason: 'bounded retries, no polling loop');
       },
     );
 

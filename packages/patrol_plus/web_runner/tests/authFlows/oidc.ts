@@ -1,5 +1,6 @@
 import type { Page } from "playwright"
 import { logger } from "../logger.ts"
+import { fillSecret } from "./fillSecret.ts"
 
 /**
  * F-A — cross-origin auth prelude (patrol-visual-review-overhaul-DESIGN.md
@@ -107,7 +108,7 @@ export type AuthFlowSpec = {
   submitSelector: string
   /** Regex source tested against `page.url()` confirming the redirect landed back on the app origin. */
   successUrlPattern: string
-  /** Per-step timeout in milliseconds. Defaults to 30000. */
+  /** Per-step timeout in milliseconds. Defaults to 30000. Pass `0` to disable timeout. */
   timeoutMs?: number
 }
 
@@ -253,13 +254,16 @@ export async function runAuthFlow(page: Page, spec: AuthFlowSpec): Promise<void>
       async name => await window.__patrol__runTest!(name),
       bootTestName,
     )
+    // A timeout of 0 means no limit, as for every Playwright action below.
+    let timer: ReturnType<typeof setTimeout> | undefined
     const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(
+      if (timeout === 0) return
+      timer = setTimeout(
         () => reject(new Error(`Auth flow boot test "${bootTestName}" did not resolve within ${timeout}ms`)),
         timeout,
       )
     })
-    const bootResult = await Promise.race([bootPromise, timeoutPromise])
+    const bootResult = await Promise.race([bootPromise, timeoutPromise]).finally(() => clearTimeout(timer))
     if (bootResult?.result === "failure") {
       throw new Error(
         `Auth flow boot test "${spec.bootTestName}" failed before the trigger could be clicked: ` +
@@ -286,7 +290,9 @@ export async function runAuthFlow(page: Page, spec: AuthFlowSpec): Promise<void>
   }
   // Playwright locator actions auto-wait for the target to appear, so no
   // separate wait is needed here for a two-step IdP's password page to load.
-  await page.locator(spec.passwordSelector).first().fill(password, { timeout })
+  // Not .fill(): its step title would carry the password into the html
+  // report. See fillSecret.
+  await fillSecret(page.locator(spec.passwordSelector).first(), password, { timeout })
   await page.locator(spec.submitSelector).first().click({ timeout })
 
   logger.info("Auth flow: waiting to return to the app origin (pattern: %s)", spec.successUrlPattern)
