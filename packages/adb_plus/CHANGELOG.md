@@ -1,5 +1,5 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
-## 5.1.1
+## 5.2.0
 
  - **FIX**(adb_plus,patrol_cli_plus): on Linux, also kill what adb left behind when it exited. ([478d1e0c](https://github.com/Bdaya-Dev/patrol/commit/478d1e0cb6759bf041b7c8dd0811c7748ba753cb))
  - **FIX**(adb_plus): don't report a tree kill once adb has exited. ([34e13e3a](https://github.com/Bdaya-Dev/patrol/commit/34e13e3a97f1d4ef98a55f46bcdc1dc904b67049))
@@ -13,6 +13,7 @@
  - **FIX**(adb_plus,patrol_cli_plus): kill timed-out service checks, warn on pre-run uninstall. ([0ee16f8f](https://github.com/Bdaya-Dev/patrol/commit/0ee16f8fe3d11618b9cd406ad1f8811ad9bf67e6))
  - **FIX**(adb_plus,patrol_cli_plus): don't fail a green run on a hung uninstall check. ([45246b2a](https://github.com/Bdaya-Dev/patrol/commit/45246b2a1f76a14cd3485a1afb94eb7f3bee5797))
 
+- Also ships the upstream adb change listed under 0.6.2 below. It reaches adb_plus for the first time in this release.
 - **FIX**(adb_plus): `Adb.uninstall` could wait forever when `adb uninstall` never returned. It
   now kills the command and throws `AdbTimeout` after 2 minutes.
 - **FIX**(adb_plus): `Adb.install` had the same problem. It now kills `adb install` and throws

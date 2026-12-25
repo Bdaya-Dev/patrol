@@ -1,5 +1,12 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
-## 5.8.0
+## 6.0.0
+
+- **BREAKING**(patrol_cli_plus): with `--web-reporter json` or `junit`, the reports are now
+  written next to the html report folder instead of inside it. The html reporter clears its own
+  folder when it finishes, which used to delete them.
+  Migration: `<report-dir>/results.json` is now `<report-dir>-machine-reports/results.json`, and
+  `<report-dir>/results.xml` is now `<report-dir>-machine-reports/results.xml`. With the default
+  report folder, read `playwright-report-machine-reports/` instead of `playwright-report/`.
 
  - **FIX**(adb_plus,patrol_cli_plus): on Linux, also kill what adb left behind when it exited. ([478d1e0c](https://github.com/Bdaya-Dev/patrol/commit/478d1e0cb6759bf041b7c8dd0811c7748ba753cb))
  - **FIX**(adb_plus): say when only adb could be killed, and list the new export. ([9b069c7a](https://github.com/Bdaya-Dev/patrol/commit/9b069c7acf32e2420250c7bed4c9e1710893b03f))
@@ -29,6 +36,7 @@
  - **FEAT**(patrol_plus,patrol_cli_plus): on-by-default artifact secret redaction. ([c56de2f2](https://github.com/Bdaya-Dev/patrol/commit/c56de2f2582dda0a23e943cf8076b208c6b54aca))
  - **DOCS**(patrol_cli_plus): say what the log stream predicate saves and what it doesn't. ([12d474fd](https://github.com/Bdaya-Dev/patrol/commit/12d474fd056757dcc35c73102f9b925ca4473f3a))
 
+- Also ships the upstream Patrol CLI changes listed under 4.8.0, 4.9.0 and 4.10.0 below, including the new `coverage pull` command. They reach patrol_cli_plus for the first time in this release. 4.8.0 renames every native test that experimental build-time test discovery generates; regenerate saved shard lists, native test filters and dashboard mappings.
 - **FIX**(patrol_cli_plus): on an iOS simulator, `patrol_plus test` and `develop` piped the
   simulator's whole unified log (`log stream` with no predicate, 2,000+ lines a second on a CI
   runner) into patrol to find its `PATROL_LOG` entries. On a loaded CI host the stream dropped
@@ -51,9 +59,7 @@
 - **FEAT**(patrol_cli_plus): add `--web-redact-artifacts` (default on;
   disable with `--no-web-redact-artifacts`), `--web-redact-selector`
   (a JSON array; repeat the flag and the arrays are combined), and
-  `--web-redact-color`. See `patrol_plus`'s
-  matching Unreleased entry for what artifact secret redaction does and
-  why.
+  `--web-redact-color`. See the matching entry in `patrol_plus`'s changelog for this release for what artifact secret redaction does and why.
 - **FIX**(patrol_cli_plus): `--web-report-dir` with a trailing `/` or `\` put the json and
   junit reports inside the html report folder (`/ci/report/-machine-reports`), and the html
   reporter clears that folder when it finishes. Trailing separators are now dropped, so the
@@ -71,16 +77,10 @@
 - **FIX**(patrol_cli_plus): fix #61 — derive the web test summary and
   pass/fail decision from Playwright's own ground-truth JSON reporter
   output (`stats.{expected,unexpected,flaky,skipped}`) instead of
-  `PATROL_LOG`-derived counts alone. See `patrol_plus`'s matching Unreleased
-  entry for the full rationale and live repro.
+  `PATROL_LOG`-derived counts alone. See the matching entry in `patrol_plus`'s changelog for this release for the full rationale and live repro.
 - **FIX**(patrol_cli_plus): a relative `--web-results-dir` or `--web-report-dir` now resolves
   against the directory you run `patrol_plus test` from. Before, Playwright resolved it against
   its own `web_runner/` directory inside the pub cache.
-- **BREAKING**(patrol_cli_plus): with `--web-reporter json` or `junit`, the reports are now
-  written to `<report-dir>-machine-reports/results.json` and `results.xml` (by default
-  `playwright-report-machine-reports/`), next to the html report folder instead of inside it.
-  The html reporter clears its own folder when it finishes, which used to delete them. Point any
-  CI step that collects `playwright-report/results.xml` at the new path.
 - **FIX**(patrol_cli_plus): `npm install` in the web runner is skipped when its
   `package-lock.json` is unchanged since the last successful install.
   `npx playwright install chromium` still runs every time; it returns at once when the browser
@@ -117,11 +117,11 @@
   runs directly against the given, already-deployed URL instead; mutually
   exclusive with `--coverage` (there is no local build to source-map).
   `--web-smoke-flow-module` names a Node/TS module driving app-specific
-  assertions against it. See `patrol_plus`'s Unreleased entry for the full
+  assertions against it. See `patrol_plus`'s 5.8.0 entry for the full
   rationale and the new `tests/smokeTest.spec.ts` web-runner spec this
   selects instead of the normal, Patrol-instrumented one.
 - **FEAT**(patrol_cli_plus): add `--web-auto-semantics` (default on; disable
-  with `--no-web-auto-semantics`) — see `patrol_plus`'s matching Unreleased
+  with `--no-web-auto-semantics`) — see `patrol_plus`'s matching 5.8.0
   entry for what it does and why.
 
 ## 5.6.0

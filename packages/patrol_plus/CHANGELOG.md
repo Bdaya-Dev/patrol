@@ -1,5 +1,12 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
-## 5.9.0
+## 6.0.0
+
+- **BREAKING**(patrol_plus): the web runner writes the json and junit reports to
+  `<report-dir>-machine-reports/` instead of inside the html report folder, which the html
+  reporter clears when it finishes.
+  Migration: `<report-dir>/results.json` is now `<report-dir>-machine-reports/results.json`, and
+  `<report-dir>/results.xml` is now `<report-dir>-machine-reports/results.xml`. With the default
+  report folder, read `playwright-report-machine-reports/` instead of `playwright-report/`.
 
  - **FIX**(patrol_plus): clear the boot test timer, and document a timeout of 0. ([700be075](https://github.com/Bdaya-Dev/patrol/commit/700be07525b7294693126fcbb04b704070d4aba5))
  - **FIX**(patrol_plus): treat a web auth flow timeout of 0 as no timeout. ([10d05fde](https://github.com/Bdaya-Dev/patrol/commit/10d05fdee447dead49811c97f4ebbc41c9ab7bc4))
@@ -27,6 +34,7 @@
  - **DOCS**(patrol_plus): changelog for the boot test timeout of 0. ([e4b4fe01](https://github.com/Bdaya-Dev/patrol/commit/e4b4fe01abac386da147081ae6fcef7bf0e3df0c))
  - **DOCS**(patrol_plus): changelog for the web semantics and coverage directory fixes. ([3cd4ada0](https://github.com/Bdaya-Dev/patrol/commit/3cd4ada05db28cc018d63a1613397eb5fda6c330))
 
+- Also ships the upstream Patrol changes listed under 4.10.0, 4.11.0 and 4.12.0 below. They reach patrol_plus for the first time in this release.
 - **FIX**(patrol_plus): a web auth flow with `timeoutMs: 0` and a `bootTestName` failed at once
   with "did not resolve within 0ms". 0 now means no timeout, as it does for the rest of the flow.
 - **FEAT**(patrol_plus): on-by-default artifact secret redaction. Every
@@ -98,9 +106,6 @@
   completes (logging success) followed by a throwing `test.afterEach`
   reports Playwright's `stats.unexpected: 1`, which a `PATROL_LOG`-only
   reader would have missed entirely.
-- **BREAKING**(patrol_plus): the web runner writes the json and junit reports to
-  `<report-dir>-machine-reports/` instead of inside the html report folder, which the html
-  reporter clears when it finishes. See patrol_cli_plus's entry for the paths.
 - **FIX**(patrol_plus): apps that build with Swift Package Manager failed to resolve packages
   with `product 'patrol-plus' required by package 'fluttergeneratedpluginswiftpackage' ... not
   found in package 'patrol_plus'`, because Flutter links a plugin's SwiftPM product by its

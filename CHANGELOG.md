@@ -11,25 +11,18 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 Packages with breaking changes:
 
- - There are no breaking changes in this release.
+ - [`patrol_cli_plus` - `v6.0.0`](#patrol_cli_plus---v600)
+ - [`patrol_plus` - `v6.0.0`](#patrol_plus---v600)
 
 Packages with other changes:
 
- - [`adb_plus` - `v5.1.1`](#adb_plus---v511)
- - [`patrol_cli_plus` - `v5.8.0`](#patrol_cli_plus---v580)
+ - [`adb_plus` - `v5.2.0`](#adb_plus---v520)
  - [`patrol_log_plus` - `v5.1.1`](#patrol_log_plus---v511)
- - [`patrol_plus` - `v5.9.0`](#patrol_plus---v590)
- - [`patrol_finders_plus` - `v5.1.1`](#patrol_finders_plus---v511)
-
-Packages with dependency updates only:
-
-> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
-
- - `patrol_finders_plus` - `v5.1.1`
+ - [`patrol_finders_plus` - `v5.2.0`](#patrol_finders_plus---v520)
 
 ---
 
-#### `adb_plus` - `v5.1.1`
+#### `adb_plus` - `v5.2.0`
 
  - **FIX**(adb_plus,patrol_cli_plus): on Linux, also kill what adb left behind when it exited. ([478d1e0c](https://github.com/Bdaya-Dev/patrol/commit/478d1e0cb6759bf041b7c8dd0811c7748ba753cb))
  - **FIX**(adb_plus): don't report a tree kill once adb has exited. ([34e13e3a](https://github.com/Bdaya-Dev/patrol/commit/34e13e3a97f1d4ef98a55f46bcdc1dc904b67049))
@@ -43,7 +36,7 @@ Packages with dependency updates only:
  - **FIX**(adb_plus,patrol_cli_plus): kill timed-out service checks, warn on pre-run uninstall. ([0ee16f8f](https://github.com/Bdaya-Dev/patrol/commit/0ee16f8fe3d11618b9cd406ad1f8811ad9bf67e6))
  - **FIX**(adb_plus,patrol_cli_plus): don't fail a green run on a hung uninstall check. ([45246b2a](https://github.com/Bdaya-Dev/patrol/commit/45246b2a1f76a14cd3485a1afb94eb7f3bee5797))
 
-#### `patrol_cli_plus` - `v5.8.0`
+#### `patrol_cli_plus` - `v6.0.0`
 
  - **FIX**(adb_plus,patrol_cli_plus): on Linux, also kill what adb left behind when it exited. ([478d1e0c](https://github.com/Bdaya-Dev/patrol/commit/478d1e0cb6759bf041b7c8dd0811c7748ba753cb))
  - **FIX**(adb_plus): say when only adb could be killed, and list the new export. ([9b069c7a](https://github.com/Bdaya-Dev/patrol/commit/9b069c7acf32e2420250c7bed4c9e1710893b03f))
@@ -73,11 +66,15 @@ Packages with dependency updates only:
  - **FEAT**(patrol_plus,patrol_cli_plus): on-by-default artifact secret redaction. ([c56de2f2](https://github.com/Bdaya-Dev/patrol/commit/c56de2f2582dda0a23e943cf8076b208c6b54aca))
  - **DOCS**(patrol_cli_plus): say what the log stream predicate saves and what it doesn't. ([12d474fd](https://github.com/Bdaya-Dev/patrol/commit/12d474fd056757dcc35c73102f9b925ca4473f3a))
 
+#### `patrol_finders_plus` - `v5.2.0`
+
+ - Ships the upstream changes listed under 3.7.0 and 3.7.1 in the package changelog.
+
 #### `patrol_log_plus` - `v5.1.1`
 
  - **FIX**: adapt fork code to the upstream sync. ([03a236ff](https://github.com/Bdaya-Dev/patrol/commit/03a236ff1adad0a22cd086b5febc30dd2f478ebf))
 
-#### `patrol_plus` - `v5.9.0`
+#### `patrol_plus` - `v6.0.0`
 
  - **FIX**(patrol_plus): clear the boot test timer, and document a timeout of 0. ([700be075](https://github.com/Bdaya-Dev/patrol/commit/700be07525b7294693126fcbb04b704070d4aba5))
  - **FIX**(patrol_plus): treat a web auth flow timeout of 0 as no timeout. ([10d05fde](https://github.com/Bdaya-Dev/patrol/commit/10d05fdee447dead49811c97f4ebbc41c9ab7bc4))
