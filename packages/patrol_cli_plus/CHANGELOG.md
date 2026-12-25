@@ -1,6 +1,9 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_cli_plus): `adb install` of prebuilt APKs, in `test-without-building` and the
+  `--use-prebuilt-apks` runs, could wait forever. It is now killed after 10 minutes, with a
+  message saying whether `adb` was still running and what `adb devices -l` reports.
 - **FIX**(patrol_cli_plus): `patrol_plus test` exited 1 after a green run when the uninstall
   after the tests failed (for example `AdbTimeout: The package service on emulator-5554 was not
   ready after 120 s`), and in `patrol_plus develop` that error replaced the error of a failed

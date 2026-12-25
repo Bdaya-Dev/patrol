@@ -1,11 +1,27 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(adb_plus): `Adb.uninstall` could wait forever when `adb uninstall` never returned. It
+  now kills the command and throws `AdbTimeout` after 2 minutes.
+- **FIX**(adb_plus): `Adb.install` had the same problem. It now kills `adb install` and throws
+  `AdbTimeout` after 10 minutes, which leaves room to copy and install a large APK. The
+  stopped command throws `AdbCommandTimeout`, an `AdbTimeout` with the arguments, the limit and
+  whether `adb` was still running. For an install or uninstall it also carries what
+  `adb devices -l` reports. The processes `adb` started are killed with it, except an adb
+  server, which other commands use. On Linux they are found even after `adb` has exited.
+  Elsewhere they can't be then, or when `ps` or `taskkill` can't be run: a warning says so and
+  `treeKill` is false.
+- **FIX**(adb_plus): `package:adb_plus/adb.dart` now exports `AdbInternals`, with the
+  `ProcessStarter`, `ToolRunner` and `MarkedProcessFinder` types, so callers can apply the same limits to an `adb` they
+  start themselves.
+- **FIX**(adb_plus): the `adb` probe and `adb start-server` that run before every command had
+  no working limit: a hung probe blocked forever, and each abandoned `start-server` stayed
+  running. Both are now killed when their 10 s run out.
 - **FIX**(adb_plus): `Adb.uninstall` and the other calls that wait for the `package` or
-  `activity` service could wait the full 2 minutes and throw `AdbTimeout` on a healthy device.
+  `activity` service could hang on a healthy device: forever in 5.1.0, which had no time limit.
   The check ran `adb shell service list`, which calls into every registered service, so one
   service that didn't answer hung it, and that first call used the whole timeout. The check now
-  runs `service check <name>`, which asks only about that service, and a call that hasn't
+  runs `service check <name>`, which asks only about that service, and a check that hasn't
   answered after 10 s is killed and retried. `adb` is started directly, without a shell, so
   the kill reaches it and a hung check no longer outlives the CLI.
 - Replace `custom_lint` with `leancode_lint` 28, which runs as an analyzer plugin, and fix the new lint warnings. No behavior changes. (#3523)
