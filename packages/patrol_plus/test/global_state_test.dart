@@ -10,9 +10,9 @@ import 'package:patrol_plus/src/global_state.dart'
         isCurrentTestPassing,
         isCurrentTestSkipped,
         isRunnable,
-        recordSkipReason,
         lastRunnableEntryName,
         maxFailureDetailsLength,
+        recordSkipReason,
         truncateFailureDetails;
 import 'package:test_api/src/backend/group.dart';
 import 'package:test_api/src/backend/invoker.dart' show LocalTest;

@@ -5,8 +5,9 @@
   reported as passed on every platform: package:test counts a skip as passing, and that is what
   Patrol reported. It is now reported as skipped: XCTSkip on iOS and macOS (the `.xcresult`
   records it as Skipped), a failed assumption on Android, a skip in the desktop `Results:` line
-  and in Playwright, and `⏩` in patrol's own summary. A CI gate that fails on unexpected skips will
-  now see these tests.
+  and in Playwright, and `⏩` in patrol's own summary, which counts it once (patrol_log_plus closes
+  the started test with the skip). The reason given to `markTestSkipped()` is the skip message on
+  every platform. A CI gate that fails on unexpected skips will now see these tests.
 - **FIX**(patrol_plus): a web auth flow with `timeoutMs: 0` and a `bootTestName` failed at once
   with "did not resolve within 0ms". 0 now means no timeout, as it does for the rest of the flow.
 - **FEAT**(patrol_plus): on-by-default artifact secret redaction. Every

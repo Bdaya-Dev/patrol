@@ -210,6 +210,26 @@ class PatrolLogReader {
 
     _streamSubscription = _controller.stream.listen((entry) {
       switch (entry) {
+        // A test that skipped itself while running (markTestSkipped) already
+        // logged `start`; its `skip` closes that test like a result would.
+        case TestEntry()
+            when entry.status == TestEntryStatus.skip &&
+                _hasOpenSingleEntry(entry.name):
+          final singleEntry = _takeOpenSingleEntry(entry.name)!
+            ..closeTest(entry);
+          if (!showFlutterLogs && clearTestSteps) {
+            final lifecycleLine = hideTestLifecycle ? 0 : 1;
+            _clearLines(stepsCounter + logsCounter + lifecycleLine);
+          }
+          if (!hideTestLifecycle) {
+            final executionTime = singleEntry.executionTime.inSeconds;
+            log(
+              '${entry.pretty()} '
+              '${AnsiCodes.gray}(${executionTime}s)${AnsiCodes.reset}',
+            );
+          }
+          stepsCounter = 0;
+          logsCounter = 0;
         case TestEntry()
             when entry.status == TestEntryStatus.skip ||
                 entry.status == TestEntryStatus.start:
@@ -299,6 +319,9 @@ class PatrolLogReader {
     }
     return null;
   }
+
+  bool _hasOpenSingleEntry(String testName) =>
+      _openEntriesByName[_normalizeTestName(testName)]?.isNotEmpty ?? false;
 
   PatrolSingleTestEntry? _takeOpenSingleEntry(String testName) {
     final normalizedTestName = _normalizeTestName(testName);

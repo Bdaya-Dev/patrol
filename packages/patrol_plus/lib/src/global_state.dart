@@ -20,6 +20,12 @@ import 'package:test_api/src/backend/invoker.dart';
 /// We need [LiveTest] to check test hierarchy.
 // ignore: implementation_imports
 import 'package:test_api/src/backend/live_test.dart';
+
+/// We need [MessageType] to read the reason a test gives for skipping itself.
+// ignore: implementation_imports
+import 'package:test_api/src/backend/message.dart' show MessageType;
+
+/// We need [Result] to tell a skipped test from a passing one.
 // ignore: implementation_imports
 import 'package:test_api/src/backend/state.dart' show Result;
 
@@ -78,6 +84,22 @@ bool get isCurrentTestPassing {
 bool get isCurrentTestSkipped {
   return Invoker.current!.liveTest.state.result == Result.skipped;
 }
+
+final _skipReasons = Expando<String>('skip reason');
+
+/// Starts keeping the reason the current test gives `markTestSkipped()`, for
+/// [currentTestSkipReason]. package:test only emits it as a message, so it has
+/// to be caught as the test runs.
+void recordSkipReason() {
+  final liveTest = Invoker.current!.liveTest;
+  liveTest.onMessage
+      .where((message) => message.type == MessageType.skip)
+      .listen((message) => _skipReasons[liveTest] = message.text);
+}
+
+/// The reason the current test gave `markTestSkipped()`, if it skipped itself
+/// after [recordSkipReason] was called.
+String? get currentTestSkipReason => _skipReasons[Invoker.current!.liveTest];
 
 LiveTest? _failureReportedFor;
 

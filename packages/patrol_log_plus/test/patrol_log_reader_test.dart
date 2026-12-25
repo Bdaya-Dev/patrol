@@ -500,23 +500,30 @@ void main() {
         );
       });
 
-      test('still drops unmatched lines when showFlutterLogs is false (default, unchanged)', () {
-        final captured = <String>[];
-        _buildReader(capturedLogs: captured)
-            .parse('TimeoutError: locator.click: Timeout 30000ms exceeded');
+      test(
+        'still drops unmatched lines when showFlutterLogs is false (default, unchanged)',
+        () {
+          final captured = <String>[];
+          _buildReader(
+            capturedLogs: captured,
+          ).parse('TimeoutError: locator.click: Timeout 30000ms exceeded');
 
-        expect(captured, isEmpty);
-      });
+          expect(captured, isEmpty);
+        },
+      );
 
-      test('still routes known-prefixed lines to their own parser, not the passthrough', () {
-        final captured = <String>[];
-        _buildReader(
-          capturedLogs: captured,
-          showFlutterLogs: true,
-        ).parse('Playwright: hello from the browser console');
+      test(
+        'still routes known-prefixed lines to their own parser, not the passthrough',
+        () {
+          final captured = <String>[];
+          _buildReader(
+            capturedLogs: captured,
+            showFlutterLogs: true,
+          ).parse('Playwright: hello from the browser console');
 
-        expect(captured, ['hello from the browser console']);
-      });
+          expect(captured, ['hello from the browser console']);
+        },
+      );
     });
 
     group('_clearLines', () {
@@ -562,30 +569,35 @@ void main() {
         },
       );
 
-      test('writes ANSI clear sequence for the start line when hideTestLifecycle is false', () async {
-        // Verify the normal (non-sharded) clearing path still works: one
-        // clear for the test-start line on successful completion.
-        final output = await runWithCapturedStdout(() async {
-          final reader = _buildReader(
-            clearTestSteps: true,
-            hideTestLifecycle: false,
-          );
-          await reader.readEntries();
-          reader
-            ..parse(
-              _patrolLogLine(_testEntryJson(name: 'my test', status: 'start')),
-            )
-            ..parse(
-              _patrolLogLine(
-                _testEntryJson(name: 'my test', status: 'success'),
-              ),
+      test(
+        'writes ANSI clear sequence for the start line when hideTestLifecycle is false',
+        () async {
+          // Verify the normal (non-sharded) clearing path still works: one
+          // clear for the test-start line on successful completion.
+          final output = await runWithCapturedStdout(() async {
+            final reader = _buildReader(
+              clearTestSteps: true,
+              hideTestLifecycle: false,
             );
-          await pumpEventQueue();
-          reader.close();
-        });
+            await reader.readEntries();
+            reader
+              ..parse(
+                _patrolLogLine(
+                  _testEntryJson(name: 'my test', status: 'start'),
+                ),
+              )
+              ..parse(
+                _patrolLogLine(
+                  _testEntryJson(name: 'my test', status: 'success'),
+                ),
+              );
+            await pumpEventQueue();
+            reader.close();
+          });
 
-        expect(output, contains('\x1B[A\x1B[K'));
-      });
+          expect(output, contains('\x1B[A\x1B[K'));
+        },
+      );
     });
   });
 }

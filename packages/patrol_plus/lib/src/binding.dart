@@ -214,7 +214,8 @@ class PatrolBinding extends LiveTestWidgetsFlutterBinding {
             passed: passed,
             skipped: skipped,
             details: skipped
-                ? 'Skipped while running (markTestSkipped)'
+                ? global_state.currentTestSkipReason ??
+                      'Skipped while running (markTestSkipped)'
                 : global_state.currentTestFailureDetails(
                     passed: passed,
                     gathered: switch (_testResults[_currentDartTest!]) {
