@@ -1,6 +1,42 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
-## Unreleased
+## 6.0.0
 
+- **BREAKING**(patrol_cli_plus): with `--web-reporter json` or `junit`, the reports are now
+  written next to the html report folder instead of inside it. The html reporter clears its own
+  folder when it finishes, which used to delete them.
+  Migration: `<report-dir>/results.json` is now `<report-dir>-machine-reports/results.json`, and
+  `<report-dir>/results.xml` is now `<report-dir>-machine-reports/results.xml`. With the default
+  report folder, read `playwright-report-machine-reports/` instead of `playwright-report/`.
+
+ - **FIX**(adb_plus,patrol_cli_plus): on Linux, also kill what adb left behind when it exited. ([478d1e0c](https://github.com/Bdaya-Dev/patrol/commit/478d1e0cb6759bf041b7c8dd0811c7748ba753cb))
+ - **FIX**(adb_plus): say when only adb could be killed, and list the new export. ([9b069c7a](https://github.com/Bdaya-Dev/patrol/commit/9b069c7acf32e2420250c7bed4c9e1710893b03f))
+ - **FIX**(patrol_cli_plus): filter the iOS simulator log stream to the lines patrol reads. ([ace063ac](https://github.com/Bdaya-Dev/patrol/commit/ace063ace3af8d1acac88f314d8b2e35b4374462))
+ - **FIX**(adb_plus,patrol_cli_plus): kill adb's process tree, type the timeout, bound prebuilt installs. ([4eac13bf](https://github.com/Bdaya-Dev/patrol/commit/4eac13bf4712d0cfff97b7a16e16ff3313827a95))
+ - **FIX**(patrol_plus): clear the boot test timer, and document a timeout of 0. ([700be075](https://github.com/Bdaya-Dev/patrol/commit/700be07525b7294693126fcbb04b704070d4aba5))
+ - **FIX**(patrol_plus): retry a failed redaction registration; mask loaded iframes. ([20a35806](https://github.com/Bdaya-Dev/patrol/commit/20a358066c11efa0f075c46e122309176581adb1))
+ - **FIX**(patrol_cli_plus): review follow-ups for the report-dir fix. ([b7b97c37](https://github.com/Bdaya-Dev/patrol/commit/b7b97c37270633828061bc4a2efd7596f01b31e9))
+ - **FIX**(adb_plus,patrol_cli_plus): kill timed-out service checks, warn on pre-run uninstall. ([0ee16f8f](https://github.com/Bdaya-Dev/patrol/commit/0ee16f8fe3d11618b9cd406ad1f8811ad9bf67e6))
+ - **FIX**(patrol_plus,patrol_cli_plus): redact every page of the context and close audit gaps. ([aa5cf829](https://github.com/Bdaya-Dev/patrol/commit/aa5cf8291df067607acb1b140af6d98ee3ad6b83))
+ - **FIX**(patrol_cli_plus,patrol_plus): keep machine reports out of a report dir with a trailing slash. ([28d7fe20](https://github.com/Bdaya-Dev/patrol/commit/28d7fe206f59a60850834393f2770f2435fe71c4))
+ - **FIX**(adb_plus,patrol_cli_plus): don't fail a green run on a hung uninstall check. ([45246b2a](https://github.com/Bdaya-Dev/patrol/commit/45246b2a1f76a14cd3485a1afb94eb7f3bee5797))
+ - **FIX**(patrol_cli_plus): address the coverage-wait review advisories. ([3c1134ca](https://github.com/Bdaya-Dev/patrol/commit/3c1134ca718676a61bcb57831cd0b75e5cd5ba5f))
+ - **FIX**(patrol_cli_plus): wait for ext.patrol.coverageReady by event instead of polling the VM service. ([68672a72](https://github.com/Bdaya-Dev/patrol/commit/68672a72cd74eb43051cc0b6d70acdb87cc126a1))
+ - **FIX**(patrol_cli_plus): test the [#61](https://github.com/Bdaya-Dev/patrol/issues/61) pass/fail decision; type-check web_runner in CI. ([479584f0](https://github.com/Bdaya-Dev/patrol/commit/479584f09622c7e32cc820a549ade66b40dfe251))
+ - **FIX**(patrol_plus,patrol_cli_plus): repeatable --web-redact-selector; keep the password out of report step titles. ([2b80c440](https://github.com/Bdaya-Dev/patrol/commit/2b80c4400711726704349ebed61590c1179a9727))
+ - **FIX**(patrol_cli_plus): always install the Playwright browser; document the report move. ([6c108b7b](https://github.com/Bdaya-Dev/patrol/commit/6c108b7be24d8dc7ec57cb55d247804411759213))
+ - **FIX**: adapt fork code to the upstream sync. ([03a236ff](https://github.com/Bdaya-Dev/patrol/commit/03a236ff1adad0a22cd086b5febc30dd2f478ebf))
+ - **FIX**(patrol_plus): redact the deployed-URL smoke path, extend trace warning. ([d83894b3](https://github.com/Bdaya-Dev/patrol/commit/d83894b3742fa0f94c859d409cee009fbc561fc7))
+ - **FIX**(patrol_cli_plus): deliver Android dart-defines via Gradle init-script, fix file/CLI merge order. ([f19495e4](https://github.com/Bdaya-Dev/patrol/commit/f19495e4c23ab70b06e108a485b70e4f985be2d3))
+ - **FIX**(patrol_plus): fail closed per-selector, narrow trace redaction claims. ([cfb5e403](https://github.com/Bdaya-Dev/patrol/commit/cfb5e403f77b2b10dbcf3139928759e65fcc664d))
+ - **FIX**(patrol_cli_plus): deliver dart-defines to Gradle via environment, and forward the implicit .patrol.env file by path too. ([182aa424](https://github.com/Bdaya-Dev/patrol/commit/182aa424512b2f647e571f2de01fb1ca86424f83))
+ - **FIX**(patrol_cli_plus,patrol_plus): results/report dirs resolve to the caller's cwd, json/junit reporters no longer collide with html, skip redundant npm/playwright installs. ([952d8fb8](https://github.com/Bdaya-Dev/patrol/commit/952d8fb8476bb131c43be5e163e5bb3df568c56f))
+ - **FIX**(patrol_cli_plus): stop leaking --dart-define-from-file secrets onto the flutter/gradle command line. ([552768a7](https://github.com/Bdaya-Dev/patrol/commit/552768a7417135e4eefcce848edad36d5ec939ee))
+ - **FIX**(patrol_plus,patrol_cli_plus): derive web test summary from real per-test results ([#61](https://github.com/Bdaya-Dev/patrol/issues/61)). ([31079adc](https://github.com/Bdaya-Dev/patrol/commit/31079adc874c24a11229a95c699df31f2a996216))
+ - **FEAT**(patrol_cli_plus): log duration and size of each coverage.collect(). ([753b8a2a](https://github.com/Bdaya-Dev/patrol/commit/753b8a2a8d1e9b8499e94e2fdfe01f773c2ece74))
+ - **FEAT**(patrol_plus,patrol_cli_plus): on-by-default artifact secret redaction. ([c56de2f2](https://github.com/Bdaya-Dev/patrol/commit/c56de2f2582dda0a23e943cf8076b208c6b54aca))
+ - **DOCS**(patrol_cli_plus): say what the log stream predicate saves and what it doesn't. ([12d474fd](https://github.com/Bdaya-Dev/patrol/commit/12d474fd056757dcc35c73102f9b925ca4473f3a))
+
+- Also ships the upstream Patrol CLI changes listed under 4.8.0, 4.9.0 and 4.10.0 below, including the new `coverage pull` command. They reach patrol_cli_plus for the first time in this release. 4.8.0 renames every native test that experimental build-time test discovery generates; regenerate saved shard lists, native test filters and dashboard mappings.
 - **FIX**(patrol_cli_plus): on an iOS simulator, `patrol_plus test` and `develop` piped the
   simulator's whole unified log (`log stream` with no predicate, 2,000+ lines a second on a CI
   runner) into patrol to find its `PATROL_LOG` entries. On a loaded CI host the stream dropped
@@ -23,9 +59,7 @@
 - **FEAT**(patrol_cli_plus): add `--web-redact-artifacts` (default on;
   disable with `--no-web-redact-artifacts`), `--web-redact-selector`
   (a JSON array; repeat the flag and the arrays are combined), and
-  `--web-redact-color`. See `patrol_plus`'s
-  matching Unreleased entry for what artifact secret redaction does and
-  why.
+  `--web-redact-color`. See the matching entry in `patrol_plus`'s changelog for this release for what artifact secret redaction does and why.
 - **FIX**(patrol_cli_plus): `--web-report-dir` with a trailing `/` or `\` put the json and
   junit reports inside the html report folder (`/ci/report/-machine-reports`), and the html
   reporter clears that folder when it finishes. Trailing separators are now dropped, so the
@@ -43,16 +77,10 @@
 - **FIX**(patrol_cli_plus): fix #61 — derive the web test summary and
   pass/fail decision from Playwright's own ground-truth JSON reporter
   output (`stats.{expected,unexpected,flaky,skipped}`) instead of
-  `PATROL_LOG`-derived counts alone. See `patrol_plus`'s matching Unreleased
-  entry for the full rationale and live repro.
+  `PATROL_LOG`-derived counts alone. See the matching entry in `patrol_plus`'s changelog for this release for the full rationale and live repro.
 - **FIX**(patrol_cli_plus): a relative `--web-results-dir` or `--web-report-dir` now resolves
   against the directory you run `patrol_plus test` from. Before, Playwright resolved it against
   its own `web_runner/` directory inside the pub cache.
-- **BREAKING**(patrol_cli_plus): with `--web-reporter json` or `junit`, the reports are now
-  written to `<report-dir>-machine-reports/results.json` and `results.xml` (by default
-  `playwright-report-machine-reports/`), next to the html report folder instead of inside it.
-  The html reporter clears its own folder when it finishes, which used to delete them. Point any
-  CI step that collects `playwright-report/results.xml` at the new path.
 - **FIX**(patrol_cli_plus): `npm install` in the web runner is skipped when its
   `package-lock.json` is unchanged since the last successful install.
   `npx playwright install chromium` still runs every time; it returns at once when the browser
@@ -89,11 +117,11 @@
   runs directly against the given, already-deployed URL instead; mutually
   exclusive with `--coverage` (there is no local build to source-map).
   `--web-smoke-flow-module` names a Node/TS module driving app-specific
-  assertions against it. See `patrol_plus`'s Unreleased entry for the full
+  assertions against it. See `patrol_plus`'s 5.8.0 entry for the full
   rationale and the new `tests/smokeTest.spec.ts` web-runner spec this
   selects instead of the normal, Patrol-instrumented one.
 - **FEAT**(patrol_cli_plus): add `--web-auto-semantics` (default on; disable
-  with `--no-web-auto-semantics`) — see `patrol_plus`'s matching Unreleased
+  with `--no-web-auto-semantics`) — see `patrol_plus`'s matching 5.8.0
   entry for what it does and why.
 
 ## 5.6.0
