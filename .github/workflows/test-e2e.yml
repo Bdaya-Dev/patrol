@@ -17,6 +17,9 @@ on:
       - 'tool/**'
       - '.github/scripts/**'
   pull_request:
+    # `labeled` so that adding ci:self-hosted-mac starts an iOS run on the Mac
+    # without a new push.
+    types: [opened, synchronize, reopened, labeled]
     branches: [master]
     paths:
       # Every package, so that none can change without the test coverage
@@ -119,12 +122,19 @@ jobs:
       coverage: true
       verbose: true
 
+  # Hosted by default. The self-hosted Mac (label bdaya-mac-patrol) is opt-in:
+  # only a same-repo PR carrying `ci:self-hosted-mac` runs there. Fork PRs
+  # never do, and neither do Dependabot's, which would run new dependency code
+  # as the Mac owner's user. Never switch this workflow to
+  # pull_request_target. After adding the label, push or re-add it rather than
+  # using "Re-run": a re-run reuses the original event's label list.
   e2e-ios:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.apple != 'false' }}
     uses: ./.github/workflows/patrol-test.yml
     with:
       platforms: 'ios'
+      apple-runner: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && contains(github.event.pull_request.labels.*.name, 'ci:self-hosted-mac')) && '["self-hosted","macOS","ARM64","bdaya-mac-patrol"]' || '"macos-latest"' }}
       working-directory: 'dev/e2e_app'
       test-target: 'patrol_test/e2e/'
       patrol-cli-setup: >-
@@ -134,6 +144,8 @@ jobs:
       coverage: true
       verbose: true
 
+  # Always hosted: the self-hosted Mac cannot run macOS UI tests unattended
+  # (automation mode needs a password).
   e2e-macos:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.apple != 'false' }}
