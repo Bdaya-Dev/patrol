@@ -29,5 +29,25 @@ if [[ -z $version ]]; then
 fi
 
 cd "$work/consumer"
+
+# A plugin with no usable Package.swift is built from its podspec through
+# CocoaPods instead, which would hide the break. A `pod` that always fails, in
+# front of the runner's, takes that way out.
+mkdir "$work/no-pod"
+printf '#!/bin/sh\necho "pod is disabled: patrol_plus must build through SwiftPM" >&2\nexit 1\n' \
+  > "$work/no-pod/pod"
+chmod +x "$work/no-pod/pod"
+export PATH="$work/no-pod:$PATH"
+
 flutter pub add "patrol_plus:${version:-any}"
 flutter build ios --simulator --debug
+
+manifest=ios/Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage/Package.swift
+if ! grep -qF '.product(name: "patrol-plus", package: "patrol_plus")' "$manifest"; then
+  echo "error: $manifest doesn't list patrol_plus, so it wasn't built through SwiftPM" >&2
+  exit 1
+fi
+if [[ -e ios/Podfile || -e ios/Pods ]]; then
+  echo 'error: CocoaPods was set up, so a plugin was not built through SwiftPM' >&2
+  exit 1
+fi

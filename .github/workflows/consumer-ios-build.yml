@@ -10,6 +10,8 @@ on:
       - 'packages/patrol_plus/**'
       - 'packages/patrol_finders_plus/**'
       - 'packages/patrol_log_plus/**'
+      # packages/patrol_plus/skills links here, so packing fails without it.
+      - 'skills/**'
       - 'tool/release/consumer_ios_build.sh'
       - '.github/workflows/consumer-ios-build.yml'
 
