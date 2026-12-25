@@ -44,8 +44,14 @@ class PatrolLogReader {
   final List<PatrolSingleTestEntry> _singleEntries = [];
   final Map<String, List<PatrolSingleTestEntry>> _openEntriesByName = {};
 
-  /// List of tests names that were skipped.
+  /// Names of the tests skipped before they started, so a static skip the
+  /// native side reports more than once counts once.
   final List<String> _skippedTests = [];
+
+  /// How many runs of each test (by normalized name) have started and not
+  /// yet reported a result. A skip for one of them closes that run, so it is
+  /// never deduplicated.
+  final Map<String, int> _runningTests = {};
 
   final _controller = StreamController<Entry>.broadcast();
   late final StreamSubscription<Entry> _streamSubscription;
@@ -132,13 +138,29 @@ class PatrolLogReader {
 
         if (entry case TestEntry _) {
           final testEntry = entry;
-          // Skip info test is returned multiple times, so we need to filter it
-          if (testEntry.status == TestEntryStatus.skip &&
-              !_skippedTests.contains(testEntry.name)) {
-            _skippedTests.add(testEntry.name);
-            _controller.add(entry);
-            onLogEntry?.call(entry);
-          } else if (testEntry.status != TestEntryStatus.skip) {
+          final name = _normalizeTestName(testEntry.name);
+          final running = _runningTests[name] ?? 0;
+          final forward = switch (testEntry.status) {
+            TestEntryStatus.start => true,
+            // A test that skipped itself while running: the result of the run
+            // that started it.
+            TestEntryStatus.skip when running > 0 => true,
+            // A static skip is returned multiple times, so only the first
+            // counts.
+            TestEntryStatus.skip => !_skippedTests.contains(testEntry.name),
+            _ => true,
+          };
+          switch (testEntry.status) {
+            case TestEntryStatus.start:
+              _runningTests[name] = running + 1;
+            case TestEntryStatus.skip when running == 0:
+              _skippedTests.add(testEntry.name);
+            case _ when running > 0:
+              _runningTests[name] = running - 1;
+            case _:
+              break;
+          }
+          if (forward) {
             _controller.add(entry);
             onLogEntry?.call(entry);
           }
@@ -215,7 +237,7 @@ class PatrolLogReader {
         case TestEntry()
             when entry.status == TestEntryStatus.skip &&
                 _hasOpenSingleEntry(entry.name):
-          final singleEntry = _takeOpenSingleEntry(entry.name)!
+          final singleEntry = _takeOpenSingleEntry(entry.name, latest: true)!
             ..closeTest(entry);
           if (!showFlutterLogs && clearTestSteps) {
             final lifecycleLine = hideTestLifecycle ? 0 : 1;
@@ -323,14 +345,21 @@ class PatrolLogReader {
   bool _hasOpenSingleEntry(String testName) =>
       _openEntriesByName[_normalizeTestName(testName)]?.isNotEmpty ?? false;
 
-  PatrolSingleTestEntry? _takeOpenSingleEntry(String testName) {
+  /// Removes and returns an open entry named [testName]: the oldest, or with
+  /// [latest] the most recent (a skip belongs to the run that just started).
+  PatrolSingleTestEntry? _takeOpenSingleEntry(
+    String testName, {
+    bool latest = false,
+  }) {
     final normalizedTestName = _normalizeTestName(testName);
     final openEntries = _openEntriesByName[normalizedTestName];
     if (openEntries == null || openEntries.isEmpty) {
       return null;
     }
 
-    final singleEntry = openEntries.removeAt(0);
+    final singleEntry = latest
+        ? openEntries.removeLast()
+        : openEntries.removeAt(0);
     if (openEntries.isEmpty) {
       _openEntriesByName.remove(normalizedTestName);
     }
