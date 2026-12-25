@@ -182,6 +182,25 @@ void main() {
         );
       });
 
+      test('is killed and fails the run for a prebuilt app APK', () async {
+        rootDirectory.childDirectory('apks')
+          ..createSync()
+          ..childFile('app.apk').createSync()
+          ..childFile('app-androidTest.apk').createSync();
+
+        await expectLater(
+          backend.installPrebuiltApks(apksDir: 'apks', device: androidDevice),
+          throwsA(
+            isA<ToolExit>().having(
+              (e) => e.message,
+              'message',
+              contains('app.apk'),
+            ),
+          ),
+        );
+        verify(() => hung.kill(ProcessSignal.sigkill)).called(1);
+      });
+
       test('is killed and only warned about for a test util APK', () async {
         backend.androidTestUtilDirectory
           ..createSync(recursive: true)

@@ -82,7 +82,8 @@ class AdbCommandTimeout extends AdbTimeout {
     required this.limit,
     this.exitCode,
     this.devices,
-  }) : super(message: _describe(arguments, limit, exitCode, devices));
+    this.treeKill = true,
+  }) : super(message: _describe(arguments, limit, exitCode, devices, treeKill));
 
   /// The arguments `adb` was started with.
   final List<String> arguments;
@@ -98,17 +99,23 @@ class AdbCommandTimeout extends AdbTimeout {
   /// it wasn't asked.
   final String? devices;
 
+  /// False if only `adb` could be killed, so processes it started may still
+  /// run.
+  final bool treeKill;
+
   static String _describe(
     List<String> arguments,
     Duration limit,
     int? exitCode,
     String? devices,
+    bool treeKill,
   ) {
     final state = exitCode == null
         ? 'adb was still running'
         : 'adb had exited with code $exitCode but its output stayed open';
     return '`${['adb', ...arguments].join(' ')}` did not finish within '
         '${limit.inSeconds} s ($state).'
+        '${treeKill ? '' : ' Only `adb` was killed: processes it started may still run.'}'
         '${devices == null ? '' : ' `adb devices -l`:\n$devices'}';
   }
 }

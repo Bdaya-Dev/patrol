@@ -47,6 +47,15 @@ Future<void> waitUntilReady(
 typedef ProcessStarter =
     Future<io.Process> Function(String executable, List<String> arguments);
 
+/// Runs a tool to completion, like [io.Process.run].
+typedef ToolRunner =
+    Future<io.ProcessResult> Function(
+      String executable,
+      List<String> arguments,
+    );
+
+void _warnOnStderr(String message) => io.stderr.writeln('Warning: $message');
+
 /// This class makes it easy to swap out the implementation of the some ADB
 /// commands.
 class AdbInternals {
@@ -57,6 +66,8 @@ class AdbInternals {
     this.commandTimeout = const Duration(minutes: 2),
     this.installTimeout = const Duration(minutes: 10),
     this.startProcess = io.Process.start,
+    this.runTool = io.Process.run,
+    this.warn = _warnOnStderr,
   });
 
   /// How long to wait for the ADB server or a device service before throwing
@@ -77,6 +88,12 @@ class AdbInternals {
 
   /// Starts the `adb` processes of the device service checks and of [run].
   final ProcessStarter startProcess;
+
+  /// Runs `ps` or `taskkill` to kill what a stopped `adb` had started.
+  final ToolRunner runTool;
+
+  /// Reports that only `adb` itself could be killed.
+  final void Function(String message) warn;
 
   /// Runs `adb` with [arguments] and returns its result, within the limits of
   /// [wait]. `adb` is started directly, without a shell, so a kill reaches it.
@@ -126,15 +143,53 @@ class AdbInternals {
       },
     );
     if (timedOut) {
-      await _killTree(process);
+      final treeKill = await _killTree(process);
       throw AdbCommandTimeout(
         arguments: arguments,
         limit: limit,
         exitCode: exitedInTime,
         devices: diagnose ? await _listDevices() : null,
+        treeKill: treeKill,
       );
     }
     return io.ProcessResult(process.pid, exitCode, out, err);
+  }
+
+  /// Kills [process] and every process it started. Killing only [process] would
+  /// leave its children running. Returns false, after [warn], if the children
+  /// couldn't be reached.
+  Future<bool> _killTree(io.Process process) async {
+    final pid = process.pid;
+    var descendants = const <int>[];
+    String? failure;
+    // A real child never has an id this low, and everything descends from 1.
+    if (pid > 1) {
+      final tool = io.Platform.isWindows ? 'taskkill' : 'ps';
+      try {
+        if (io.Platform.isWindows) {
+          // It also fails when `adb` has already exited, so its code is ignored.
+          await runTool(tool, ['/T', '/F', '/PID', '$pid']);
+        } else {
+          // Listed before the kill: afterwards the children have a new parent.
+          final result = await runTool(tool, ['-A', '-o', 'pid=,ppid=']);
+          if (result.exitCode == 0) {
+            descendants = _descendants(pid, result.stdOut);
+          } else {
+            failure = '`$tool` exited with code ${result.exitCode}';
+          }
+        }
+      } on io.ProcessException catch (err) {
+        failure = '`$tool` could not be run (${err.message})';
+      }
+    }
+    process.kill(io.ProcessSignal.sigkill);
+    for (final descendant in descendants) {
+      io.Process.killPid(descendant, io.ProcessSignal.sigkill);
+    }
+    if (failure != null) {
+      warn('$failure, so only `adb` was killed, not what it started.');
+    }
+    return failure == null;
   }
 
   Future<String> _listDevices() async {
@@ -248,31 +303,6 @@ class AdbInternals {
 /// It prints `Service <name>: found` or `Service <name>: not found`.
 bool isServiceFound(String output, String name) =>
     output.contains('Service $name: found');
-
-/// Kills [process] and every process it started. Killing only [process] would
-/// leave its children running.
-Future<void> _killTree(io.Process process) async {
-  final pid = process.pid;
-  var descendants = const <int>[];
-  // A real child never has an id this low, and everything descends from 1.
-  if (pid > 1) {
-    try {
-      if (io.Platform.isWindows) {
-        await io.Process.run('taskkill', ['/T', '/F', '/PID', '$pid']);
-      } else {
-        // Listed before the kill: afterwards the children have a new parent.
-        final result = await io.Process.run('ps', ['-A', '-o', 'pid=,ppid=']);
-        descendants = _descendants(pid, result.stdOut);
-      }
-    } on io.ProcessException {
-      // Without `ps` or `taskkill`, only [process] can be killed.
-    }
-  }
-  process.kill(io.ProcessSignal.sigkill);
-  for (final descendant in descendants) {
-    io.Process.killPid(descendant, io.ProcessSignal.sigkill);
-  }
-}
 
 /// The ids of the processes below [root], from `ps -o pid=,ppid=` output.
 List<int> _descendants(int root, String table) {

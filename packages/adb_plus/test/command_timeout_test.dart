@@ -27,6 +27,9 @@ class _ReadyDevice extends AdbInternals {
 
 /// A process that never exits until it is killed.
 class _HungProcess implements io.Process {
+  _HungProcess({this.id = -1});
+
+  final int id;
   final _exitCode = Completer<int>();
   bool killed = false;
 
@@ -39,9 +42,9 @@ class _HungProcess implements io.Process {
     }
   }
 
-  // Not a real process id, so nothing outside the test can be signalled.
+  // -1 by default, so that nothing outside the test can be signalled.
   @override
-  int get pid => -1;
+  int get pid => id;
 
   @override
   Stream<List<int>> get stdout => const Stream.empty();
@@ -145,6 +148,25 @@ void main() {
     });
   });
 
+  test('a timeout says when only adb could be killed', () async {
+    final warnings = <String>[];
+    final internals = AdbInternals(
+      startProcess: (_, _) async => _HungProcess(id: 999999),
+      runTool: (executable, arguments) async =>
+          throw io.ProcessException(executable, arguments, 'not found'),
+      warn: warnings.add,
+    );
+    final tool = io.Platform.isWindows ? 'taskkill' : 'ps';
+
+    await expectLater(
+      internals.run(['shell', 'true'], timeout: _commandTimeout),
+      throwsA(
+        isA<AdbCommandTimeout>().having((e) => e.treeKill, 'treeKill', isFalse),
+      ),
+    );
+    expect(warnings.single, contains('`$tool`'));
+  });
+
   test(
     'run kills a real adb and what it started',
     () async {
@@ -178,6 +200,7 @@ wait
       }
     },
     testOn: 'posix',
+    skip: _hasPs() ? null : '`ps` is not installed, so only adb can be killed',
     timeout: const Timeout(Duration(seconds: 60)),
   );
 
@@ -269,6 +292,15 @@ class _OpenPipeProcess extends _HungProcess {
 
   @override
   bool kill([io.ProcessSignal signal = io.ProcessSignal.sigterm]) => false;
+}
+
+bool _hasPs() {
+  try {
+    io.Process.runSync('ps', ['-o', 'stat=', '-p', '1']);
+    return true;
+  } on io.ProcessException {
+    return false;
+  }
 }
 
 /// Whether the process [pid] has ended. A zombie has ended: it only waits to be
