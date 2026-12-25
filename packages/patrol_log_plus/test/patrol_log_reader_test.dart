@@ -464,7 +464,8 @@ void main() {
         expect(reader.skippedTests, 1);
       });
 
-      test('a skip after a start prints one skip line', () async {
+      test('a skip after a start prints one skip line, with its duration, '
+          'and no second test', () async {
         reader
           ..parse(
             _patrolLogLine(_testEntryJson(name: 'test a', status: 'start')),
@@ -475,8 +476,49 @@ void main() {
 
         await pumpEventQueue();
 
+        expect(reader.totalTests, 1);
         expect(logs.where((l) => l.contains('test a')), hasLength(2));
         expect(logs.last, contains(TestEntryStatus.skip.name));
+        // Only a closing line carries the test's duration.
+        expect(logs.last, matches(RegExp(r'\(\d+s\)')));
+      });
+
+      // A test that skips itself again under the same reader (patrol develop
+      // reruns it): each skip closes its own start.
+      test(
+        'start, skip, start, skip of one test is two skipped runs',
+        () async {
+          for (var i = 0; i < 2; i++) {
+            reader
+              ..parse(
+                _patrolLogLine(_testEntryJson(name: 't a', status: 'start')),
+              )
+              ..parse(
+                _patrolLogLine(_testEntryJson(name: 't a', status: 'skip')),
+              );
+          }
+
+          await pumpEventQueue();
+
+          expect(reader.totalTests, 2);
+          expect(reader.skippedTests, 2);
+        },
+      );
+
+      // The native side reports a statically skipped test more than once.
+      test('a repeated skip with no start still counts once', () async {
+        reader
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test c', status: 'skip')),
+          )
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test c', status: 'skip')),
+          );
+
+        await pumpEventQueue();
+
+        expect(reader.totalTests, 1);
+        expect(reader.skippedTests, 1);
       });
     });
 
