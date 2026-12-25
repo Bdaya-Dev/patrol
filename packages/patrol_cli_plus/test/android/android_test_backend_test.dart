@@ -1,6 +1,8 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
-import 'dart:io' show ProcessResult;
+import 'dart:async';
+import 'dart:io' show ProcessResult, ProcessSignal;
 
+import 'package:adb_plus/adb.dart';
 import 'package:dispose_scope/dispose_scope.dart';
 import 'package:file/file.dart';
 import 'package:file/memory.dart';
@@ -50,6 +52,8 @@ void main() {
         () => process.stderr,
       ).thenAnswer((_) => const Stream<List<int>>.empty());
       when(() => process.exitCode).thenAnswer((_) async => 0);
+      // Not a real process id, so nothing outside the test can be signalled.
+      when(() => process.pid).thenReturn(-1);
 
       when(
         () => processManager.start(any(), runInShell: any(named: 'runInShell')),
@@ -136,6 +140,62 @@ void main() {
       );
     });
 
+    group('an adb install that never answers', () {
+      late MockProcess hung;
+      late AndroidTestBackend backend;
+
+      setUp(() {
+        final exitCode = Completer<int>();
+        hung = MockProcess();
+        when(() => hung.pid).thenReturn(-1);
+        when(
+          () => hung.stdout,
+        ).thenAnswer((_) => const Stream<List<int>>.empty());
+        when(
+          () => hung.stderr,
+        ).thenAnswer((_) => const Stream<List<int>>.empty());
+        when(() => hung.exitCode).thenAnswer((_) => exitCode.future);
+        when(() => hung.kill(ProcessSignal.sigkill)).thenAnswer((_) {
+          exitCode.complete(-9);
+          return true;
+        });
+        when(
+          () =>
+              processManager.start(any(), runInShell: any(named: 'runInShell')),
+        ).thenAnswer((_) async => hung);
+        when(
+          () => processManager.run(any(), runInShell: any(named: 'runInShell')),
+        ).thenAnswer((_) async => ProcessResult(0, 0, '34\n', ''));
+
+        backend = AndroidTestBackend(
+          adb: adb,
+          processManager: processManager,
+          platform: FakePlatform(),
+          rootDirectory: rootDirectory,
+          parentDisposeScope: DisposeScope(),
+          logger: logger,
+          adbInternals: AdbInternals(
+            installTimeout: const Duration(milliseconds: 50),
+            // `adb devices -l`, asked after the timeout.
+            startProcess: (_, _) async => process,
+          ),
+        );
+      });
+
+      test('is killed and only warned about for a test util APK', () async {
+        backend.androidTestUtilDirectory
+          ..createSync(recursive: true)
+          ..childFile('orchestrator-1.5.1.apk').createSync();
+
+        await backend.installTestUtilApks(androidDevice);
+
+        verify(() => hung.kill(ProcessSignal.sigkill)).called(1);
+        verify(
+          () => logger.warn(any(that: contains('orchestrator-1.5.1.apk'))),
+        ).called(1);
+      });
+    });
+
     group('installTestUtilApks', () {
       late List<List<String>> runs;
 
@@ -146,6 +206,24 @@ void main() {
       }) {
         runs = [];
         when(
+          () =>
+              processManager.start(any(), runInShell: any(named: 'runInShell')),
+        ).thenAnswer((invocation) async {
+          runs.add(
+            (invocation.positionalArguments.first as List).cast<String>(),
+          );
+          final install = MockProcess();
+          when(() => install.pid).thenReturn(-1);
+          when(
+            () => install.stdout,
+          ).thenAnswer((_) => const Stream<List<int>>.empty());
+          when(
+            () => install.stderr,
+          ).thenAnswer((_) => const Stream<List<int>>.empty());
+          when(() => install.exitCode).thenAnswer((_) async => installExitCode);
+          return install;
+        });
+        when(
           () => processManager.run(any(), runInShell: any(named: 'runInShell')),
         ).thenAnswer((invocation) async {
           final cmd = (invocation.positionalArguments.first as List)
@@ -153,11 +231,7 @@ void main() {
           runs.add(cmd);
           return ProcessResult(
             0,
-            cmd.contains('appops')
-                ? appopsExitCode
-                : cmd.contains('install')
-                ? installExitCode
-                : 0,
+            cmd.contains('appops') ? appopsExitCode : 0,
             cmd.contains('getprop') ? '$sdk\n' : '',
             '',
           );

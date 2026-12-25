@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:adb_plus/adb.dart';
-import 'package:adb_plus/src/internals.dart';
 import 'package:test/test.dart';
 
 const _commandTimeout = Duration(milliseconds: 50);
@@ -40,8 +39,9 @@ class _HungProcess implements io.Process {
     }
   }
 
+  // Not a real process id, so nothing outside the test can be signalled.
   @override
-  int get pid => 1;
+  int get pid => -1;
 
   @override
   Stream<List<int>> get stdout => const Stream.empty();
@@ -70,11 +70,14 @@ void main() {
     await expectLater(
       adb.uninstall('com.example.app', device: 'no-such-device'),
       throwsA(
-        isA<AdbTimeout>().having(
-          (e) => e.message,
-          'message',
-          contains('uninstall com.example.app'),
-        ),
+        isA<AdbCommandTimeout>()
+            .having((e) => e.arguments, 'arguments', [
+              '-s',
+              'no-such-device',
+              'uninstall',
+              'com.example.app',
+            ])
+            .having((e) => e.limit, 'limit', _commandTimeout),
       ),
     );
     expect(process.killed, isTrue);
@@ -112,7 +115,7 @@ void main() {
   });
 
   group('a timed-out uninstall says', () {
-    Future<String> messageFor(io.Process hung) async {
+    Future<AdbCommandTimeout> timeoutFor(io.Process hung) async {
       final adb = Adb(
         adbInternals: _ReadyDevice(
           startProcess: (_, arguments) async => arguments.first == 'devices'
@@ -122,25 +125,61 @@ void main() {
       );
       try {
         await adb.uninstall('com.example.app');
-      } on AdbTimeout catch (err) {
-        return err.message;
+      } on AdbCommandTimeout catch (err) {
+        return err;
       }
       fail('uninstall did not time out');
     }
 
     test('that adb was still running, and what adb devices reports', () async {
-      final message = await messageFor(_HungProcess());
+      final timeout = await timeoutFor(_HungProcess());
 
-      expect(message, contains('adb was still running'));
-      expect(message, contains('emulator-5554 offline'));
+      expect(timeout.exitCode, isNull);
+      expect(timeout.devices, 'emulator-5554 offline');
     });
 
     test('that adb had exited but its output stayed open', () async {
-      final message = await messageFor(_OpenPipeProcess());
+      final timeout = await timeoutFor(_OpenPipeProcess());
 
-      expect(message, contains('adb had exited with code 0'));
+      expect(timeout.exitCode, 0);
     });
   });
+
+  test(
+    'run kills a real adb and what it started',
+    () async {
+      final directory = await io.Directory.systemTemp.createTemp('adb_plus');
+      addTearDown(() => directory.delete(recursive: true));
+      final pidFile = io.File('${directory.path}/pids');
+      final script = io.File('${directory.path}/adb');
+      // A stand-in `adb` that starts a child of its own and never exits.
+      await script.writeAsString(r'''
+sleep 600 &
+echo "$$ $!" > "$1"
+wait
+''');
+      final internals = AdbInternals(
+        startProcess: (_, arguments) =>
+            io.Process.start('sh', [script.path, ...arguments]),
+      );
+      const limit = Duration(seconds: 2);
+      final stopwatch = Stopwatch()..start();
+
+      await expectLater(
+        internals.run([pidFile.path], timeout: limit),
+        throwsA(isA<AdbCommandTimeout>()),
+      );
+
+      expect(stopwatch.elapsed, lessThan(limit + const Duration(seconds: 10)));
+      final pids = (await pidFile.readAsString()).trim().split(' ');
+      expect(pids, hasLength(2));
+      for (final pid in pids) {
+        expect(await _isGone(pid), isTrue, reason: 'process $pid still runs');
+      }
+    },
+    testOn: 'posix',
+    timeout: const Timeout(Duration(seconds: 60)),
+  );
 
   group('ensureServerRunning', () {
     Future<Map<String, _HungProcess>> ensure({
@@ -189,11 +228,14 @@ void main() {
     await expectLater(
       adb.install('app.apk', device: 'no-such-device'),
       throwsA(
-        isA<AdbTimeout>().having(
-          (e) => e.message,
-          'message',
-          contains('install app.apk'),
-        ),
+        isA<AdbCommandTimeout>()
+            .having((e) => e.arguments, 'arguments', [
+              '-s',
+              'no-such-device',
+              'install',
+              'app.apk',
+            ])
+            .having((e) => e.limit, 'limit', _installTimeout),
       ),
     );
     expect(process.killed, isTrue);
@@ -227,6 +269,20 @@ class _OpenPipeProcess extends _HungProcess {
 
   @override
   bool kill([io.ProcessSignal signal = io.ProcessSignal.sigterm]) => false;
+}
+
+/// Whether the process [pid] has ended. A zombie has ended: it only waits to be
+/// reaped.
+Future<bool> _isGone(String pid) async {
+  for (var attempt = 0; attempt < 50; attempt++) {
+    final result = await io.Process.run('ps', ['-o', 'stat=', '-p', pid]);
+    final state = (result.stdout as String).trim();
+    if (state.isEmpty || state.startsWith('Z')) {
+      return true;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  return false;
 }
 
 /// Starts `adb` processes that answer only when [answers] says so.
