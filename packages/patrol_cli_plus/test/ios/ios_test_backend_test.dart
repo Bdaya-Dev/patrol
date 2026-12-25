@@ -96,19 +96,20 @@ void main() {
         showFlutterLogs: false,
       );
 
-      expect(command.take(6), [
+      expect(command, [
         'xcrun',
         'simctl',
         'spawn',
         'SIM-UDID',
         'log',
         'stream',
+        '--type',
+        'log',
+        '--color',
+        'none',
+        '--predicate',
+        'eventMessage CONTAINS "PATROL_LOG" OR eventMessage CONTAINS "Dart VM service"',
       ]);
-      expect(command, containsAllInOrder(['--type', 'log']));
-      final predicate = predicateOf(command);
-      expect(predicate, contains('eventMessage CONTAINS "PATROL_LOG"'));
-      expect(predicate, contains('eventMessage CONTAINS "Dart VM service"'));
-      expect(predicate, isNot(contains('flutter:')));
       // Every line patrol parses passes the predicate's substrings.
       expect(patrolLog, contains('PATROL_LOG'));
       expect(IOSTestBackend.extractVmServiceUrl(vmService), isNotNull);
@@ -128,8 +129,12 @@ void main() {
         ),
       );
 
-      expect(predicate, contains('eventMessage CONTAINS "PATROL_LOG"'));
-      expect(predicate, contains('eventMessage CONTAINS "flutter:"'));
+      expect(
+        predicate,
+        'eventMessage CONTAINS "PATROL_LOG" OR '
+        'eventMessage CONTAINS "Dart VM service" OR '
+        'eventMessage CONTAINS "flutter:"',
+      );
     });
 
     test('keeps idevicesyslog for a real device', () {
@@ -1542,6 +1547,35 @@ void main() {
       await execute(videoConfig: recordVideo);
 
       verifyXcTestRunUntouched();
+    });
+
+    test('reads the simulator log through the filtered stream', () async {
+      const simulator = Device(
+        name: 'iPhone 17 Pro',
+        id: 'SIM-UDID',
+        targetPlatform: TargetPlatform.iOS,
+        real: false,
+      );
+      fs
+          .file('/$products/Runner_iphonesimulator26.4-arm64.xctestrun')
+          .createSync(recursive: true);
+
+      await execute(target: simulator);
+
+      final started = verify(
+        () => processManager.start(
+          captureAny(),
+          runInShell: any(named: 'runInShell'),
+          environment: any(named: 'environment'),
+          workingDirectory: any(named: 'workingDirectory'),
+        ),
+      ).captured.cast<List<String>>();
+      final logStreams = started.where(
+        (args) => args.contains('log') && args.contains('stream'),
+      );
+      expect(logStreams, [
+        IOSTestBackend.deviceLogCommand(simulator, showFlutterLogs: false),
+      ]);
     });
   });
 }

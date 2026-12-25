@@ -1,14 +1,15 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
-- **FIX**(patrol_cli_plus): on an iOS simulator, `patrol_plus test` and `develop` followed the
-  simulator's whole unified log (`log stream` with no predicate) to read `PATROL_LOG` entries.
-  On a loaded CI host the stream dropped lines, so tests went missing from the summary
-  (`Total: 14, Successful: 13` for 16 passed tests), and patrol parsed every message of every
-  simulator process (2,000+ lines a second on a CI runner). The stream now has a predicate that passes
-  only `PATROL_LOG` entries and the "Dart VM service is listening on" line, plus the app's
-  `flutter:` lines with `--show-flutter-logs`. With `--show-flutter-logs`, other simulator
-  messages are no longer printed.
+- **FIX**(patrol_cli_plus): on an iOS simulator, `patrol_plus test` and `develop` piped the
+  simulator's whole unified log (`log stream` with no predicate, 2,000+ lines a second on a CI
+  runner) into patrol to find its `PATROL_LOG` entries. On a loaded CI host the stream dropped
+  lines, so tests went missing from the summary (`Total: 14, Successful: 13` for 16 passed
+  tests). The stream now has a predicate that passes only `PATROL_LOG` entries and the "Dart VM
+  service is listening on" line, plus the app's `flutter:` lines with `--show-flutter-logs`.
+  Only the pipe into patrol gets smaller: the simulator's logging daemons still process every
+  message, so the load they put on the host is unchanged. With `--show-flutter-logs`, other
+  simulator messages are no longer printed.
 - **FIX**(patrol_cli_plus): `patrol_plus test` exited 1 after a green run when the uninstall
   after the tests failed (for example `AdbTimeout: The package service on emulator-5554 was not
   ready after 120 s`), and in `patrol_plus develop` that error replaced the error of a failed

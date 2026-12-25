@@ -456,10 +456,13 @@ class IOSTestBackend {
   /// lines patrol reads: `PATROL_LOG` entries, the engine's "Dart VM service
   /// is listening on" line, and with [showFlutterLogs] the app's `flutter:`
   /// lines. Without one, every message of every process in the simulator
-  /// comes through the pipe for patrol to parse (2,000+ lines a second on a
-  /// CI runner), and on a loaded host the stream dropped `PATROL_LOG` lines,
-  /// so tests went missing from the summary. `log` still reads every message
-  /// to apply the predicate, so this doesn't make the stream itself cheap.
+  /// came through the pipe for patrol to parse (2,000+ lines a second on a CI
+  /// runner); on a loaded host patrol fell behind and the stream dropped
+  /// `PATROL_LOG` lines, so tests went missing from the summary. The
+  /// predicate shrinks only what crosses the pipe. The unified log still
+  /// collects every message and `log` still evaluates the predicate against
+  /// each one, so the simulator's logging daemons cost the same CPU as
+  /// before.
   @visibleForTesting
   static List<String> deviceLogCommand(
     Device device, {
