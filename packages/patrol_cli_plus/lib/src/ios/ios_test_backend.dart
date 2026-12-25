@@ -450,6 +450,43 @@ class IOSTestBackend {
     return getObservationUrl(line);
   }
 
+  /// The command whose output patrol follows during a run on [device].
+  ///
+  /// On a simulator it's `log stream` with a predicate that passes only the
+  /// lines patrol reads: `PATROL_LOG` entries, the engine's "Dart VM service
+  /// is listening on" line, and with [showFlutterLogs] the app's `flutter:`
+  /// lines. Without one, the stream carries every message of every process
+  /// in the simulator through diagnosticd and `log`, and on a loaded CI host
+  /// it dropped `PATROL_LOG` lines, so tests went missing from the summary.
+  @visibleForTesting
+  static List<String> deviceLogCommand(
+    Device device, {
+    required bool showFlutterLogs,
+  }) {
+    if (device.real) {
+      return ['idevicesyslog', '-u', device.id];
+    }
+    final predicate = [
+      'eventMessage CONTAINS "PATROL_LOG"',
+      'eventMessage CONTAINS "Dart VM service"',
+      if (showFlutterLogs) 'eventMessage CONTAINS "flutter:"',
+    ].join(' OR ');
+    return [
+      'xcrun',
+      'simctl',
+      'spawn',
+      device.id,
+      'log',
+      'stream',
+      '--type',
+      'log',
+      '--color',
+      'none',
+      '--predicate',
+      predicate,
+    ];
+  }
+
   /// Executes the tests of the given [options] on the given [device].
   ///
   /// [build] must be called before this method.
@@ -501,20 +538,10 @@ class IOSTestBackend {
           ? null
           : await _startHostServer(device, scope);
 
-      final patrolLogCommand = device.real
-          ? ['idevicesyslog', '-u', device.id]
-          : [
-              'xcrun',
-              'simctl',
-              'spawn',
-              device.id,
-              'log',
-              'stream',
-              '--type',
-              'log',
-              '--color',
-              'none',
-            ];
+      final patrolLogCommand = deviceLogCommand(
+        device,
+        showFlutterLogs: showFlutterLogs,
+      );
 
       // Read patrol logs from log stream
       final processLogs =

@@ -71,6 +71,83 @@ void main() {
     });
   });
 
+  group('IOSTestBackend.deviceLogCommand', () {
+    // Lines patrol needs from the device log, as the oidc iOS job saw them
+    // (`log stream --style default`). The rest of the simulator's log is
+    // noise, and on a loaded host it made the stream drop these lines.
+    const patrolLog =
+        'flutter: PATROL_LOG {"type":"TestEntry","name":"app_test Basic RP",'
+        '"status":"start"}';
+    const vmService =
+        'flutter: The Dart VM service is listening on '
+        'http://127.0.0.1:50123/abcdEFGH=/';
+
+    String predicateOf(List<String> command) =>
+        command[command.indexOf('--predicate') + 1];
+
+    test('filters the simulator log down to what patrol reads', () {
+      final command = IOSTestBackend.deviceLogCommand(
+        const Device(
+          name: 'iPhone 17 Pro',
+          id: 'SIM-UDID',
+          targetPlatform: TargetPlatform.iOS,
+          real: false,
+        ),
+        showFlutterLogs: false,
+      );
+
+      expect(command.take(6), [
+        'xcrun',
+        'simctl',
+        'spawn',
+        'SIM-UDID',
+        'log',
+        'stream',
+      ]);
+      expect(command, containsAllInOrder(['--type', 'log']));
+      final predicate = predicateOf(command);
+      expect(predicate, contains('eventMessage CONTAINS "PATROL_LOG"'));
+      expect(predicate, contains('eventMessage CONTAINS "Dart VM service"'));
+      expect(predicate, isNot(contains('flutter:')));
+      // Every line patrol parses passes the predicate's substrings.
+      expect(patrolLog, contains('PATROL_LOG'));
+      expect(IOSTestBackend.extractVmServiceUrl(vmService), isNotNull);
+      expect(vmService, contains('Dart VM service'));
+    });
+
+    test("adds the app's flutter: lines with --show-flutter-logs", () {
+      final predicate = predicateOf(
+        IOSTestBackend.deviceLogCommand(
+          const Device(
+            name: 'iPhone 17 Pro',
+            id: 'SIM-UDID',
+            targetPlatform: TargetPlatform.iOS,
+            real: false,
+          ),
+          showFlutterLogs: true,
+        ),
+      );
+
+      expect(predicate, contains('eventMessage CONTAINS "PATROL_LOG"'));
+      expect(predicate, contains('eventMessage CONTAINS "flutter:"'));
+    });
+
+    test('keeps idevicesyslog for a real device', () {
+      expect(
+        IOSTestBackend.deviceLogCommand(
+          const Device(
+            name: 'iPhone',
+            id: 'REAL-UDID',
+            targetPlatform: TargetPlatform.iOS,
+            real: true,
+          ),
+          showFlutterLogs: false,
+        ),
+        ['idevicesyslog', '-u', 'REAL-UDID'],
+      );
+    });
+  });
+
   group('IOSTestBackend', () {
     late IOSTestBackend iosTestBackend;
     late FileSystem fs;
