@@ -186,9 +186,28 @@ class IOSTestBackend {
     void Function(Entry entry)? onLogEntry,
   }) async {
     await _disposeScope.run((scope) async {
+      // Experiment (oidc CI proof run): the simulator's log only, filtered
+      // to the lines patrol reads, instead of the host's whole unified log.
       final patrolLogCommand = device.real
           ? ['idevicesyslog']
-          : ['log', 'stream'];
+          : [
+              'xcrun',
+              'simctl',
+              'spawn',
+              device.id,
+              'log',
+              'stream',
+              '--type',
+              'log',
+              '--color',
+              'none',
+              '--predicate',
+              [
+                'eventMessage CONTAINS "PATROL_LOG"',
+                'eventMessage CONTAINS "listening on http"',
+                if (showFlutterLogs) 'eventMessage CONTAINS "flutter:"',
+              ].join(' OR '),
+            ];
 
       // Read patrol logs from log stream
       final processLogs =
