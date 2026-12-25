@@ -522,6 +522,77 @@ void main() {
       });
     });
 
+    group('toResultsJson', () {
+      late PatrolLogReader reader;
+
+      setUp(() async {
+        reader = _buildReader();
+        await reader.readEntries();
+      });
+
+      tearDown(() => reader.close());
+
+      // What `patrol test --results-json` writes, so CI can read a run's
+      // outcome without parsing the printed summary.
+      test('lists each test with its outcome and the totals', () async {
+        reader
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test a', status: 'start')),
+          )
+          ..parse(
+            _patrolLogLine(
+              _testEntryJson(
+                name: 'patrol_test.app_test test a',
+                status: 'skip',
+              ),
+            ),
+          )
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test b', status: 'start')),
+          )
+          ..parse(
+            _patrolLogLine(
+              _testEntryJson(
+                name: 'patrol_test.app_test test b',
+                status: 'success',
+              ),
+            ),
+          )
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test c', status: 'start')),
+          )
+          ..parse(
+            _patrolLogLine(
+              _testEntryJson(
+                name: 'patrol_test.app_test test c',
+                status: 'failure',
+                error: 'boom',
+              ),
+            ),
+          )
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test d', status: 'start')),
+          );
+
+        await pumpEventQueue();
+
+        expect(reader.toResultsJson(), {
+          'schema': 'patrol.test_results/1',
+          'total': 4,
+          'passed': 1,
+          'failed': 1,
+          'skipped': 1,
+          'unfinished': 1,
+          'tests': [
+            {'name': 'patrol_test.app_test test a', 'status': 'skipped'},
+            {'name': 'patrol_test.app_test test b', 'status': 'passed'},
+            {'name': 'patrol_test.app_test test c', 'status': 'failed'},
+            {'name': 'test d', 'status': 'unfinished'},
+          ],
+        });
+      });
+    });
+
     group('parse (showFlutterLogs verbose mode)', () {
       // Regression test for the F-A auth-prelude root cause: a raw
       // Node/Playwright exception thrown out of the Playwright test fixture
