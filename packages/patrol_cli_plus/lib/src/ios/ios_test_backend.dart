@@ -455,9 +455,11 @@ class IOSTestBackend {
   /// On a simulator it's `log stream` with a predicate that passes only the
   /// lines patrol reads: `PATROL_LOG` entries, the engine's "Dart VM service
   /// is listening on" line, and with [showFlutterLogs] the app's `flutter:`
-  /// lines. Without one, the stream carries every message of every process
-  /// in the simulator through diagnosticd and `log`, and on a loaded CI host
-  /// it dropped `PATROL_LOG` lines, so tests went missing from the summary.
+  /// lines. Without one, every message of every process in the simulator
+  /// comes through the pipe for patrol to parse (2,000+ lines a second on a
+  /// CI runner), and on a loaded host the stream dropped `PATROL_LOG` lines,
+  /// so tests went missing from the summary. `log` still reads every message
+  /// to apply the predicate, so this doesn't make the stream itself cheap.
   @visibleForTesting
   static List<String> deviceLogCommand(
     Device device, {
