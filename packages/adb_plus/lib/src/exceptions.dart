@@ -73,3 +73,42 @@ class AdbTimeout extends AdbException {
   @override
   String toString() => 'AdbTimeout: $message';
 }
+
+/// An `adb` command that didn't finish in time and was killed.
+class AdbCommandTimeout extends AdbTimeout {
+  /// Creates a new [AdbCommandTimeout].
+  AdbCommandTimeout({
+    required this.arguments,
+    required this.limit,
+    this.exitCode,
+    this.devices,
+  }) : super(message: _describe(arguments, limit, exitCode, devices));
+
+  /// The arguments `adb` was started with.
+  final List<String> arguments;
+
+  /// How long the command was given.
+  final Duration limit;
+
+  /// The code `adb` had exited with while its output stayed open, or null if it
+  /// was still running.
+  final int? exitCode;
+
+  /// What `adb devices -l` reported after the command was stopped, or null if
+  /// it wasn't asked.
+  final String? devices;
+
+  static String _describe(
+    List<String> arguments,
+    Duration limit,
+    int? exitCode,
+    String? devices,
+  ) {
+    final state = exitCode == null
+        ? 'adb was still running'
+        : 'adb had exited with code $exitCode but its output stayed open';
+    return '`${['adb', ...arguments].join(' ')}` did not finish within '
+        '${limit.inSeconds} s ($state).'
+        '${devices == null ? '' : ' `adb devices -l`:\n$devices'}';
+  }
+}

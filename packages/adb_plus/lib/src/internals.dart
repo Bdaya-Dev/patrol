@@ -78,20 +78,33 @@ class AdbInternals {
   /// Starts the `adb` processes of the device service checks and of [run].
   final ProcessStarter startProcess;
 
-  /// Runs `adb` with [arguments] and returns its result. Kills it and throws
-  /// [AdbTimeout] if it hasn't exited within [timeout], by default
-  /// [commandTimeout]. `adb` is started directly, without a shell, so the kill
-  /// reaches it.
-  ///
-  /// With [diagnose], the [AdbTimeout] also says whether `adb` had exited and
-  /// what `adb devices -l` reported.
+  /// Runs `adb` with [arguments] and returns its result, within the limits of
+  /// [wait]. `adb` is started directly, without a shell, so a kill reaches it.
   Future<io.ProcessResult> run(
+    List<String> arguments, {
+    Duration? timeout,
+    bool diagnose = false,
+  }) async => await wait(
+    await startProcess('adb', arguments),
+    arguments,
+    timeout: timeout,
+    diagnose: diagnose,
+  );
+
+  /// Returns the result of [process], an `adb` started with [arguments] and
+  /// without a shell.
+  ///
+  /// If it hasn't exited and closed its output within [timeout], by default
+  /// [commandTimeout], kills it and the processes it started and throws
+  /// [AdbCommandTimeout]. With [diagnose], that also carries what
+  /// `adb devices -l` reported.
+  Future<io.ProcessResult> wait(
+    io.Process process,
     List<String> arguments, {
     Duration? timeout,
     bool diagnose = false,
   }) async {
     final limit = timeout ?? commandTimeout;
-    final process = await startProcess('adb', arguments);
     // Malformed bytes are replaced rather than thrown: after a timeout these
     // futures are never awaited.
     const decoder = Utf8Decoder(allowMalformed: true);
@@ -101,42 +114,36 @@ class AdbInternals {
     // hold the pipes open after `adb` itself has exited.
     int? exited;
     final exit = process.exitCode.then((code) => exited = code);
-    final finished = (exit, stdout, stderr).wait;
     var timedOut = false;
     int? exitedInTime;
-    final (exitCode, out, err) = await finished.timeout(
+    final (exitCode, out, err) = await (exit, stdout, stderr).wait.timeout(
       limit,
       onTimeout: () {
         timedOut = true;
         // Read before the kill, which makes a running `adb` exit.
         exitedInTime = exited;
-        process.kill();
         return (-1, '', '');
       },
     );
     if (timedOut) {
-      throw AdbTimeout(
-        message:
-            '`${['adb', ...arguments].join(' ')}` did not finish within '
-            '${limit.inSeconds} s'
-            '${diagnose ? await _diagnostics(exitedInTime) : ''}',
+      await _killTree(process);
+      throw AdbCommandTimeout(
+        arguments: arguments,
+        limit: limit,
+        exitCode: exitedInTime,
+        devices: diagnose ? await _listDevices() : null,
       );
     }
     return io.ProcessResult(process.pid, exitCode, out, err);
   }
 
-  Future<String> _diagnostics(int? exitCode) async {
-    final state = exitCode == null
-        ? 'adb was still running'
-        : 'adb had exited with code $exitCode but its output stayed open';
-    String devices;
+  Future<String> _listDevices() async {
     try {
       final result = await run(['devices', '-l'], timeout: attemptTimeout);
-      devices = '${result.stdOut}${result.stdErr}'.trim();
+      return '${result.stdOut}${result.stdErr}'.trim();
     } on Exception catch (err) {
-      devices = 'failed: $err';
+      return 'failed: $err';
     }
-    return ' ($state). `adb devices -l`:\n$devices';
   }
 
   /// Calls `adb devices` and returns its stdout.
@@ -241,3 +248,47 @@ class AdbInternals {
 /// It prints `Service <name>: found` or `Service <name>: not found`.
 bool isServiceFound(String output, String name) =>
     output.contains('Service $name: found');
+
+/// Kills [process] and every process it started. Killing only [process] would
+/// leave its children running.
+Future<void> _killTree(io.Process process) async {
+  final pid = process.pid;
+  var descendants = const <int>[];
+  // A real child never has an id this low, and everything descends from 1.
+  if (pid > 1) {
+    try {
+      if (io.Platform.isWindows) {
+        await io.Process.run('taskkill', ['/T', '/F', '/PID', '$pid']);
+      } else {
+        // Listed before the kill: afterwards the children have a new parent.
+        final result = await io.Process.run('ps', ['-A', '-o', 'pid=,ppid=']);
+        descendants = _descendants(pid, result.stdOut);
+      }
+    } on io.ProcessException {
+      // Without `ps` or `taskkill`, only [process] can be killed.
+    }
+  }
+  process.kill(io.ProcessSignal.sigkill);
+  for (final descendant in descendants) {
+    io.Process.killPid(descendant, io.ProcessSignal.sigkill);
+  }
+}
+
+/// The ids of the processes below [root], from `ps -o pid=,ppid=` output.
+List<int> _descendants(int root, String table) {
+  final children = <int, List<int>>{};
+  for (final line in const LineSplitter().convert(table)) {
+    final ids = line.trim().split(RegExp(r'\s+')).map(int.tryParse).toList();
+    if (ids case [final int child, final int parent]) {
+      (children[parent] ??= []).add(child);
+    }
+  }
+  final found = <int>[];
+  final pending = [root];
+  while (pending.isNotEmpty) {
+    final next = children[pending.removeLast()] ?? const [];
+    found.addAll(next);
+    pending.addAll(next);
+  }
+  return found;
+}

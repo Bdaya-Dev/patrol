@@ -5,8 +5,9 @@
   now kills the command and throws `AdbTimeout` after 2 minutes.
 - **FIX**(adb_plus): `Adb.install` had the same problem. It now kills `adb install` and throws
   `AdbTimeout` after 10 minutes, which leaves room to copy and install a large APK. The
-  `AdbTimeout` of a stopped install or uninstall says whether `adb` was still running and what
-  `adb devices -l` reports.
+  stopped command throws `AdbCommandTimeout`, an `AdbTimeout` with the arguments, the limit and
+  whether `adb` was still running. For an install or uninstall it also carries what
+  `adb devices -l` reports. The processes `adb` started are killed with it.
 - **FIX**(adb_plus): the `adb` probe and `adb start-server` that run before every command had
   no working limit: a hung probe blocked forever, and each abandoned `start-server` stayed
   running. Both are now killed when their 10 s run out.
