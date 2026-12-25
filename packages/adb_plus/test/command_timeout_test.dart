@@ -73,6 +73,37 @@ void main() {
     expect(process.killed, isTrue);
   }, timeout: const Timeout(Duration(seconds: 30)));
 
+  group('a timed-out uninstall says', () {
+    Future<String> messageFor(io.Process hung) async {
+      final adb = Adb(
+        adbInternals: _ReadyDevice(
+          startProcess: (_, arguments) async => arguments.first == 'devices'
+              ? _AnsweredProcess('emulator-5554 offline')
+              : hung,
+        ),
+      );
+      try {
+        await adb.uninstall('com.example.app');
+      } on AdbTimeout catch (err) {
+        return err.message;
+      }
+      fail('uninstall did not time out');
+    }
+
+    test('that adb was still running, and what adb devices reports', () async {
+      final message = await messageFor(_HungProcess());
+
+      expect(message, contains('adb was still running'));
+      expect(message, contains('emulator-5554 offline'));
+    });
+
+    test('that adb had exited but its output stayed open', () async {
+      final message = await messageFor(_OpenPipeProcess());
+
+      expect(message, contains('adb had exited with code 0'));
+    });
+  });
+
   group('ensureServerRunning', () {
     Future<Map<String, _HungProcess>> ensure({
       required bool Function(List<String>) answers,
@@ -129,6 +160,31 @@ void main() {
     );
     expect(process.killed, isTrue);
   }, timeout: const Timeout(Duration(seconds: 30)));
+}
+
+/// A process that has already exited, having printed [output].
+class _AnsweredProcess extends _HungProcess {
+  _AnsweredProcess(this.output) {
+    exit(0);
+  }
+
+  final String output;
+
+  @override
+  Stream<List<int>> get stdout => Stream.value(output.codeUnits);
+}
+
+/// A process that exits while something else keeps its stdout open.
+class _OpenPipeProcess extends _HungProcess {
+  _OpenPipeProcess() {
+    exit(0);
+  }
+
+  @override
+  Stream<List<int>> get stdout => StreamController<List<int>>().stream;
+
+  @override
+  bool kill([io.ProcessSignal signal = io.ProcessSignal.sigterm]) => false;
 }
 
 /// Starts `adb` processes that answer only when [answers] says so.
