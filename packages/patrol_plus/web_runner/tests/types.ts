@@ -21,7 +21,7 @@ export type PatrolTestEntry = {
 }
 
 export type PatrolTestResult = {
-  result: "failure" | "success"
+  result: "failure" | "success" | "skipped"
   details: string | null
 }
 
