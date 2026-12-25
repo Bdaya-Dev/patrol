@@ -17,10 +17,17 @@ import 'package:shelf/shelf_io.dart' as shelf_io;
 const _idleTimeout = Duration(hours: 2);
 
 class _TestExecutionResult {
-  const _TestExecutionResult({required this.passed, required this.details});
+  const _TestExecutionResult({
+    required this.passed,
+    required this.details,
+    this.skipped = false,
+  });
 
   final bool passed;
   final String? details;
+
+  /// The test skipped itself while it ran (`markTestSkipped()`).
+  final bool skipped;
 }
 
 /// Initializes the app service.
@@ -118,11 +125,13 @@ class PatrolAppService extends PatrolAppServiceServer {
   /// Marks [dartFileName] as completed with the given [passed] status.
   ///
   /// If an exception was thrown during the test, [details] should contain the
-  /// useful information.
+  /// useful information. [skipped] is true when the test skipped itself while
+  /// it ran; it is then reported as skipped, not as passed.
   Future<void> markDartTestAsCompleted({
     required String dartFileName,
     required bool passed,
     required String? details,
+    bool skipped = false,
   }) async {
     print('PatrolAppService.markDartTestAsCompleted(): $dartFileName');
     assert(
@@ -148,7 +157,9 @@ class PatrolAppService extends PatrolAppServiceServer {
       _testExecutionRequested = Completer<String>();
       _testExecutionCompleted = Completer<_TestExecutionResult>();
     }
-    completed.complete(_TestExecutionResult(passed: passed, details: details));
+    completed.complete(
+      _TestExecutionResult(passed: passed, details: details, skipped: skipped),
+    );
   }
 
   /// Returns when the native side requests execution of a Dart test. If the
@@ -263,6 +274,16 @@ class PatrolAppService extends PatrolAppServiceServer {
     _testExecutionRequested.complete(request.name);
 
     final testExecutionResult = await testExecutionCompleted;
+
+    if (testExecutionResult.skipped) {
+      _patrolLog.log(
+        TestEntry(name: request.name, status: TestEntryStatus.skip),
+      );
+      return RunDartTestResponse(
+        result: RunDartTestResponseResult.skipped,
+        details: testExecutionResult.details,
+      );
+    }
 
     if (!testExecutionResult.passed) {
       _patrolLog.log(

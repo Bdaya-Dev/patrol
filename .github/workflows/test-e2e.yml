@@ -95,6 +95,7 @@ jobs:
         dart pub global activate --source path packages/patrol_cli_plus
       coverage: true
       verbose: true
+      check-runtime-skip: true
 
   e2e-web:
     uses: ./.github/workflows/patrol-test.yml
@@ -108,6 +109,7 @@ jobs:
         dart pub global activate --source path packages/patrol_cli_plus
       coverage: true
       verbose: true
+      check-runtime-skip: true
 
   e2e-android:
     uses: ./.github/workflows/patrol-test.yml
@@ -121,6 +123,7 @@ jobs:
         dart pub global activate --source path packages/patrol_cli_plus
       coverage: true
       verbose: true
+      check-runtime-skip: true
 
   # Hosted by default. The self-hosted Mac (label bdaya-mac-patrol) is opt-in:
   # only a same-repo PR carrying `ci:self-hosted-mac` runs there. Fork PRs
@@ -143,6 +146,7 @@ jobs:
         dart pub global activate --source path packages/patrol_cli_plus
       coverage: true
       verbose: true
+      check-runtime-skip: true
 
   # Always hosted: the self-hosted Mac cannot run macOS UI tests unattended
   # (automation mode needs a password).
@@ -160,6 +164,7 @@ jobs:
         dart pub global activate --source path packages/patrol_cli_plus
       coverage: true
       verbose: true
+      check-runtime-skip: true
 
   verify-compatibility:
     runs-on: ubuntu-latest
@@ -404,6 +409,9 @@ jobs:
 
       - name: Test the check
         run: python3 .github/scripts/check_test_coverage_test.py
+
+      - name: Test the runtime-skip probe check
+        run: python3 .github/scripts/check_runtime_skip_test.py
 
       - uses: actions/download-artifact@v8
         with:

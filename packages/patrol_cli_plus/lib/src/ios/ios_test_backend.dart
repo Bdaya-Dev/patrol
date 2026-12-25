@@ -25,6 +25,7 @@ import 'package:patrol_cli_plus/src/ios/ios_host_server.dart';
 import 'package:patrol_cli_plus/src/ios/ios_video_recording_manager.dart';
 import 'package:patrol_cli_plus/src/ios/simulator_hinge.dart';
 import 'package:patrol_cli_plus/src/ios/xcode_test_codegen.dart';
+import 'package:patrol_cli_plus/src/test_results_json.dart';
 import 'package:patrol_log_plus/patrol_log.dart';
 import 'package:patrol_log_plus/patrol_log_reader.dart';
 import 'package:platform/platform.dart';
@@ -510,6 +511,7 @@ class IOSTestBackend {
     void Function(String url)? onVmServiceUrl,
     VideoRecordingConfig? videoConfig,
     String? screenshotsOutputDir,
+    String? resultsJsonPath,
   }) async {
     final onlyTesting = onlyTests.isNotEmpty
         ? _resolveOnlyTesting(onlyTests)
@@ -665,6 +667,15 @@ class IOSTestBackend {
           screenshotsOutputDir: screenshotsOutputDir,
           videoConfig: videosFromXcresult ? videoConfig : null,
           deviceId: device.id,
+        );
+      }
+
+      // Before the exit-code checks below, so a failed run has it too.
+      if (resultsJsonPath != null) {
+        writeTestResultsJson(
+          _fs,
+          resultsJsonPath,
+          patrolLogReader.toResultsJson(),
         );
       }
 

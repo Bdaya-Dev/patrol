@@ -1,4 +1,14 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
+## Unreleased
+
+- **FIX**(patrol_plus): a test that skipped itself while it ran, with `markTestSkipped()`, was
+  reported as passed on every platform: package:test counts a skip as passing, and that is what
+  Patrol reported. It is now reported as skipped: XCTSkip on iOS and macOS (the `.xcresult`
+  records it as Skipped), a failed assumption on Android, a skip in the desktop `Results:` line
+  and in Playwright, and `⏩` in patrol's own summary, which counts it once (patrol_log_plus closes
+  the started test with the skip). The reason given to `markTestSkipped()` is the skip message on
+  every platform. A CI gate that fails on unexpected skips will now see these tests.
+
 ## 6.0.0
 
 - **BREAKING**(patrol_plus): the web runner writes the json and junit reports to

@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dispose_scope/dispose_scope.dart';
+import 'package:file/local.dart';
 import 'package:patrol_cli_plus/src/base/exceptions.dart';
 import 'package:patrol_cli_plus/src/base/logger.dart';
 import 'package:patrol_cli_plus/src/base/process.dart';
 import 'package:patrol_cli_plus/src/coverage/vm_connection_details.dart';
 import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
 import 'package:patrol_cli_plus/src/devices.dart';
+import 'package:patrol_cli_plus/src/test_results_json.dart';
 import 'package:process/process.dart';
 
 const _kServerReadyTimeout = Duration(seconds: 60);
@@ -81,6 +83,7 @@ class DesktopTestBackend {
     bool showFlutterLogs = false,
     bool hideTestSteps = false,
     bool clearTestSteps = false,
+    String? resultsJsonPath,
   }) async {
     final subject = '${options.description} on ${device.description}';
     final task = _logger.task('Running $subject');
@@ -88,9 +91,10 @@ class DesktopTestBackend {
     final port = options.appServerPort;
     final baseUri = Uri.parse('http://localhost:$port');
 
+    final testNames = <String>[];
+    final results = <String, String>{};
     try {
       // Discovery pass: launch app, list tests, then kill (no test runs here)
-      final testNames = <String>[];
       var passCount = 0;
       var failCount = 0;
       var skipCount = 0;
@@ -134,6 +138,7 @@ class DesktopTestBackend {
         try {
           await _waitForAppServiceOrCrash(baseUri, appProcess);
           final result = await _runDartTest(baseUri, testName);
+          results[testName] = result;
           _logTestResult(testName, result);
           switch (result) {
             case 'success':
@@ -166,6 +171,15 @@ class DesktopTestBackend {
       task.fail('Failed to execute tests of $subject ($err)');
       rethrow;
     } finally {
+      // Also when a launch or a test failed part-way: the tests not reached
+      // are listed as unfinished.
+      if (resultsJsonPath != null && testNames.isNotEmpty) {
+        writeTestResultsJson(
+          const LocalFileSystem(),
+          resultsJsonPath,
+          desktopTestResults(testNames, results),
+        );
+      }
       await closeVmConnectionController(_vmConnectionController);
     }
   }

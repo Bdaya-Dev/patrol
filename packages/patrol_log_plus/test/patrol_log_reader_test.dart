@@ -410,6 +410,189 @@ void main() {
       });
     });
 
+    group('skip entries', () {
+      late PatrolLogReader reader;
+      late List<String> logs;
+
+      setUp(() async {
+        logs = [];
+        reader = _buildReader(capturedLogs: logs, hideTestLifecycle: false);
+        await reader.readEntries();
+      });
+
+      tearDown(() => reader.close());
+
+      // A test that calls markTestSkipped() has already logged `start`, so its
+      // `skip` closes that entry rather than counting as another test.
+      test('a skip closes the started test of the same name', () async {
+        reader
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test a', status: 'start')),
+          )
+          ..parse(
+            _patrolLogLine(
+              _testEntryJson(
+                name: 'patrol_test.app_test test a',
+                status: 'skip',
+              ),
+            ),
+          )
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test b', status: 'start')),
+          )
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test b', status: 'success')),
+          );
+
+        await pumpEventQueue();
+
+        expect(reader.totalTests, 2);
+        expect(reader.successfulTests, 1);
+        expect(reader.skippedTests, 1);
+        expect(reader.failedTestsCount, 0);
+      });
+
+      // A statically skipped test never starts: its `skip` is the whole test.
+      test('a skip with no started test still counts as one test', () async {
+        reader.parse(
+          _patrolLogLine(_testEntryJson(name: 'test c', status: 'skip')),
+        );
+
+        await pumpEventQueue();
+
+        expect(reader.totalTests, 1);
+        expect(reader.skippedTests, 1);
+      });
+
+      test('a skip after a start prints one skip line, with its duration, '
+          'and no second test', () async {
+        reader
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test a', status: 'start')),
+          )
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test a', status: 'skip')),
+          );
+
+        await pumpEventQueue();
+
+        expect(reader.totalTests, 1);
+        expect(logs.where((l) => l.contains('test a')), hasLength(2));
+        expect(logs.last, contains(TestEntryStatus.skip.name));
+        // Only a closing line carries the test's duration.
+        expect(logs.last, matches(RegExp(r'\(\d+s\)')));
+      });
+
+      // A test that skips itself again under the same reader (patrol develop
+      // reruns it): each skip closes its own start.
+      test(
+        'start, skip, start, skip of one test is two skipped runs',
+        () async {
+          for (var i = 0; i < 2; i++) {
+            reader
+              ..parse(
+                _patrolLogLine(_testEntryJson(name: 't a', status: 'start')),
+              )
+              ..parse(
+                _patrolLogLine(_testEntryJson(name: 't a', status: 'skip')),
+              );
+          }
+
+          await pumpEventQueue();
+
+          expect(reader.totalTests, 2);
+          expect(reader.skippedTests, 2);
+        },
+      );
+
+      // The native side reports a statically skipped test more than once.
+      test('a repeated skip with no start still counts once', () async {
+        reader
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test c', status: 'skip')),
+          )
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test c', status: 'skip')),
+          );
+
+        await pumpEventQueue();
+
+        expect(reader.totalTests, 1);
+        expect(reader.skippedTests, 1);
+      });
+    });
+
+    group('toResultsJson', () {
+      late PatrolLogReader reader;
+
+      setUp(() async {
+        reader = _buildReader();
+        await reader.readEntries();
+      });
+
+      tearDown(() => reader.close());
+
+      // What `patrol test --results-json` writes, so CI can read a run's
+      // outcome without parsing the printed summary.
+      test('lists each test with its outcome and the totals', () async {
+        reader
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test a', status: 'start')),
+          )
+          ..parse(
+            _patrolLogLine(
+              _testEntryJson(
+                name: 'patrol_test.app_test test a',
+                status: 'skip',
+              ),
+            ),
+          )
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test b', status: 'start')),
+          )
+          ..parse(
+            _patrolLogLine(
+              _testEntryJson(
+                name: 'patrol_test.app_test test b',
+                status: 'success',
+              ),
+            ),
+          )
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test c', status: 'start')),
+          )
+          ..parse(
+            _patrolLogLine(
+              _testEntryJson(
+                name: 'patrol_test.app_test test c',
+                status: 'failure',
+                error: 'boom',
+              ),
+            ),
+          )
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test d', status: 'start')),
+          );
+
+        await pumpEventQueue();
+
+        expect(reader.toResultsJson(), {
+          'schema': 'patrol.test_results/1',
+          'total': 4,
+          'passed': 1,
+          'failed': 1,
+          'skipped': 1,
+          'unfinished': 1,
+          'tests': [
+            {'name': 'patrol_test.app_test test a', 'status': 'skipped'},
+            {'name': 'patrol_test.app_test test b', 'status': 'passed'},
+            {'name': 'patrol_test.app_test test c', 'status': 'failed'},
+            {'name': 'test d', 'status': 'unfinished'},
+          ],
+        });
+      });
+    });
+
     group('parse (showFlutterLogs verbose mode)', () {
       // Regression test for the F-A auth-prelude root cause: a raw
       // Node/Playwright exception thrown out of the Playwright test fixture

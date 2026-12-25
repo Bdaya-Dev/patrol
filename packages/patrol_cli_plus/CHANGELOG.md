@@ -1,4 +1,12 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
+## Unreleased
+
+- **FEAT**(patrol_cli_plus): add `--results-json <path>` to `patrol_plus test`. It writes
+  each test and whether it passed, failed or was skipped, plus the totals, as JSON (schema
+  `patrol.test_results/1`), whether the run passed or not, so CI can read the outcome
+  without parsing the printed summary. Supported on Android, iOS, web, Linux and Windows;
+  not on macOS yet.
+
 ## 6.0.0
 
 - **BREAKING**(patrol_cli_plus): with `--web-reporter json` or `junit`, the reports are now

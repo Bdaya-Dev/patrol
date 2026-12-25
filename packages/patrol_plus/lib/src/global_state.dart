@@ -21,6 +21,14 @@ import 'package:test_api/src/backend/invoker.dart';
 // ignore: implementation_imports
 import 'package:test_api/src/backend/live_test.dart';
 
+/// We need [MessageType] to read the reason a test gives for skipping itself.
+// ignore: implementation_imports
+import 'package:test_api/src/backend/message.dart' show MessageType;
+
+/// We need [Result] to tell a skipped test from a passing one.
+// ignore: implementation_imports
+import 'package:test_api/src/backend/state.dart' show Result;
+
 /// Maximum test case length for ATO, after transformations.
 ///
 /// See https://github.com/leancodepl/patrol/issues/1725
@@ -64,9 +72,34 @@ String get currentTestIndividualName {
 }
 
 /// Returns whether the current test is passing.
+///
+/// True for a skipped test too: package:test counts a skip as passing. Check
+/// [isCurrentTestSkipped] first.
 bool get isCurrentTestPassing {
   return Invoker.current!.liveTest.state.result.isPassing;
 }
+
+/// Returns whether the current test was skipped while it ran, by
+/// `markTestSkipped()`.
+bool get isCurrentTestSkipped {
+  return Invoker.current!.liveTest.state.result == Result.skipped;
+}
+
+final _skipReasons = Expando<String>('skip reason');
+
+/// Starts keeping the reason the current test gives `markTestSkipped()`, for
+/// [currentTestSkipReason]. package:test only emits it as a message, so it has
+/// to be caught as the test runs.
+void recordSkipReason() {
+  final liveTest = Invoker.current!.liveTest;
+  liveTest.onMessage
+      .where((message) => message.type == MessageType.skip)
+      .listen((message) => _skipReasons[liveTest] = message.text);
+}
+
+/// The reason the current test gave `markTestSkipped()`, if it skipped itself
+/// after [recordSkipReason] was called.
+String? get currentTestSkipReason => _skipReasons[Invoker.current!.liveTest];
 
 LiveTest? _failureReportedFor;
 
