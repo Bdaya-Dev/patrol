@@ -5,10 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol_plus/src/global_state.dart'
     show
         currentTestFailureDetails,
+        currentTestSkipReason,
         failureDetails,
         isCurrentTestPassing,
         isCurrentTestSkipped,
         isRunnable,
+        recordSkipReason,
         lastRunnableEntryName,
         maxFailureDetailsLength,
         truncateFailureDetails;
@@ -36,6 +38,19 @@ void main() {
       markTestSkipped('needs a reachable endpoint');
       expect(isCurrentTestPassing, isTrue);
       expect(isCurrentTestSkipped, isTrue);
+    });
+  });
+
+  group('currentTestSkipReason', () {
+    test('is null when the test has not skipped', () {
+      recordSkipReason();
+      expect(currentTestSkipReason, isNull);
+    });
+
+    test('is the reason the test gave markTestSkipped()', () {
+      recordSkipReason();
+      markTestSkipped('needs a reachable endpoint');
+      expect(currentTestSkipReason, 'needs a reachable endpoint');
     });
   });
 
