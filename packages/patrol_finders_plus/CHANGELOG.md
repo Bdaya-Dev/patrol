@@ -1,4 +1,9 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
+## Unreleased
+
+- Fix `enterText()` on web dropping the text when the field lost focus after an earlier entry. (#3540)
+- Replace `custom_lint` with `leancode_lint` 28, which runs as an analyzer plugin, and fix the new lint warnings. No behavior changes. (#3523)
+
 ## 5.1.0
 
  - **FEAT**: sync upstream leancodepl/patrol to 4e19760bd (2026-08-31) ([#53](https://github.com/Bdaya-Dev/patrol/issues/53)). ([68a4712d](https://github.com/Bdaya-Dev/patrol/commit/68a4712d08a74c013499d2ba9f77a6271023efa5))
@@ -18,11 +23,6 @@
 - Bump version to 5.0.0 to align with the patrol_plus ecosystem.
 - Fix issues with `enterText()`. (#2202, #2111)
 - Add `hideKeyboard` optional argument to `enterText()` method.
-
-## Unreleased
-
-- Fix `enterText()` on web dropping the text when the field lost focus after an earlier entry. (#3540)
-- Replace `custom_lint` with `leancode_lint` 28, which runs as an analyzer plugin, and fix the new lint warnings. No behavior changes. (#3523)
 
 ## 3.7.1
 
