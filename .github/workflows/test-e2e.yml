@@ -122,12 +122,12 @@ jobs:
       coverage: true
       verbose: true
 
-    # Hosted by default. The self-hosted Mac (label bdaya-mac-patrol) is opt-in:
-    # only a same-repo PR carrying `ci:self-hosted-mac` runs there. Fork PRs
-    # never do, and neither do Dependabot's, which would run new dependency code
-    # as the Mac owner's user. Never switch this workflow to
-    # pull_request_target. After adding the label, push or re-add it rather than
-    # using "Re-run": a re-run reuses the original event's label list.
+  # Hosted by default. The self-hosted Mac (label bdaya-mac-patrol) is opt-in:
+  # only a same-repo PR carrying `ci:self-hosted-mac` runs there. Fork PRs
+  # never do, and neither do Dependabot's, which would run new dependency code
+  # as the Mac owner's user. Never switch this workflow to
+  # pull_request_target. After adding the label, push or re-add it rather than
+  # using "Re-run": a re-run reuses the original event's label list.
   e2e-ios:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.apple != 'false' }}
@@ -144,7 +144,7 @@ jobs:
       coverage: true
       verbose: true
 
-    # Same opt-in guard as e2e-ios.
+  # Same opt-in guard as e2e-ios.
   e2e-macos:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.apple != 'false' }}
