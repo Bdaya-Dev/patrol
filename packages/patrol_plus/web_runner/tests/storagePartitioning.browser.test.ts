@@ -111,3 +111,27 @@ test("a switch left with no features still overrides Playwright's", () => {
 
   assert.deepEqual(result.args, ["--disable-features="])
 })
+
+test("with nothing to disable, the workers still get arguments they can parse", async () => {
+  const { spawnargs } = await (async () => {
+    const launched = await chromium.launchServer({ headless: true })
+    try {
+      return launched.process()
+    } finally {
+      await launched.close()
+    }
+  })()
+  const config = {
+    projects: [
+      { use: { launchOptions: { ignoreDefaultArgs: spawnargs.filter(a => a.startsWith("--disable-features=")) } } },
+    ],
+  }
+  const env = { ...process.env }
+  process.env.PATROL_WEB_STORAGE_PARTITIONING = "true"
+  try {
+    await enableStoragePartitioning(config as never)
+    assert.deepEqual(JSON.parse(process.env.PATROL_WEB_BROWSER_ARGS!), [])
+  } finally {
+    process.env = env
+  }
+})

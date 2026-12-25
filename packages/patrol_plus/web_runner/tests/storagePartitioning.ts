@@ -66,6 +66,6 @@ export async function enableStoragePartitioning(config: FullConfig): Promise<voi
     const defaultArgs = await playwrightDefaultArgs({ channel, ...launchOptions })
     const partitioned = partitionedLaunchOptions(defaultArgs, launchOptions)
     project.use.launchOptions = partitioned
-    process.env.PATROL_WEB_BROWSER_ARGS = JSON.stringify(partitioned.args)
+    process.env.PATROL_WEB_BROWSER_ARGS = JSON.stringify(partitioned.args ?? [])
   }
 }
