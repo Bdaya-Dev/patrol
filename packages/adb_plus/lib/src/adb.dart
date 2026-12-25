@@ -39,17 +39,22 @@ class Adb {
   /// Waits for the package service to start up before proceeding with
   /// installation.
   ///
-  /// Throws if there are no devices attached.
+  /// Throws if there are no devices attached. Throws [AdbTimeout] if the
+  /// install itself doesn't finish within [AdbInternals.installTimeout].
   Future<io.ProcessResult> install(String path, {String? device}) async {
     await _adbInternals.ensureServerRunning();
     await _adbInternals.ensurePackageServiceRunning(device: device);
     await _adbInternals.ensureActivityServiceRunning(device: device);
 
-    final result = await io.Process.run('adb', [
-      if (device != null) ...['-s', device],
-      'install',
-      path,
-    ], runInShell: true);
+    final result = await _adbInternals.run(
+      [
+        if (device != null) ...['-s', device],
+        'install',
+        path,
+      ],
+      timeout: _adbInternals.installTimeout,
+      diagnose: true,
+    );
 
     if (result.stdErr.isNotEmpty) {
       _handleAdbExceptions(result.stdErr);
@@ -66,7 +71,8 @@ class Adb {
   /// If there is more than 1 device attached, decide which one to use by
   /// passing [device].
   ///
-  /// Thorws if there are no devices attached.
+  /// Thorws if there are no devices attached. Throws [AdbTimeout] if the
+  /// uninstall itself doesn't finish in time.
   Future<io.ProcessResult> uninstall(
     String packageName, {
     String? device,
@@ -75,11 +81,11 @@ class Adb {
     await _adbInternals.ensurePackageServiceRunning(device: device);
     await _adbInternals.ensureActivityServiceRunning(device: device);
 
-    final result = await io.Process.run('adb', [
+    final result = await _adbInternals.run([
       if (device != null) ...['-s', device],
       'uninstall',
       packageName,
-    ], runInShell: true);
+    ], diagnose: true);
 
     if (result.stdErr.isNotEmpty) {
       _handleAdbExceptions(result.stdErr);
