@@ -139,7 +139,9 @@ jobs:
         with:
           flutter-version: ${{ inputs.flutter-version }}
           channel: ${{ inputs.flutter-channel }}
-          cache: true
+          # A self-hosted Mac keeps the SDK and pub cache between jobs, and saving
+          # them to the Actions cache held its one-job lock for about 19 minutes.
+          cache: ${{ runner.environment != 'self-hosted' }}
 
       - name: Precache platform artifacts
         if: matrix.platform == 'linux' || matrix.platform == 'windows'
