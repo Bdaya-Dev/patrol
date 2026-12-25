@@ -1,6 +1,19 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
-## Unreleased
+## 5.2.0
 
+ - **FIX**(adb_plus,patrol_cli_plus): on Linux, also kill what adb left behind when it exited. ([478d1e0c](https://github.com/Bdaya-Dev/patrol/commit/478d1e0cb6759bf041b7c8dd0811c7748ba753cb))
+ - **FIX**(adb_plus): don't report a tree kill once adb has exited. ([34e13e3a](https://github.com/Bdaya-Dev/patrol/commit/34e13e3a97f1d4ef98a55f46bcdc1dc904b67049))
+ - **FIX**(adb_plus): say when only adb could be killed, and list the new export. ([9b069c7a](https://github.com/Bdaya-Dev/patrol/commit/9b069c7acf32e2420250c7bed4c9e1710893b03f))
+ - **FIX**(adb_plus,patrol_cli_plus): kill adb's process tree, type the timeout, bound prebuilt installs. ([4eac13bf](https://github.com/Bdaya-Dev/patrol/commit/4eac13bf4712d0cfff97b7a16e16ff3313827a95))
+ - **FIX**(adb_plus): report adb's state when an install or uninstall times out. ([e68aa00b](https://github.com/Bdaya-Dev/patrol/commit/e68aa00bd250482bee932395992f8a09234b28b8))
+ - **FIX**(adb_plus): kill an adb probe or start-server that doesn't answer. ([48422016](https://github.com/Bdaya-Dev/patrol/commit/48422016f60cb3bd9ac7f75b8c904baf297b0824))
+ - **FIX**(adb_plus): stop an adb install that never returns. ([4c50683f](https://github.com/Bdaya-Dev/patrol/commit/4c50683f64aa507de4e34583cdc890855cd31717))
+ - **FIX**(adb_plus): stop an adb uninstall that never returns. ([fd5d48be](https://github.com/Bdaya-Dev/patrol/commit/fd5d48be7f6193a489780da18944e2102c4f6d0d))
+ - **FIX**(adb_plus): ignore malformed output of a killed service check. ([3b9e3c6a](https://github.com/Bdaya-Dev/patrol/commit/3b9e3c6afa7a9a6609399c4528c998f65bbeebf8))
+ - **FIX**(adb_plus,patrol_cli_plus): kill timed-out service checks, warn on pre-run uninstall. ([0ee16f8f](https://github.com/Bdaya-Dev/patrol/commit/0ee16f8fe3d11618b9cd406ad1f8811ad9bf67e6))
+ - **FIX**(adb_plus,patrol_cli_plus): don't fail a green run on a hung uninstall check. ([45246b2a](https://github.com/Bdaya-Dev/patrol/commit/45246b2a1f76a14cd3485a1afb94eb7f3bee5797))
+
+- Also ships the upstream adb change listed under 0.6.2 below. It reaches adb_plus for the first time in this release.
 - **FIX**(adb_plus): `Adb.uninstall` could wait forever when `adb uninstall` never returned. It
   now kills the command and throws `AdbTimeout` after 2 minutes.
 - **FIX**(adb_plus): `Adb.install` had the same problem. It now kills `adb install` and throws
