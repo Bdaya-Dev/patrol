@@ -10,8 +10,11 @@ set -euo pipefail
 version=${1:-}
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 
-flutter config --enable-swift-package-manager
+# For this process only: `flutter config` would change the machine's settings,
+# and a self-hosted runner is someone's Mac.
+export FLUTTER_SWIFT_PACKAGE_MANAGER=true
 flutter create --platforms=ios "$work/consumer"
 
 if [[ -z $version ]]; then
