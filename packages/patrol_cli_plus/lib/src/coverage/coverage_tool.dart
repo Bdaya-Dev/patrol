@@ -221,39 +221,18 @@ class CoverageTool {
     );
     _disposeScope.addDispose(serviceClient.dispose);
 
-    // Wait for the app to register ext.patrol.coverageReady (it does so in the
-    // test's tear-down). This listens for the VM's ServiceExtensionAdded event
-    // instead of polling getVM/getIsolate: each getIsolate answer lists every
-    // library of the app, and polling every 500 ms during the test moved that
-    // over the adb forward, and gave up after 15 s, so a test longer than that
-    // never had its coverage collected.
-    String? readyIsolateId;
-    try {
-      readyIsolateId = await waitForServiceExtension(
-        VmServiceExtensionSource(serviceClient),
-        extension: 'ext.patrol.coverageReady',
-      );
-    } on Exception catch (e) {
-      _logger.warn('Could not wait for ext.patrol.coverageReady: $e');
-    }
-    String? mainIsolateId;
-    if (readyIsolateId != null) {
-      try {
+    final mainIsolateId = await findCoverageMainIsolateId(
+      VmServiceExtensionSource(serviceClient),
+      callCoverageReady: (isolateId) async {
         final response = await serviceClient.callServiceExtension(
           'ext.patrol.coverageReady',
-          isolateId: readyIsolateId,
+          isolateId: isolateId,
         );
-        mainIsolateId = response.json?['mainIsolateId'] as String?;
-      } on Exception catch (e) {
-        _logger.warn('ext.patrol.coverageReady call failed: $e');
-      }
-    }
-
+        return response.json;
+      },
+      warn: _logger.warn,
+    );
     if (mainIsolateId == null) {
-      _logger.warn(
-        'ext.patrol.coverageReady not registered before the app exited or '
-        '${defaultServiceExtensionTimeout.inMinutes} min passed',
-      );
       await serviceClient.dispose();
       return {};
     }
