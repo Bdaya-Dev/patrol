@@ -255,6 +255,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # Here so that a broken publish script fails on the PR, not in the middle
+      # of a release (release-tag.yml runs it again). It stubs gh, curl and
+      # sleep and needs no token.
+      - name: Test the publish script
+        run: tool/release/publish_in_order_test.sh
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
