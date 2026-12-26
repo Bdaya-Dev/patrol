@@ -5,6 +5,9 @@ name: Consumer iOS build
 # files. A release PR bumps a package's version, so these paths include it.
 on:
   pull_request:
+    # `labeled` so that adding ci:self-hosted-mac starts a run on the Mac without
+    # a new push.
+    types: [opened, synchronize, reopened, labeled]
     branches: [master]
     paths:
       - 'packages/patrol_plus/**'
@@ -24,15 +27,23 @@ concurrency:
 
 jobs:
   consumer-ios-build:
-    runs-on: macos-latest
-    timeout-minutes: 45
+    # Hosted by default. The self-hosted Mac is opt-in with the same guard as
+    # e2e-ios in test-e2e.yml: only a same-repo PR carrying `ci:self-hosted-mac`,
+    # never a fork or Dependabot PR. Never switch to pull_request_target.
+    runs-on: ${{ fromJSON((github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && contains(github.event.pull_request.labels.*.name, 'ci:self-hosted-mac')) && '["self-hosted","macOS","ARM64","bdaya-mac-patrol"]' || '"macos-latest"') }}
+    # A self-hosted Mac runs one job at a time across repositories (a runner
+    # hook takes the lock), and the wait for the other job (up to 60 minutes)
+    # counts against this limit.
+    timeout-minutes: ${{ contains(github.event.pull_request.labels.*.name, 'ci:self-hosted-mac') && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && 110 || 45 }}
     steps:
       - uses: actions/checkout@v6
 
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          cache: true
+          # A self-hosted Mac keeps the SDK and pub cache between jobs, and
+          # saving them to the Actions cache would hold its one-job lock.
+          cache: ${{ runner.environment != 'self-hosted' }}
 
       - name: Build a consumer app for iOS
         run: tool/release/consumer_ios_build.sh
