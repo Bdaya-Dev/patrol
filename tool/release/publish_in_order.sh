@@ -4,11 +4,14 @@
 # Publishes every publishable package whose pubspec version is not on pub.dev
 # yet, one at a time, dependencies first, by dispatching publish.yml on the
 # package's release tag. Run by release-tag.yml after it pushes the tags.
+# A version pub.dev already has, but whose package listing doesn't show it yet,
+# is not published again: the script waits for the listing instead.
 #
 #   tool/release/publish_in_order.sh [--dry-run]
 #
 # --dry-run only prints the plan: which tags it would publish, in which
-# order. It runs no gh command and changes nothing.
+# order, and which versions it would only wait for. It runs no gh command,
+# waits for nothing and changes nothing.
 #
 # Needs GH_TOKEN with `actions: write` (except with --dry-run), git tags
 # fetched, and curl.
@@ -55,10 +58,10 @@ done
 # `dart pub get` reads the listing, which pub.dev caches for up to 120 s, so
 # the version endpoint alone can say "published" before pub get sees it.
 #
-# Returns 0 when pub.dev serves name@version, 1 when it doesn't (the version
-# endpoint answers 404, or the listing doesn't have it yet), and 2 when pub.dev
-# couldn't be asked (any other answer, or no answer after curl's retries). Only
-# 1 may lead to a publish.
+# Returns 0 when pub.dev serves name@version, 1 when it isn't published (the
+# version endpoint answers 404), 2 when pub.dev couldn't be asked (any other
+# answer, or no answer after curl's retries), and 3 when it is uploaded but the
+# listing doesn't have it yet. Only 1 may lead to a publish.
 on_pub_dev() {
   local name="$1" version="$2" code listing
   code=$(curl -s --retry 3 --retry-delay 5 -o /dev/null -w '%{http_code}' \
@@ -69,11 +72,11 @@ on_pub_dev() {
     *) return 2 ;;
   esac
   listing=$(curl -fs --retry 3 --retry-delay 5 "https://pub.dev/api/packages/${name}") || return 2
-  grep -qF "\"version\":\"${version}\"" <<<"$listing" || return 1
+  grep -qF "\"version\":\"${version}\"" <<<"$listing" || return 3
 }
 
 # Polls until pub.dev serves name@version; at most 20 tries, 30 s apart. A
-# failed lookup counts as "not yet".
+# failed lookup or a listing without the version counts as "not yet".
 wait_for_pub_dev() {
   local name="$1" version="$2"
   for _ in $(seq 1 20); do
@@ -92,6 +95,15 @@ for name in $order; do
   case "$status" in
     0) echo "$name $version is already on pub.dev."; continue ;;
     1) ;;
+    3)
+      if [ "$dry_run" = true ]; then
+        echo "$name $version is uploaded to pub.dev but not in the package listing yet; would wait for it, not publish."
+        continue
+      fi
+      echo "$name $version is uploaded to pub.dev but not in the package listing yet; waiting."
+      wait_for_pub_dev "$name" "$version" || { echo "::error::${name} ${version} is uploaded but still not in pub.dev's package listing"; exit 1; }
+      continue
+      ;;
     *) echo "::error::could not ask pub.dev whether ${name} ${version} is published"; exit 1 ;;
   esac
   git rev-parse -q --verify "refs/tags/${tag}" >/dev/null || { echo "::error::missing tag ${tag}"; exit 1; }

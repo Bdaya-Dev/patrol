@@ -2,12 +2,16 @@
 # Added by Bdaya-Dev — not present in the original LeanCode Patrol source. See NOTICE.md.
 #
 # Checks publish_in_order.sh without publishing anything. `gh` is replaced by
-# a stub that records every call, and later `curl` by a stub that plays
-# pub.dev.
+# a stub that records every call, later `curl` by a stub that plays pub.dev,
+# and `sleep` by one that only records, so nothing waits.
 # - Any argument other than `--dry-run` exits 2 with a usage message before
 #   any gh command.
 # - Only an HTTP 404 from pub.dev counts as "not published". Any other answer,
 #   or none, stops the run.
+# - A version pub.dev has but whose package listing doesn't show yet is waited
+#   for and never published again.
+# - Real mode (no --dry-run) runs in a throwaway git repository, and only after
+#   `gh`, `curl` and `sleep` are confirmed to be the stubs.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -22,6 +26,9 @@ STUB
 chmod +x "$stub_dir/gh"
 export GH_CALLS="$stub_dir/calls"
 export PATH="$stub_dir:$PATH"
+# In case a real gh is ever reached: give it no credentials.
+unset GH_TOKEN GITHUB_TOKEN
+export GH_CONFIG_DIR="$stub_dir/gh-config"
 
 failures=0
 for args in "--dryrun" "--dry_run" "-n" "--dry-run extra" "publish"; do
@@ -41,8 +48,8 @@ done
 
 # pub.dev lookups: only a 404 means "not published". A stub curl answers the
 # version endpoint (`-w '%{http_code}'`) with $CURL_CODE and the package
-# listing with $CURL_LISTING. All of these run with --dry-run, so none may
-# call gh.
+# listing with $CURL_LISTING, after $CURL_STALE empty (stale) listings. All of
+# these run with --dry-run, so none may call gh.
 cat > "$stub_dir/curl" <<'STUB'
 #!/usr/bin/env bash
 for arg in "$@"; do
@@ -52,8 +59,11 @@ for arg in "$@"; do
     exit 0
   fi
 done
+echo >> "$LISTING_CALLS"
+[ "$(wc -l < "$LISTING_CALLS")" -le "${CURL_STALE:-0}" ] && exit 0
 printf '%s' "$CURL_LISTING"
 STUB
+export LISTING_CALLS="$stub_dir/listing_calls"
 chmod +x "$stub_dir/curl"
 
 repo="$(cd "$here/../.." && pwd)"
@@ -66,6 +76,7 @@ done
 check_lookup() {
   local label="$1" code="$2" want_status="$3" want_text="$4" output status
   : > "$GH_CALLS"
+  : > "$LISTING_CALLS"
   set +e
   output=$(CURL_CODE="$code" CURL_LISTING="$all_versions" bash "$script" --dry-run 2>&1)
   status=$?
@@ -94,5 +105,77 @@ if grep -qF "could not ask pub.dev" <<<"$output" || grep -qF "already on pub.dev
 else
   echo "ok: HTTP 404 counts as not published, and --dry-run made no gh call"
 fi
+
+# A stale listing, and real mode. These run in a copy of the pubspecs with its
+# own release tags, so they don't depend on the tags of this checkout.
+cat > "$stub_dir/sleep" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >> "$SLEEP_CALLS"
+STUB
+chmod +x "$stub_dir/sleep"
+export SLEEP_CALLS="$stub_dir/sleep_calls"
+
+# Real mode may only ever reach the stubs. Ask a new bash, as the script gets.
+for cmd in gh curl sleep; do
+  found=$(bash -c "command -v $cmd") || found=""
+  if [ "$found" != "$stub_dir/$cmd" ]; then
+    echo "FAIL: $cmd resolves to '$found', not the stub; not running real mode"
+    exit 1
+  fi
+done
+
+fixture="$stub_dir/repo"
+first_tag=""
+git init -q "$fixture"
+for name in adb_plus patrol_log_plus patrol_finders_plus patrol_plus patrol_cli_plus; do
+  mkdir -p "$fixture/packages/$name"
+  cp "$repo/packages/$name/pubspec.yaml" "$fixture/packages/$name/"
+done
+git -C "$fixture" -c user.name=test -c user.email=test@example.invalid \
+  -c commit.gpgsign=false commit -q --allow-empty -m fixture
+for pubspec in "$fixture"/packages/*/pubspec.yaml; do
+  name=$(basename "$(dirname "$pubspec")")
+  v=$(grep -m1 -E '^version:' "$pubspec" | sed -E 's/^version:[[:space:]]*([0-9][^[:space:]#]*).*/\1/')
+  git -C "$fixture" -c tag.gpgsign=false tag "${name}-v${v}"
+  if [ "$name" = adb_plus ]; then first_tag="${name}-v${v}"; fi
+done
+
+# check_publish label code stale want_status want_text want_gh want_sleeps [args]
+# want_gh is the start of the only gh call expected, or empty for none.
+check_publish() {
+  local label="$1" code="$2" stale="$3" want_status="$4" want_text="$5"
+  local want_gh="$6" want_sleeps="$7" output status gh_calls sleeps
+  shift 7
+  : > "$GH_CALLS"
+  : > "$LISTING_CALLS"
+  : > "$SLEEP_CALLS"
+  set +e
+  output=$(cd "$fixture" && CURL_CODE="$code" CURL_STALE="$stale" \
+    CURL_LISTING="$all_versions" bash "$script" "$@" 2>&1)
+  status=$?
+  set -e
+  gh_calls=$(cat "$GH_CALLS")
+  sleeps=$(wc -l < "$SLEEP_CALLS")
+  if { [ "$want_status" = nonzero ] && [ "$status" -eq 0 ]; } \
+    || { [ "$want_status" = 0 ] && [ "$status" -ne 0 ]; } \
+    || ! grep -qF "$want_text" <<<"$output" \
+    || { [ -z "$want_gh" ] && [ -n "$gh_calls" ]; } \
+    || { [ -n "$want_gh" ] && [[ "$gh_calls" != "$want_gh"* ]]; } \
+    || [ "$sleeps" -ne "$want_sleeps" ]; then
+    echo "FAIL: $label -> exit $status, $sleeps sleeps, gh calls: $gh_calls, output: $output"
+    failures=$((failures + 1))
+  else
+    echo "ok: $label"
+  fi
+}
+
+check_publish "stale listing, dry run: reported, no wait, no gh call" \
+  200 1000 0 "not in the package listing yet; would wait" "" 0 --dry-run
+check_publish "stale listing that catches up: goes on without publishing" \
+  200 3 0 "patrol_cli_plus" "" 2
+check_publish "stale listing that never catches up: fails without publishing" \
+  200 1000 nonzero "still not in pub.dev's package listing" "" 20
+check_publish "HTTP 404 in real mode dispatches publish.yml" \
+  404 0 nonzero "Publishing $first_tag" "workflow run publish.yml --ref $first_tag " 0
 
 [ "$failures" -eq 0 ]
