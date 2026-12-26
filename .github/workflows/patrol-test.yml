@@ -192,6 +192,42 @@ jobs:
           fi
           patrol_plus build android $ARGS
 
+      # --- Android: keep adb connected ---
+      # adb can reach the guest over virtio-vsock, and the guest kernel needs
+      # large contiguous pages for each packet it sends. When memory is
+      # fragmented that allocation fails, adbd drops the connection and the run
+      # ends in "device offline". Proactive compaction and a bigger free reserve
+      # keep those pages available. Written to a file here because the emulator
+      # action runs each script line in its own shell, and inline so that
+      # callers of this workflow need no file of ours.
+      - name: Write the guest memory tuning script
+        if: matrix.platform == 'android'
+        run: |
+          cat > "$RUNNER_TEMP/tune-guest-memory.sh" <<'EOF'
+          # usage: tune-guest-memory.sh apply|check
+          want="100 131072 "
+          read_back="cat /proc/sys/vm/compaction_proactiveness /proc/sys/vm/min_free_kbytes"
+          if [ "$1" = check ]; then
+            got=$(timeout -k 2 20 adb shell "$read_back" < /dev/null | tr -d '\r' | tr '\n' ' ')
+            [ "$got" = "$want" ] && exit 0
+            echo "::error::guest memory tuning did not hold through the tests (read back '$got')"
+            exit 1
+          fi
+          timeout -k 2 30 adb root < /dev/null
+          # adbd restarts after `adb root`, so retry until the values read back.
+          deadline=$((SECONDS + 90))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            got=$(timeout -k 2 20 adb shell "echo 100 > /proc/sys/vm/compaction_proactiveness && echo 131072 > /proc/sys/vm/min_free_kbytes && echo 1 > /proc/sys/vm/compact_memory && $read_back" < /dev/null | tr -d '\r' | tr '\n' ' ')
+            if [ "$got" = "$want" ]; then
+              echo "guest memory tuned: $got"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::could not tune guest memory within 90s (read back '$got')"
+          exit 1
+          EOF
+
       # --- Run tests (platform-specific) ---
       - name: Run Android tests on emulator
         if: matrix.platform == 'android'
@@ -216,10 +252,12 @@ jobs:
           # Each line runs in its own shell. The first three keep the evidence
           # for when the emulator drops off adb mid-run.
           script: |
+            bash "$RUNNER_TEMP/tune-guest-memory.sh" apply
             mkdir -p "$RUNNER_TEMP/android-diagnostics"
             nohup sh -c 'adb logcat -v threadtime > "$RUNNER_TEMP/android-diagnostics/logcat.txt" 2>&1' > /dev/null 2>&1 &
             nohup sh -c 'while true; do date -u +%FT%TZ; adb devices -l; free -m; sleep 5; done > "$RUNNER_TEMP/android-diagnostics/adb-devices.txt" 2>&1' > /dev/null 2>&1 &
             cd ${{ inputs.working-directory }} && patrol_plus test -d emulator-5554 ${{ inputs.test-target != '' && format('--target {0}', inputs.test-target) || '' }} ${{ inputs.verbose && '--verbose' || '' }} ${{ inputs.coverage && '--coverage --coverage-package patrol_plus --coverage-package patrol_finders_plus' || '' }}
+            bash "$RUNNER_TEMP/tune-guest-memory.sh" check
 
       # The emulator is gone by now; the logcat and `adb devices` files were
       # written while it ran.
