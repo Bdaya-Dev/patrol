@@ -50,6 +50,37 @@ const _options = WebAppOptions(
   ),
 );
 
+Map<String, Object?> _spec(
+  String title,
+  String status,
+  List<String> errorPerAttempt,
+) => {
+  'title': title,
+  'tests': [
+    {
+      'status': status,
+      'results': [
+        for (final message in errorPerAttempt)
+          {
+            'errors': [
+              {'message': message},
+            ],
+          },
+      ],
+    },
+  ],
+};
+
+/// A fixture timeout, as Playwright's json reporter writes it. The Dart test
+/// body never starts, so PATROL_LOG has no entry for it.
+final _failedSuite = {
+  'specs': [
+    _spec('qa.a_test a passes', 'unexpected', [
+      '\x1b[31mTest timeout of 60000ms exceeded while setting up "page".\x1b[39m',
+    ]),
+  ],
+};
+
 void main() {
   group('decidePlaywrightRun with Playwright results', () {
     PlaywrightRunVerdict decide(PlaywrightRunResult result, {int exit = 0}) =>
@@ -220,6 +251,96 @@ void main() {
     });
   });
 
+  group('playwrightFailureMessages', () {
+    List<String> messages(Map<String, Object?> report) =>
+        playwrightFailureMessages(jsonEncode(report));
+
+    test('names the failed test and strips terminal colours', () {
+      expect(
+        messages({
+          'suites': [_failedSuite],
+        }),
+        [
+          '''
+qa.a_test a passes
+  Test timeout of 60000ms exceeded while setting up "page".''',
+        ],
+      );
+    });
+
+    test('finds tests in nested suites and ignores the ones that passed', () {
+      final found = messages({
+        'suites': [
+          {
+            'suites': [
+              _failedSuite,
+              {
+                'specs': [
+                  _spec('flaky', 'flaky', ['first attempt']),
+                  _spec('skipped', 'skipped', []),
+                ],
+              },
+            ],
+          },
+        ],
+      });
+      expect(found, hasLength(1));
+      expect(found.single, startsWith('qa.a_test a passes'));
+    });
+
+    test('reports errors raised outside any test', () {
+      expect(
+        messages({
+          'errors': [
+            {'message': 'TimeoutError: page.waitForFunction'},
+          ],
+        }),
+        ['TimeoutError: page.waitForFunction'],
+      );
+    });
+
+    test('prints the same error once when a retry repeats it', () {
+      final found = messages({
+        'suites': [
+          {
+            'specs': [
+              _spec('t', 'unexpected', ['boom', 'boom']),
+            ],
+          },
+        ],
+      });
+      expect(found, ['t\n  boom']);
+    });
+
+    test('says so when Playwright recorded no message', () {
+      final found = messages({
+        'suites': [
+          {
+            'specs': [_spec('t', 'unexpected', [])],
+          },
+        ],
+      });
+      expect(found.single, contains('no error message'));
+    });
+
+    test('cuts a long message and says how much was cut', () {
+      final long = List.generate(50, (i) => 'line $i').join('\n');
+      final found = messages({
+        'errors': [
+          {'message': long},
+        ],
+      }).single;
+      expect(found, contains('line 19'));
+      expect(found, isNot(contains('line 20')));
+      expect(found, contains('30 more line(s)'));
+    });
+
+    test('is empty for a malformed report', () {
+      expect(playwrightFailureMessages('not json'), isEmpty);
+      expect(playwrightFailureMessages('{"suites":3,"errors":[4]}'), isEmpty);
+    });
+  });
+
   group('WebTestBackend.execute uses the Playwright results', () {
     setUpAll(() => registerFallbackValue(ProcessSignal.sigterm));
 
@@ -291,7 +412,11 @@ void main() {
 
     tearDown(() => projectDir.deleteSync(recursive: true));
 
-    void playwrightWritesResults(String stats, {required int exitCode}) {
+    void playwrightWritesResults(
+      String stats, {
+      required int exitCode,
+      String extra = '',
+    }) {
       when(
         () => processManager.start(
           any(that: contains('playwright')),
@@ -304,7 +429,7 @@ void main() {
             invocation.namedArguments[#environment] as Map<String, String>;
         File('${env['PATROL_TEST_REPORT_DIR']}/$internalResultsFilename')
           ..createSync(recursive: true)
-          ..writeAsStringSync('{"stats":$stats}');
+          ..writeAsStringSync('{"stats":$stats$extra}');
         scheduleMicrotask(() => playwrightExitCode.complete(exitCode));
         return _process(playwrightExitCode);
       });
@@ -322,6 +447,32 @@ void main() {
 
       await expectLater(execute(), throwsA('1 test(s) failed.'));
       verify(() => logger.info(any(that: contains('Failed: 1')))).called(1);
+    });
+
+    test('prints why a test failed when Dart never logged it', () async {
+      playwrightWritesResults(
+        '{"expected":0,"unexpected":1}',
+        exitCode: 1,
+        extra: ',"suites":${jsonEncode([_failedSuite])}',
+      );
+
+      await expectLater(execute(), throwsA('1 test(s) failed.'));
+      verify(
+        () => logger.err(any(that: contains('while setting up "page"'))),
+      ).called(1);
+    });
+
+    test('prints why no test ran', () async {
+      playwrightWritesResults(
+        '{"expected":0,"unexpected":0}',
+        exitCode: 1,
+        extra: ',"errors":[{"message":"Patrol discovered 0 tests"}]',
+      );
+
+      await expectLater(execute(), throwsA(startsWith('No tests ran')));
+      verify(
+        () => logger.err(any(that: contains('Patrol discovered 0 tests'))),
+      ).called(1);
     });
 
     test('passes a run Playwright marked passed', () async {

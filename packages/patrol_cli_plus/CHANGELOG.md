@@ -1,6 +1,11 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_cli_plus): a failed web run now prints why it failed. Playwright's message is
+  printed for every failed test and for errors raised before any test ran, so a page-setup
+  timeout or a failed test discovery no longer ends in a bare `Failed: 1` or `Total: 0`. When
+  `flutter run` exits or times out before serving the app, the end of its output (usually the
+  compile error) is printed without `--verbose`.
 - **FEAT**(patrol_cli_plus): add `--web-storage-partitioning` to `patrol_plus test` (off by
   default). Playwright turns off Chromium's third-party storage partitioning, so in a web test a
   cross-site iframe reaches first-party `localStorage` and `BroadcastChannel`, which Chrome

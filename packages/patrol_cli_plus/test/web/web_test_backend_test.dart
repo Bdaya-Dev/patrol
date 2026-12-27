@@ -73,6 +73,7 @@ void main() {
     late MockProcessManager processManager;
     late MockProcess flutterProcess;
     late Completer<int> flutterExitCode;
+    late MockLogger logger;
     late WebTestBackend webTestBackend;
 
     setUp(() {
@@ -80,7 +81,7 @@ void main() {
       processManager = MockProcessManager();
       flutterExitCode = Completer<int>();
       flutterProcess = _killableProcess(flutterExitCode);
-      final logger = MockLogger();
+      logger = MockLogger();
       when(() => logger.info(any())).thenReturn(null);
       when(() => logger.detail(any())).thenReturn(null);
 
@@ -118,6 +119,29 @@ void main() {
         throwsA(isA<ToolInterrupted>()),
       );
       verifyNever(() => processManager.start(any()));
+    });
+
+    test('prints the Flutter output when the app does not compile', () async {
+      // The compiler output arrives after the exit code, as it can in a real
+      // process.
+      final stderr = StreamController<List<int>>();
+      when(() => flutterProcess.stderr).thenAnswer((_) => stderr.stream);
+      final execution = webTestBackend.execute(_options, _webDevice);
+      final failure = expectLater(
+        execution,
+        throwsA(contains('Flutter process exited unexpectedly with code 1')),
+      );
+      await untilCalled(() => processManager.start(any()));
+
+      flutterExitCode.complete(1);
+      await pumpEventQueue();
+      stderr.add(utf8.encode("lib/main.dart:3:1: Error: Expected ';'.\n"));
+      await stderr.close();
+
+      await failure;
+      verify(
+        () => logger.err(any(that: contains("Error: Expected ';'."))),
+      ).called(1);
     });
 
     test('fails when Flutter exits with code 0 before serving', () async {

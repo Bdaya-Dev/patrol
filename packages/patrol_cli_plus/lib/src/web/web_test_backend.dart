@@ -1,5 +1,6 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io' as io;
 import 'dart:io';
@@ -20,6 +21,7 @@ import 'package:patrol_log_plus/patrol_log_reader.dart';
 import 'package:process/process.dart';
 
 const _kDefaultWebServerTimeoutSeconds = 120;
+const _maxFlutterOutputLines = 60;
 
 /// Resolves a `--web-auth-state-file`/`--web-auth-flow-module` path against
 /// [Directory.current] (the invocation directory, i.e. the Flutter/patrol
@@ -298,6 +300,70 @@ PlaywrightRunResult? readPlaywrightRunResult(String path) {
   } on FileSystemException {
     return null;
   }
+}
+
+const _maxFailureMessageLines = 20;
+
+/// Why the run in [jsonContent] (the internal JSON reporter's output) failed:
+/// one entry per error raised outside any test, then one per failed test.
+///
+/// `PATROL_LOG` only carries failures of the Dart test body. A timeout while
+/// the page is set up, or a `globalSetup` error (which leaves the run with 0
+/// tests), exists only in this report, so without these messages the run
+/// ended in a bare "Failed: 1" or "Total: 0". Empty for a malformed report.
+@visibleForTesting
+List<String> playwrightFailureMessages(String jsonContent) {
+  final Object? report;
+  try {
+    report = jsonDecode(jsonContent);
+  } on FormatException {
+    return const [];
+  }
+
+  return [
+    ..._errorMessages(report),
+    for (final spec in _specsIn(report))
+      for (final test in _maps(spec, 'tests'))
+        if (test['status'] == 'unexpected')
+          _describeFailedTest(spec['title'], test),
+  ];
+}
+
+Iterable<Map<String, dynamic>> _maps(Object? parent, String key) {
+  final value = parent is Map<String, dynamic> ? parent[key] : null;
+  return value is List ? value.whereType<Map<String, dynamic>>() : const [];
+}
+
+Iterable<Map<String, dynamic>> _specsIn(Object? suite) => [
+  ..._maps(suite, 'specs'),
+  for (final child in _maps(suite, 'suites')) ..._specsIn(child),
+];
+
+List<String> _errorMessages(Object? parent) => [
+  for (final error in _maps(parent, 'errors'))
+    if (error['message'] case final String message) _tidyMessage(message),
+];
+
+String _describeFailedTest(Object? title, Map<String, dynamic> test) {
+  final messages = {
+    for (final result in _maps(test, 'results')) ..._errorMessages(result),
+  };
+  final text = messages.isEmpty
+      ? 'Playwright recorded no error message.'
+      : messages.join('\n');
+  return '$title\n${text.split('\n').map((line) => '  $line').join('\n')}';
+}
+
+String _tidyMessage(String message) {
+  final lines = message
+      .replaceAll(RegExp(r'\x1b\[[0-9;]*m'), '')
+      .trimRight()
+      .split('\n');
+  final hidden = lines.length - _maxFailureMessageLines;
+  return [
+    ...lines.take(_maxFailureMessageLines),
+    if (hidden > 0) '... $hidden more line(s) in the report',
+  ].join('\n');
 }
 
 /// The outcome of a finished `npx playwright test` run.
@@ -666,12 +732,31 @@ class WebTestBackend {
     final completer = Completer<String>();
     late StreamSubscription<String> stdoutSubscription;
     late StreamSubscription<String> stderrSubscription;
+    final stdoutDone = Completer<void>();
+    final stderrDone = Completer<void>();
+
+    // Flutter's output is only logged with --verbose, so keep the end of it to
+    // explain a server that never starts (usually a compile error).
+    final recentOutput = ListQueue<String>();
+    void remember(String line) {
+      recentOutput.add(line);
+      if (recentOutput.length > _maxFlutterOutputLines) {
+        recentOutput.removeFirst();
+      }
+    }
+
+    void printRecentOutput() {
+      if (recentOutput.isNotEmpty) {
+        _logger.err('Flutter output:\n${recentOutput.join('\n')}');
+      }
+    }
 
     stdoutSubscription = flutterProcess.stdout
         .transform(const SystemEncoding().decoder)
         .transform(const LineSplitter())
         .listen((line) {
           _logger.detail('Flutter: $line');
+          remember(line);
 
           // [CHROME]: DevTools listening on ws://127.0.0.1:38861/devtools/browser/431953d3-ef67-428f-9321-9317256022d0
           final url = parseWebServerUrl(line);
@@ -703,7 +788,7 @@ class WebTestBackend {
               }
             }());
           }
-        });
+        }, onDone: stdoutDone.complete);
 
     // Listen to stderr for errors
     stderrSubscription = flutterProcess.stderr
@@ -711,6 +796,7 @@ class WebTestBackend {
         .transform(const LineSplitter())
         .listen((line) {
           _logger.detail('Flutter stderr: $line');
+          remember(line);
 
           // Check for critical errors that would prevent server startup
           if (line.contains('FATAL') ||
@@ -724,14 +810,23 @@ class WebTestBackend {
               );
             }
           }
-        });
+        }, onDone: stderrDone.complete);
 
     // Check if process exits unexpectedly. `flutter` can exit with code 0 on
     // SIGINT.
-    flutterProcess.exitCode.then((exitCode) {
+    flutterProcess.exitCode.then((exitCode) async {
+      if (completer.isCompleted) {
+        return;
+      }
+      // The exit code can arrive before the last output does.
+      await Future.wait([
+        stdoutDone.future,
+        stderrDone.future,
+      ]).timeout(const Duration(seconds: 2), onTimeout: () => const []);
       if (!completer.isCompleted) {
-        stdoutSubscription.cancel();
-        stderrSubscription.cancel();
+        unawaited(stdoutSubscription.cancel());
+        unawaited(stderrSubscription.cancel());
+        printRecentOutput();
         completer.completeError(
           'Flutter process exited unexpectedly with code $exitCode',
         );
@@ -743,6 +838,7 @@ class WebTestBackend {
       if (!completer.isCompleted) {
         stdoutSubscription.cancel();
         stderrSubscription.cancel();
+        printRecentOutput();
         completer.completeError(
           'Timeout waiting for web server to start '
           '(after ${timeoutDuration.inSeconds}s). '
@@ -1072,6 +1168,14 @@ class WebTestBackend {
           }
 
           if (verdict.failure case final failure?) {
+            if (realResult != null) {
+              final messages = playwrightFailureMessages(
+                File(internalResultsPath).readAsStringSync(),
+              );
+              if (messages.isNotEmpty) {
+                _logger.err('Failures:\n${messages.join('\n')}');
+              }
+            }
             completer.completeError(failure);
           } else {
             completer.complete();
