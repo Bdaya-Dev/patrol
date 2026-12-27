@@ -13,6 +13,8 @@
 #   for and never published again.
 # - A pub.dev request that keeps timing out ends in the script's own error.
 # - Waiting for pub.dev ends after a time limit, with one line per try.
+# - After a dispatch, the next package is only published once pub.dev serves
+#   this one, whether the publish run succeeded or failed.
 # - Nothing runs until `gh`, `curl`, `sleep` and `date` are confirmed to be the
 #   stubs.
 #   Real mode (no --dry-run) also runs in a throwaway git repository.
@@ -22,13 +24,26 @@ here="$(cd "$(dirname "$0")" && pwd)"
 script="$here/publish_in_order.sh"
 stub_dir="$(mktemp -d)"
 trap 'rm -rf "$stub_dir"' EXIT
+# `gh` fails every call, unless $GH_WATCH is set: then a dispatch works and
+# `run watch` exits with $GH_WATCH. With $GH_UPLOADS=1 the dispatched package
+# counts as uploaded to pub.dev.
 cat > "$stub_dir/gh" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >> "$GH_CALLS"
-exit 1
+[ -n "${GH_WATCH:-}" ] || exit 1
+case "$1 $2" in
+  "workflow run")
+    if [ "${GH_UPLOADS:-1}" = 1 ]; then touch "$UPLOADED/${5%-v*}"; fi
+    ;;
+  "run list") echo 42 ;;
+  "run watch") exit "$GH_WATCH" ;;
+  *) exit 1 ;;
+esac
 STUB
 chmod +x "$stub_dir/gh"
 export GH_CALLS="$stub_dir/calls"
+export UPLOADED="$stub_dir/uploaded"
+mkdir "$UPLOADED"
 export PATH="$stub_dir:$PATH"
 # In case a real gh is ever reached: give it no credentials.
 unset GH_TOKEN GITHUB_TOKEN
@@ -36,7 +51,8 @@ export GH_CONFIG_DIR="$stub_dir/gh-config"
 
 # `curl` plays pub.dev. It answers the version endpoint (`-w '%{http_code}'`)
 # with $CURL_CODE and the package listing with $CURL_LISTING, after $CURL_STALE
-# empty (stale) listings. A request that times out moves the fake clock by the
+# empty (stale) listings. $CURL_CODE=uploaded answers 200 for a package `gh`
+# has uploaded and 404 for any other. A request that times out moves the fake clock by the
 # time real curl would have spent on it, retries included.
 cat > "$stub_dir/curl" <<'STUB'
 #!/usr/bin/env bash
@@ -58,6 +74,12 @@ if [ "${CURL_HANG:-}" = "$kind" ] \
       exit 28
       ;;
   esac
+fi
+if [ "$kind" = version ] && [ "$CURL_CODE" = uploaded ]; then
+  url="${!#}"
+  name="${url#*/packages/}"
+  if [ -e "$UPLOADED/${name%%/*}" ]; then printf 200; else printf 404; fi
+  exit 0
 fi
 for arg in "$@"; do
   if [ "$arg" = "-w" ]; then
@@ -187,6 +209,7 @@ check_publish() {
   : > "$GH_CALLS"
   : > "$LISTING_CALLS"
   : > "$SLEEP_CALLS"
+  rm -f "$UPLOADED"/*
   echo 1000 > "$CLOCK"
   set +e
   output=$(cd "$fixture" && CURL_CODE="$code" CURL_STALE="$stale" \
@@ -250,5 +273,71 @@ CURL_HANG=version check_publish "version request that keeps timing out: the scri
   200 0 nonzero "could not ask pub.dev" "" 0
 CURL_HANG=listing check_publish "listing request that keeps timing out: the script's error" \
   200 0 nonzero "could not ask pub.dev" "" 0
+
+# The two paths after a dispatch.
+order="adb_plus patrol_log_plus patrol_finders_plus patrol_plus patrol_cli_plus"
+first="${first_tag%-v*} ${first_tag##*-v}"
+rerun="Nothing was published twice; the job can be run again."
+
+# check_dispatched label names...: the packages the last run dispatched, in
+# order.
+check_dispatched() {
+  local label="$1" got
+  shift
+  got=$(sed -nE 's/^workflow run publish.yml --ref (.*)-v[^ ]* .*/\1/p' "$GH_CALLS" | tr '\n' ' ')
+  if [ "$got" = "$* " ]; then
+    echo "ok: $label"
+  else
+    echo "FAIL: $label -> dispatched: $got"
+    failures=$((failures + 1))
+  fi
+}
+
+# check_in_order label text text: the last run printed the first text before
+# the second.
+check_in_order() {
+  local a b
+  a=$(grep -nF -m1 "$2" <<<"$last_output" | cut -d: -f1) || a=""
+  b=$(grep -nF -m1 "$3" <<<"$last_output" | cut -d: -f1) || b=""
+  if [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; then
+    echo "ok: $1"
+  else
+    echo "FAIL: $1 -> $last_output"
+    failures=$((failures + 1))
+  fi
+}
+
+dispatch="workflow run publish.yml --ref $first_tag "
+
+GH_WATCH=0 check_publish "run succeeds: waits for the listing, then goes on" \
+  uploaded 2 0 "Publishing $first_tag" "$dispatch" 2
+# shellcheck disable=SC2086
+check_dispatched "every package is dispatched once, in order" $order
+check_in_order "the next package waits until this one is listed" \
+  "waiting for $first: 60s of 900s, last status: listed" "Publishing patrol_log_plus-v"
+
+GH_WATCH=0 check_publish "run succeeds but the version is never listed: stops" \
+  uploaded 1000 nonzero \
+  "::error::$first is not served by pub.dev after publishing. $rerun" "$dispatch" 30
+check_dispatched "nothing is dispatched after it" adb_plus
+
+GH_WATCH=1 GH_UPLOADS=0 check_publish "run fails without uploading: stops" \
+  uploaded 0 nonzero \
+  "::error::publish.yml run 42 for $first_tag failed and $first is not served by pub.dev. $rerun" \
+  "$dispatch" 30
+check_dispatched "nothing is dispatched after the failed run" adb_plus
+
+GH_WATCH=1 check_publish "run fails after uploading, never listed: stops" \
+  uploaded 1000 nonzero \
+  "::error::publish.yml run 42 for $first_tag failed and $first is not served by pub.dev. $rerun" \
+  "$dispatch" 30
+check_dispatched "nothing is dispatched after it either" adb_plus
+
+GH_WATCH=1 check_publish "run fails after uploading, then listed: goes on" \
+  uploaded 2 0 \
+  "::warning::publish.yml run 42 for $first_tag failed, but $first is on pub.dev; continuing." \
+  "$dispatch" 2
+# shellcheck disable=SC2086
+check_dispatched "each package is still dispatched only once" $order
 
 [ "$failures" -eq 0 ]

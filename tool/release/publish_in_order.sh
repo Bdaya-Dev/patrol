@@ -159,9 +159,9 @@ for name in $order; do
       echo "::warning::publish.yml run ${run_id} for ${tag} failed, but ${name} ${version} is on pub.dev; continuing."
       continue
     fi
-    echo "::error::publish.yml run ${run_id} for ${tag} failed and ${name} ${version} is not on pub.dev. ${rerun_note}"
+    echo "::error::publish.yml run ${run_id} for ${tag} failed and ${name} ${version} is not served by pub.dev. ${rerun_note}"
     exit 1
   fi
 
-  wait_for_pub_dev "$name" "$version" || { echo "::error::${name} ${version} is not on pub.dev after publishing. ${rerun_note}"; exit 1; }
+  wait_for_pub_dev "$name" "$version" || { echo "::error::${name} ${version} is not served by pub.dev after publishing. ${rerun_note}"; exit 1; }
 done
