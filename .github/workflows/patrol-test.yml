@@ -206,16 +206,28 @@ jobs:
           cat > "$RUNNER_TEMP/tune-guest-memory.sh" <<'EOF'
           # usage: tune-guest-memory.sh apply|check
           knob=/proc/sys/vm/compaction_proactiveness
+          read_back="cat $knob /proc/sys/vm/min_free_kbytes"
+          want="100 131072 "
+          guest() { timeout -k 2 20 adb shell "$1" < /dev/null | tr -d '\r' | tr '\n' ' '; }
+          if [ "$1" = apply ]; then
+            # The shell user is not allowed to see the knob, so ask as root.
+            timeout -k 2 30 adb root < /dev/null
+          fi
           # Kernels older than 5.9 (Android images below API 31) lack the knob.
-          # Only a definite "no" skips; an unreachable device still fails below.
-          if [ "$(timeout -k 2 20 adb shell "[ -e $knob ] && echo yes || echo no" < /dev/null | tr -d '\r')" = no ]; then
+          # adbd restarts after `adb root`, so wait for a definite yes or no.
+          has=""
+          deadline=$((SECONDS + 90))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            has=$(guest "id -u; [ -e $knob ] && echo yes || echo no")
+            case "$has" in "0 yes "|"0 no ") break ;; esac
+            sleep 2
+          done
+          if [ "$has" = "0 no " ]; then
             [ "$1" = check ] || echo "::warning::guest memory not tuned: this Android image has no $knob"
             exit 0
           fi
-          want="100 131072 "
-          read_back="cat /proc/sys/vm/compaction_proactiveness /proc/sys/vm/min_free_kbytes"
           if [ "$1" = check ]; then
-            got=$(timeout -k 2 20 adb shell "$read_back" < /dev/null | tr -d '\r' | tr '\n' ' ')
+            got=$(guest "$read_back")
             if [ "$got" = "$want" ]; then
               echo "guest memory tuning held through the tests: $got"
               exit 0
@@ -223,11 +235,9 @@ jobs:
             echo "::error::guest memory tuning did not hold through the tests (read back '$got')"
             exit 1
           fi
-          timeout -k 2 30 adb root < /dev/null
-          # adbd restarts after `adb root`, so retry until the values read back.
           deadline=$((SECONDS + 90))
           while [ "$SECONDS" -lt "$deadline" ]; do
-            got=$(timeout -k 2 20 adb shell "echo 100 > /proc/sys/vm/compaction_proactiveness && echo 131072 > /proc/sys/vm/min_free_kbytes && echo 1 > /proc/sys/vm/compact_memory && $read_back" < /dev/null | tr -d '\r' | tr '\n' ' ')
+            got=$(guest "echo 100 > $knob && echo 131072 > /proc/sys/vm/min_free_kbytes && echo 1 > /proc/sys/vm/compact_memory && $read_back")
             if [ "$got" = "$want" ]; then
               echo "guest memory tuned: $got"
               exit 0
