@@ -209,22 +209,27 @@ jobs:
           read_back="cat $knob /proc/sys/vm/min_free_kbytes"
           want="100 131072 "
           guest() { timeout -k 2 20 adb shell "$1" < /dev/null | tr -d '\r' | tr '\n' ' '; }
-          if [ "$1" = apply ]; then
-            # The shell user is not allowed to see the knob, so ask as root.
-            timeout -k 2 30 adb root < /dev/null
-          fi
-          # Kernels older than 5.9 (Android images below API 31) lack the knob.
-          # adbd restarts after `adb root`, so wait for a definite yes or no.
-          has=""
+          # vm.compaction_proactiveness needs Linux 5.9, which Android images have
+          # from API 31. The version needs no root to read; the knob does.
+          sdk=""
           deadline=$((SECONDS + 90))
           while [ "$SECONDS" -lt "$deadline" ]; do
-            has=$(guest "id -u; [ -e $knob ] && echo yes || echo no")
-            case "$has" in "0 yes "|"0 no ") break ;; esac
+            sdk=$(guest "getprop ro.build.version.sdk")
+            sdk=${sdk% }
+            [[ $sdk =~ ^[0-9]+$ ]] && break
             sleep 2
           done
-          if [ "$has" = "0 no " ]; then
-            [ "$1" = check ] || echo "::warning::guest memory not tuned: this Android image has no $knob"
+          if ! [[ $sdk =~ ^[0-9]+$ ]]; then
+            echo "::error::could not read the Android version from the guest (got '$sdk')"
+            exit 1
+          fi
+          if [ "$sdk" -lt 31 ]; then
+            [ "$1" = check ] || echo "::warning::guest memory not tuned: API $sdk has no $knob"
             exit 0
+          fi
+          if [ "$1" = apply ]; then
+            # adbd restarts after this, so the loop below retries.
+            timeout -k 2 30 adb root < /dev/null
           fi
           if [ "$1" = check ]; then
             got=$(guest "$read_back")
