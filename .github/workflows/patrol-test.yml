@@ -201,6 +201,67 @@ jobs:
           fi
           patrol_plus build android $ARGS
 
+      # --- Android: keep adb connected ---
+      # adb can reach the guest over virtio-vsock, and the guest kernel needs
+      # large contiguous pages for each packet it sends. When memory is
+      # fragmented that allocation fails, adbd drops the connection and the run
+      # ends in "device offline". Proactive compaction and a bigger free reserve
+      # keep those pages available. Written to a file here because the emulator
+      # action runs each script line in its own shell, and inline so that
+      # callers of this workflow need no file of ours.
+      - name: Write the guest memory tuning script
+        if: matrix.platform == 'android'
+        run: |
+          cat > "$RUNNER_TEMP/tune-guest-memory.sh" <<'EOF'
+          # usage: tune-guest-memory.sh apply|check
+          knob=/proc/sys/vm/compaction_proactiveness
+          read_back="cat $knob /proc/sys/vm/min_free_kbytes"
+          want="100 131072 "
+          guest() { timeout -k 2 20 adb shell "$1" < /dev/null | tr -d '\r' | tr '\n' ' '; }
+          # vm.compaction_proactiveness needs Linux 5.9, which Android images have
+          # from API 31. The version needs no root to read; the knob does.
+          sdk=""
+          deadline=$((SECONDS + 90))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            sdk=$(guest "getprop ro.build.version.sdk")
+            sdk=${sdk% }
+            [[ $sdk =~ ^[0-9]+$ ]] && break
+            sleep 2
+          done
+          if ! [[ $sdk =~ ^[0-9]+$ ]]; then
+            echo "::error::could not read the Android version from the guest (got '$sdk')"
+            exit 1
+          fi
+          if [ "$sdk" -lt 31 ]; then
+            [ "$1" = check ] || echo "::warning::guest memory not tuned: API $sdk has no $knob"
+            exit 0
+          fi
+          if [ "$1" = apply ]; then
+            # adbd restarts after this, so the loop below retries.
+            timeout -k 2 30 adb root < /dev/null
+          fi
+          if [ "$1" = check ]; then
+            got=$(guest "$read_back")
+            if [ "$got" = "$want" ]; then
+              echo "guest memory tuning held through the tests: $got"
+              exit 0
+            fi
+            echo "::error::guest memory tuning did not hold through the tests (read back '$got')"
+            exit 1
+          fi
+          deadline=$((SECONDS + 90))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            got=$(guest "echo 100 > $knob && echo 131072 > /proc/sys/vm/min_free_kbytes && echo 1 > /proc/sys/vm/compact_memory && $read_back")
+            if [ "$got" = "$want" ]; then
+              echo "guest memory tuned: $got"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::could not tune guest memory within 90s (read back '$got')"
+          exit 1
+          EOF
+
       # --- Run tests (platform-specific) ---
       - name: Run Android tests on emulator
         if: matrix.platform == 'android'
@@ -219,16 +280,18 @@ jobs:
           # The options end in a pipe, so the action must not append `-accel off`
           # after them. KVM is enabled above.
           disable-linux-hw-accel: false
-          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 2048 -logcat '*:V' -logcat-output /tmp/emulator-logcat.txt 2>&1 | tee /tmp/emulator.log >&2
+          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 3072 -logcat '*:V' -logcat-output /tmp/emulator-logcat.txt 2>&1 | tee /tmp/emulator.log >&2
           emulator-boot-timeout: 900
           disable-animations: true
           # Each line runs in its own shell. The first three keep the evidence
           # for when the emulator drops off adb mid-run.
           script: |
+            bash "$RUNNER_TEMP/tune-guest-memory.sh" apply
             mkdir -p "$RUNNER_TEMP/android-diagnostics"
             nohup sh -c 'adb logcat -v threadtime > "$RUNNER_TEMP/android-diagnostics/logcat.txt" 2>&1' > /dev/null 2>&1 &
-            nohup sh -c 'while true; do date -u +%FT%TZ; adb devices -l; free -m; sleep 5; done > "$RUNNER_TEMP/android-diagnostics/adb-devices.txt" 2>&1' > /dev/null 2>&1 &
+            nohup sh -c 'while true; do date -u +%FT%TZ; adb devices -l; free -m; timeout 5 adb shell "cat /proc/meminfo /proc/buddyinfo"; sleep 5; done > "$RUNNER_TEMP/android-diagnostics/adb-devices.txt" 2>&1' > /dev/null 2>&1 &
             cd ${{ inputs.working-directory }} && patrol_plus test -d emulator-5554 ${{ inputs.test-target != '' && format('--target {0}', inputs.test-target) || '' }} ${{ inputs.verbose && '--verbose' || '' }} ${{ inputs.coverage && '--coverage --coverage-package patrol_plus --coverage-package patrol_finders_plus' || '' }} ${{ inputs.check-runtime-skip && '--results-json "$RUNNER_TEMP/patrol-results.json"' || '' }}
+            bash "$RUNNER_TEMP/tune-guest-memory.sh" check
 
       # The emulator is gone by now; the logcat and `adb devices` files were
       # written while it ran.
