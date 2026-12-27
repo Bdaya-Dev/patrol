@@ -17,6 +17,11 @@ command:
       # (and the compatibility checker uses the right cliVersion). Without this,
       # 5.0.1 shipped reporting 5.0.0 until constants.dart was patched by hand.
       preCommit: |
+        set -e
+        # `melos version` prepends the new section and leaves hand-written
+        # "## Unreleased" notes below it; fold them into that version.
+        python3 tool/release/changelog.py fold
+        git add 'packages/**CHANGELOG.md'
         PKG_VERSION=$(grep -E '^version:' packages/patrol_cli_plus/pubspec.yaml | head -1 | sed -E 's/^version:[[:space:]]*([0-9][^[:space:]#]*).*/\1/')
         sed -i -E "s/^const version = '.*';/const version = '${PKG_VERSION}';/" packages/patrol_cli_plus/lib/src/base/constants.dart
         git add packages/patrol_cli_plus/lib/src/base/constants.dart

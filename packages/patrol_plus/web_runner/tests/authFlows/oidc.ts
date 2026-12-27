@@ -108,7 +108,7 @@ export type AuthFlowSpec = {
   submitSelector: string
   /** Regex source tested against `page.url()` confirming the redirect landed back on the app origin. */
   successUrlPattern: string
-  /** Per-step timeout in milliseconds. Defaults to 30000. */
+  /** Per-step timeout in milliseconds. Defaults to 30000. Pass `0` to disable timeout. */
   timeoutMs?: number
 }
 
@@ -254,13 +254,16 @@ export async function runAuthFlow(page: Page, spec: AuthFlowSpec): Promise<void>
       async name => await window.__patrol__runTest!(name),
       bootTestName,
     )
+    // A timeout of 0 means no limit, as for every Playwright action below.
+    let timer: ReturnType<typeof setTimeout> | undefined
     const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(
+      if (timeout === 0) return
+      timer = setTimeout(
         () => reject(new Error(`Auth flow boot test "${bootTestName}" did not resolve within ${timeout}ms`)),
         timeout,
       )
     })
-    const bootResult = await Promise.race([bootPromise, timeoutPromise])
+    const bootResult = await Promise.race([bootPromise, timeoutPromise]).finally(() => clearTimeout(timer))
     if (bootResult?.result === "failure") {
       throw new Error(
         `Auth flow boot test "${spec.bootTestName}" failed before the trigger could be clicked: ` +

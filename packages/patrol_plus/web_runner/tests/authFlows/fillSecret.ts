@@ -25,8 +25,9 @@ export async function fillSecret(locator: Locator, value: string, options: { tim
   const start = Date.now()
   await locator.fill("", { timeout: options.timeout })
   // evaluate() resolves the locator again, so it gets what is left of the
-  // caller's timeout. Playwright reads 0 as "no timeout", hence at least 1 ms.
-  const remaining = options.timeout === undefined ? undefined : Math.max(1, options.timeout - (Date.now() - start))
+  // caller's timeout, at least 1 ms because Playwright reads 0 as "no timeout".
+  // A caller who passed 0 or nothing asked for that, so it passes through.
+  const remaining = options.timeout ? Math.max(1, options.timeout - (Date.now() - start)) : options.timeout
   await locator.evaluate(
     (element, secret) => {
       // Resolve the element the way Playwright's fill() did: a <label> (or an

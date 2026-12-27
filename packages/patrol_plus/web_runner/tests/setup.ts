@@ -79,13 +79,10 @@ async function setup(config: FullConfig) {
     const serialised = JSON.stringify(patrolTests)
 
     // Hand the discovered test list off to test.spec.ts via TWO channels:
-    //   1. process.env.PATROL_TESTS — back-compat only. This mutation lives in
-    //      the MAIN process; Playwright forks worker child processes that do NOT
-    //      observe runtime env mutations from globalSetup, so a worker
-    //      re-importing test.spec.ts would read an empty list.
-    //   2. A deterministic file on disk — crosses the main->worker process
-    //      boundary reliably. This is the root fix for the flaky empty-shard
-    //      "Total: 0": every process (main + each worker) sees the same list.
+    //   1. process.env.PATROL_TESTS — back-compat only. Playwright starts its
+    //      workers after globalSetup, with this process's environment.
+    //   2. A file on disk, which test.spec.ts reads first: every process (main
+    //      + each worker) sees the same list.
     process.env.PATROL_TESTS = serialised
     const testsFile = path.resolve(process.cwd(), ".patrol_tests.json")
     try {

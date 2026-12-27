@@ -2,11 +2,13 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:meta/meta.dart';
 import 'package:patrol_cli_plus/src/analytics/analytics.dart';
 import 'package:patrol_cli_plus/src/android/android_test_backend.dart';
 import 'package:patrol_cli_plus/src/base/exceptions.dart';
 import 'package:patrol_cli_plus/src/base/extensions/core.dart';
 import 'package:patrol_cli_plus/src/base/logger.dart';
+import 'package:patrol_cli_plus/src/commands/uninstall_after_run.dart';
 import 'package:patrol_cli_plus/src/compatibility_checker/compatibility_checker.dart';
 import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
 import 'package:patrol_cli_plus/src/crossplatform/flutter_tool.dart';
@@ -290,8 +292,8 @@ class DevelopCommand extends PatrolCommand {
 
     try {
       await _build(androidOpts, iosOpts, macosOpts, webOpts, device);
-      await _preExecute(androidOpts, iosOpts, device, uninstall);
-      await _execute(
+      await preExecute(androidOpts, iosOpts, device, uninstall);
+      await execute(
         flutterOpts,
         androidOpts,
         iosOpts,
@@ -344,7 +346,8 @@ class DevelopCommand extends PatrolCommand {
   }
 
   /// Uninstall the apps before running the tests.
-  Future<void> _preExecute(
+  @visibleForTesting
+  Future<void> preExecute(
     AndroidAppOptions androidOpts,
     IOSAppOptions iosOpts,
     Device device,
@@ -355,7 +358,7 @@ class DevelopCommand extends PatrolCommand {
     }
     _logger.detail('Will uninstall apps before running tests');
 
-    late Future<void> Function()? action;
+    Future<void> Function()? action;
     switch (device.targetPlatform) {
       case TargetPlatform.android:
         final packageName = androidOpts.packageName;
@@ -377,14 +380,11 @@ class DevelopCommand extends PatrolCommand {
       case TargetPlatform.windows:
     }
 
-    try {
-      await action?.call();
-    } catch (_) {
-      // ignore any failures, we don't care
-    }
+    await uninstallBeforeRun(action, logger: _logger);
   }
 
-  Future<void> _execute(
+  @visibleForTesting
+  Future<void> execute(
     FlutterAppOptions flutterOpts,
     AndroidAppOptions android,
     IOSAppOptions iosOpts,
@@ -479,12 +479,7 @@ class DevelopCommand extends PatrolCommand {
         ..err(defaultFailureMessage);
       rethrow;
     } finally {
-      try {
-        await finalizer?.call();
-      } catch (err) {
-        _logger.err('Failed to call finalizer: $err');
-        rethrow;
-      }
+      await uninstallAfterRun(finalizer, logger: _logger);
     }
   }
 

@@ -16,3 +16,6 @@ pubspec_overrides.yaml
 .omc/
 .fvmrc
 .fvm/**
+
+# Python bytecode
+__pycache__/

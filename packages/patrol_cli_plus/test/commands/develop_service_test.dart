@@ -1,6 +1,7 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 import 'dart:async';
 
+import 'package:adb_plus/adb.dart';
 import 'package:file/memory.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:patrol_cli_plus/src/base/exceptions.dart';
@@ -284,6 +285,65 @@ void main() {
         expect(_lastResult, isNotNull);
         expect(_lastResult!.success, isFalse);
         expect(_lastResult!.error, isA<Exception>());
+      },
+    );
+
+    test(
+      'warns, and does not fail, when the uninstall after the session fails',
+      () async {
+        when(
+          () => androidTestBackend.execute(
+            any(),
+            any(),
+            interruptible: any(named: 'interruptible'),
+            showFlutterLogs: any(named: 'showFlutterLogs'),
+            hideTestSteps: any(named: 'hideTestSteps'),
+            flavor: any(named: 'flavor'),
+            clearTestSteps: any(named: 'clearTestSteps'),
+            onLogEntry: any(named: 'onLogEntry'),
+          ),
+        ).thenAnswer((_) async {});
+        when(
+          () => flutterTool.attachForHotRestart(
+            flutterCommand: any(named: 'flutterCommand'),
+            deviceId: any(named: 'deviceId'),
+            target: any(named: 'target'),
+            appId: any(named: 'appId'),
+            dartDefines: any(named: 'dartDefines'),
+            openDevtools: any(named: 'openDevtools'),
+            attachUsingUrl: any(named: 'attachUsingUrl'),
+            debugUrl: any(named: 'debugUrl'),
+            forwardFlutterLogs: any(named: 'forwardFlutterLogs'),
+            onQuit: any(named: 'onQuit'),
+          ),
+        ).thenAnswer((_) async {});
+        when(() => androidTestBackend.uninstall(any(), any())).thenThrow(
+          const AdbTimeout(
+            message:
+                'The package service on emulator-5554 was not ready after '
+                '120 s',
+          ),
+        );
+        when(() => logger.warn(any())).thenReturn(null);
+
+        await buildService().run(
+          const DevelopOptions(
+            target: 'onboarding_test.dart',
+            flutterCommand: FlutterCommand('flutter'),
+            buildMode: BuildMode.debug,
+            testServerPort: 8081,
+            appServerPort: 8080,
+            packageName: 'com.example.app',
+            generateBundle: false,
+            checkCompatibility: false,
+          ),
+        );
+
+        verify(
+          () => logger.warn(
+            any(that: contains('Could not uninstall the app after the tests')),
+          ),
+        ).called(1);
       },
     );
 
