@@ -1646,6 +1646,7 @@ void main() {
           browserTimeout: 5000,
           tracesDir: '/tmp/traces',
           bypassCsp: true,
+          storagePartitioning: true,
           ignoreHttpsErrors: true,
           offline: false,
           httpCredentials: '{"username":"user","password":"pass"}',
@@ -1699,6 +1700,7 @@ void main() {
             'PATROL_WEB_BROWSER_TIMEOUT': '5000',
             'PATROL_WEB_TRACES_DIR': '/tmp/traces',
             'PATROL_WEB_BYPASS_CSP': 'true',
+            'PATROL_WEB_STORAGE_PARTITIONING': 'true',
             'PATROL_WEB_IGNORE_HTTPS_ERRORS': 'true',
             'PATROL_WEB_OFFLINE': 'false',
             'PATROL_WEB_HTTP_CREDENTIALS':

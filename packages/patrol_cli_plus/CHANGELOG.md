@@ -1,4 +1,12 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
+## Unreleased
+
+- **FEAT**(patrol_cli_plus): add `--web-storage-partitioning` to `patrol_plus test` (off by
+  default). Playwright turns off Chromium's third-party storage partitioning, so in a web test a
+  cross-site iframe reaches first-party `localStorage` and `BroadcastChannel`, which Chrome
+  does not allow. With the flag the browser behaves like Chrome. Needs a `patrol_plus` that
+  supports it; the command fails otherwise.
+
 ## 6.0.0
 
 - **BREAKING**(patrol_cli_plus): with `--web-reporter json` or `junit`, the reports are now
