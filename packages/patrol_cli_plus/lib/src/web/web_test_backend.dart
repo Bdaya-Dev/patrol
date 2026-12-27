@@ -4,10 +4,12 @@ import 'dart:convert';
 import 'dart:io' as io;
 import 'dart:io';
 
+import 'package:collection/collection.dart';
 import 'package:dispose_scope/dispose_scope.dart';
 import 'package:meta/meta.dart';
 import 'package:package_config/package_config.dart';
 import 'package:path/path.dart' as p;
+import 'package:patrol_cli_plus/src/base/exceptions.dart';
 import 'package:patrol_cli_plus/src/base/logger.dart';
 import 'package:patrol_cli_plus/src/base/process.dart';
 import 'package:patrol_cli_plus/src/coverage/vm_connection_details.dart';
@@ -30,6 +32,65 @@ const _kDefaultWebServerTimeoutSeconds = 120;
 String _resolveRelativeToCwd(String path) {
   return p.isAbsolute(path) ? path : p.join(Directory.current.path, path);
 }
+
+/// Resolves `--web-results-dir`/`--web-report-dir` the same way as
+/// [_resolveRelativeToCwd]: a relative value must land inside the invoking
+/// project, not inside Playwright's own cwd (`web_runner/`). Extracted (and
+/// made public to this file's tests via [resolveTestResultsDir] /
+/// [resolveTestReportDir]) because the previous shape --
+/// `options.resultsDir ?? '${Directory.current.path}/test-results'` -- only
+/// ever anchored the DEFAULT to the invoking cwd; a caller-supplied relative
+/// value was forwarded to Playwright verbatim.
+@visibleForTesting
+String resolveTestResultsDir(WebAppOptions options) {
+  return options.resultsDir != null
+      ? _resolveRelativeToCwd(options.resultsDir!)
+      : '${Directory.current.path}/test-results';
+}
+
+@visibleForTesting
+String resolveTestReportDir(WebAppOptions options) {
+  return options.reportDir != null
+      ? stripTrailingSeparators(_resolveRelativeToCwd(options.reportDir!))
+      : '${Directory.current.path}/playwright-report';
+}
+
+/// [path] without trailing `/` or `\` separators, except that a root (`/`,
+/// `C:\`) is left alone. The CLI may run on Windows while a path uses either
+/// separator, so both are stripped whatever the host. `--web-report-dir /ci/report/` must give
+/// `/ci/report`, or [machineReportsDirFor] would put the machine reports
+/// inside the html report folder.
+@visibleForTesting
+String stripTrailingSeparators(String path) {
+  final stripped = path.replaceFirst(RegExp(r'[/\\]+$'), '');
+  if (stripped.isEmpty || RegExp(r'^[A-Za-z]:$').hasMatch(stripped)) {
+    return path;
+  }
+  return stripped;
+}
+
+/// Where the json and junit reporters write, mirroring
+/// `machineReportsDirFor` in `web_runner/tests/reporterConfig.ts`: a sibling
+/// of the html report folder, because the html reporter wipes its own folder
+/// when it finishes.
+@visibleForTesting
+String machineReportsDirFor(String reportDir) =>
+    '${stripTrailingSeparators(reportDir)}-machine-reports';
+
+/// The commands `_ensureNodeDependencies` runs, in order.
+///
+/// `npm install` is skipped when [npmDependenciesUpToDate]. `npx playwright
+/// install chromium` always runs: it returns at once when the browser is
+/// already installed, and the browser lives outside `web_runner/` (in
+/// `ms-playwright` or `PLAYWRIGHT_BROWSERS_PATH`), so an up-to-date
+/// `node_modules` says nothing about it. A restored pub cache on a fresh CI
+/// runner has the first without the second.
+@visibleForTesting
+List<List<String>> nodeSetupCommands({required bool npmDependenciesUpToDate}) =>
+    [
+      if (!npmDependenciesUpToDate) ['npm', 'install'],
+      ['npx', 'playwright', 'install', 'chromium'],
+    ];
 
 /// The `flutter run` command line that serves the app under test.
 ///
@@ -130,6 +191,195 @@ SecurityContext? webProbeSecurityContext(String? certPath) {
   }
   return SecurityContext(withTrustedRoots: true)
     ..setTrustedCertificates(certPath);
+}
+
+/// The filename Playwright's always-on internal JSON reporter writes inside
+/// `PATROL_TEST_REPORT_DIR` — must match `INTERNAL_RESULTS_FILENAME` in
+/// `playwright.config.ts` exactly; this is the two sides of the same
+/// contract, kept in sync by hand since one is TS and the other Dart.
+@visibleForTesting
+const internalResultsFilename = 'patrol-internal-results.json';
+
+/// Ground-truth pass/fail/skip counts for one `npx playwright test` run,
+/// read from Playwright's own JSON reporter output (see
+/// `INTERNAL_RESULTS_FILENAME` / `internalResultsReporter` in
+/// `playwright.config.ts`) rather than derived from `PATROL_LOG` parsing.
+///
+/// Fixes https://github.com/Bdaya-Dev/patrol/issues/61: a harness-level
+/// failure — e.g. the F-B error gate throwing from fixture teardown AFTER
+/// the Dart test body already logged a `PATROL_LOG` success entry — never
+/// produces its own `PATROL_LOG` entry, so `PatrolLogReader`'s counts stay
+/// green (`Successful: N / Failed: 0`) under a run Playwright itself marked
+/// failed and exited 1 on. Playwright's own `stats.unexpected` always
+/// reflects fixture-teardown failures correctly (confirmed live:
+/// a body that completes cleanly, logging success, followed by a throwing
+/// `afterEach`, reports `unexpected: 1`), because it counts what Playwright
+/// itself decided about each test, not what any logging channel claims.
+@visibleForTesting
+class PlaywrightRunResult {
+  const PlaywrightRunResult({
+    required this.expected,
+    required this.unexpected,
+    required this.flaky,
+    required this.skipped,
+  });
+
+  /// Tests that passed and were expected to (Playwright's `stats.expected`).
+  final int expected;
+
+  /// Tests that failed and were NOT expected to (Playwright's
+  /// `stats.unexpected`) — the real failure count; see this class's doc
+  /// comment for why this is the ground truth `PATROL_LOG` alone is not.
+  final int unexpected;
+
+  /// Tests that failed at least once but passed on retry
+  /// (Playwright's `stats.flaky`).
+  final int flaky;
+
+  /// Tests Playwright skipped (`stats.skipped`).
+  final int skipped;
+
+  int get total => expected + unexpected + flaky + skipped;
+
+  /// Counted as successful: a flaky test DID pass in the end.
+  int get successful => expected + flaky;
+
+  int get failed => unexpected;
+
+  /// True when Playwright reported no tests of any kind. A genuinely empty
+  /// or misconfigured target must fail loudly, not print a cheerful
+  /// "Total: 0" and let the run exit 0 — same principle #61 is about, one
+  /// level up: an absence of signal must never read as success.
+  bool get ranNoTests => total == 0;
+
+  bool get hasFailures => unexpected > 0;
+}
+
+/// Parses [jsonContent] (the contents of the internal JSON reporter's output
+/// file) into a [PlaywrightRunResult]. Returns null on any malformed input
+/// (missing/unparseable `stats`) rather than throwing — a caller falls back
+/// to the pre-existing `PatrolLogReader`-derived behaviour when this returns
+/// null, which only happens if Playwright itself crashed before any
+/// reporter could flush (a strictly worse failure than the one #61 is
+/// about, and one the fallback still reports on via the exit code).
+@visibleForTesting
+PlaywrightRunResult? parsePlaywrightRunResult(String jsonContent) {
+  try {
+    final decoded = jsonDecode(jsonContent);
+    if (decoded is! Map<String, dynamic>) {
+      return null;
+    }
+    final stats = decoded['stats'];
+    if (stats is! Map<String, dynamic>) {
+      return null;
+    }
+    return PlaywrightRunResult(
+      expected: stats['expected'] as int? ?? 0,
+      unexpected: stats['unexpected'] as int? ?? 0,
+      flaky: stats['flaky'] as int? ?? 0,
+      skipped: stats['skipped'] as int? ?? 0,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Reads and parses the internal results file at [path]. Null when it is
+/// missing, unreadable or malformed, which sends the caller to the
+/// PATROL_LOG fallback instead of leaving the run hanging on a throw.
+@visibleForTesting
+PlaywrightRunResult? readPlaywrightRunResult(String path) {
+  try {
+    final file = File(path);
+    if (!file.existsSync()) {
+      return null;
+    }
+    return parsePlaywrightRunResult(file.readAsStringSync());
+  } on FileSystemException {
+    return null;
+  }
+}
+
+/// The outcome of a finished `npx playwright test` run.
+@visibleForTesting
+class PlaywrightRunVerdict {
+  const PlaywrightRunVerdict({
+    required this.failure,
+    required this.printPatrolLogSummary,
+  });
+
+  /// Why the run failed, or null when it passed.
+  final String? failure;
+
+  /// Whether to print the PATROL_LOG-derived summary: only in the fallback,
+  /// and never in smoke mode, which has no PATROL_LOG entries.
+  final bool printPatrolLogSummary;
+}
+
+/// Decides whether a Playwright run passed (#61).
+///
+/// With [realResult] (Playwright's own counts), a run fails on any
+/// unexpected result (failed or timed out), when no test ran, or on a
+/// non-zero [exitCode]. Playwright counts an interrupted or never-run test as
+/// skipped, so a global timeout or Ctrl+C shows up as skipped tests plus a
+/// non-zero exit; the message says so instead of reporting a bare exit code.
+/// Without [realResult], the PATROL_LOG failure count and the exit code
+/// decide, as before #61.
+@visibleForTesting
+PlaywrightRunVerdict decidePlaywrightRun({
+  required PlaywrightRunResult? realResult,
+  required int exitCode,
+  required int patrolLogFailedCount,
+  required bool smokeMode,
+}) {
+  if (realResult == null) {
+    return PlaywrightRunVerdict(
+      failure: patrolLogFailedCount > 0
+          ? 'Some tests failed.'
+          : exitCode != 0
+          ? 'Playwright process exited unexpectedly with code $exitCode'
+          : null,
+      printPatrolLogSummary: !smokeMode,
+    );
+  }
+  final String? failure;
+  if (realResult.hasFailures) {
+    failure = '${realResult.failed} test(s) failed.';
+  } else if (realResult.ranNoTests) {
+    failure =
+        'No tests ran (Playwright reported zero expected, unexpected, '
+        'flaky, or skipped tests).';
+  } else if (exitCode != 0 && realResult.skipped > 0) {
+    failure =
+        'Playwright exited with code $exitCode and ${realResult.skipped} '
+        'test(s) did not run: they were skipped, or the run was interrupted '
+        'or hit its global timeout before reaching them.';
+  } else if (exitCode != 0) {
+    failure = 'Playwright process exited unexpectedly with code $exitCode';
+  } else {
+    failure = null;
+  }
+  return PlaywrightRunVerdict(failure: failure, printPatrolLogSummary: false);
+}
+
+/// The summary `patrol test` prints for a run with Playwright's own counts.
+@visibleForTesting
+String formatPlaywrightRunSummary(
+  PlaywrightRunResult result, {
+  required int exitCode,
+  required String reportPath,
+  required Duration duration,
+}) {
+  final notRun = exitCode != 0 && result.skipped > 0;
+  final minutes = duration.inMinutes;
+  final seconds = duration.inSeconds % 60;
+  return 'Test summary:\n'
+      '📝 Total: ${result.total}\n'
+      '✅ Successful: ${result.successful}\n'
+      '❌ Failed: ${result.failed}\n'
+      '⏩ ${notRun ? 'Skipped or not run' : 'Skipped'}: ${result.skipped}\n'
+      '📊 Report: ${reportPath.replaceAll(' ', '%20')}\n'
+      '⏱️  Duration: ${minutes > 0 ? '${minutes}m ' : ''}${seconds}s';
 }
 
 /// The Playwright spec file `execute` should run, given [options].
@@ -239,12 +489,18 @@ class WebTestBackend {
     // V8 coverage is collected by Playwright directly — no chrome+DWDS needed.
     // Standard web-server mode works fine; PATROL_WEB_COVERAGE env var tells
     // Playwright to collect V8 JS coverage.
+    _throwIfInterrupted();
+
+    // Start Flutter web server
     final flutterProcess = await _startFlutterWebServer(
       options,
       develop: false,
     );
 
     try {
+      _killOnDispose(flutterProcess);
+
+      // Wait for server to be ready and get the URL
       final baseUrl = await _waitForWebServer(
         flutterProcess,
         serverTimeout: options.serverTimeout,
@@ -264,6 +520,9 @@ class WebTestBackend {
             ? '${Directory.current.path}/coverage'
             : null,
       );
+    } catch (_) {
+      _throwIfInterrupted();
+      rethrow;
     } finally {
       // Clean up Flutter process gracefully
       _logger.detail('Stopping Flutter web server...');
@@ -283,6 +542,23 @@ class WebTestBackend {
         await flutterProcess.exitCode;
       }
     }
+  }
+
+  /// [_disposeScope] is disposed mid-run only by SIGINT.
+  void _throwIfInterrupted() {
+    if (_disposeScope.disposed) {
+      throwToolInterrupted('web test run was interrupted');
+    }
+  }
+
+  /// Kills [process] when the run is interrupted, including while [process]
+  /// was starting.
+  void _killOnDispose(Process process) {
+    if (_disposeScope.disposed) {
+      process.kill();
+      _throwIfInterrupted();
+    }
+    process.disposedBy(_disposeScope);
   }
 
   Future<void> develop(
@@ -403,25 +679,29 @@ class WebTestBackend {
             _logger.info('Web server started at: $url');
 
             // Verify server is actually responding before completing
-            _verifyServerReady(url, tlsCertPath: tlsCertPath)
-                .then((isReady) {
-                  if (!completer.isCompleted && isReady) {
-                    // IMPORTANT: Do NOT cancel subscriptions here!
-                    // Cancelling stdout/stderr subscriptions causes Flutter's
-                    // web server to terminate unexpectedly. Keep them active
-                    // so Flutter continues serving the app.
-                    completer.complete(url);
-                  }
-                })
-                .catchError((Object error) {
-                  _logger.detail('Server verification failed: $error');
-                  // Still complete with URL, let Playwright handle retries
-                  if (!completer.isCompleted) {
-                    stdoutSubscription.cancel();
-                    stderrSubscription.cancel();
-                    completer.complete(url);
-                  }
-                });
+            unawaited(() async {
+              try {
+                final isReady = await verifyServerReady(
+                  url,
+                  tlsCertPath: tlsCertPath,
+                );
+                if (!completer.isCompleted && isReady) {
+                  // IMPORTANT: Do NOT cancel subscriptions here!
+                  // Cancelling stdout/stderr subscriptions causes Flutter's
+                  // web server to terminate unexpectedly. Keep them active
+                  // so Flutter continues serving the app.
+                  completer.complete(url);
+                }
+              } on Object catch (error) {
+                _logger.detail('Server verification failed: $error');
+                // Still complete with URL, let Playwright handle retries
+                if (!completer.isCompleted) {
+                  unawaited(stdoutSubscription.cancel());
+                  unawaited(stderrSubscription.cancel());
+                  completer.complete(url);
+                }
+              }
+            }());
           }
         });
 
@@ -446,9 +726,10 @@ class WebTestBackend {
           }
         });
 
-    // Check if process exits unexpectedly
+    // Check if process exits unexpectedly. `flutter` can exit with code 0 on
+    // SIGINT.
     flutterProcess.exitCode.then((exitCode) {
-      if (!completer.isCompleted && exitCode != 0) {
+      if (!completer.isCompleted) {
         stdoutSubscription.cancel();
         stderrSubscription.cancel();
         completer.completeError(
@@ -640,6 +921,8 @@ class WebTestBackend {
     String specFile = 'tests/test.spec.ts',
     bool smokeMode = false,
   }) async {
+    _throwIfInterrupted();
+
     _logger.info('Running Playwright tests against: $baseUrl');
     final completer = Completer<void>();
 
@@ -649,58 +932,59 @@ class WebTestBackend {
 
       final webRunnerPath = await _getWebRunnerPath();
 
+      if (options.storagePartitioning ?? false) {
+        checkStoragePartitioningSupport(webRunnerPath);
+      }
+
       // Install Node.js dependencies if needed
       await _ensureNodeDependencies(webRunnerPath);
 
-      final testResultsDir =
-          options.resultsDir ?? '${Directory.current.path}/test-results';
-      final testReportDir =
-          options.reportDir ?? '${Directory.current.path}/playwright-report';
+      final testResultsDir = resolveTestResultsDir(options);
+      final testReportDir = resolveTestReportDir(options);
 
       _logger
         ..detail('Test results will be saved to: $testResultsDir')
         ..detail('Test report will be saved to: $testReportDir');
 
-      final playwrightProcess =
-          await _processManager.start(
-              ['npx', 'playwright', 'test', specFile],
-              workingDirectory: webRunnerPath,
-              environment: {
-                ...Platform.environment,
-                'BASE_URL': baseUrl,
-                'PATROL_DEBUGGER_PORT': ?debuggerPort,
-                if (coverageEnabled) ...{
-                  'PATROL_WEB_COVERAGE': 'true',
-                  'PATROL_WEB_COVERAGE_DIR': coverageDir!,
-                },
-                'PATROL_WEB_ISOLATION': webIsolation,
-                // F-URL: tells playwright.config.ts's globalSetup dispatcher
-                // to skip the Patrol-instrumented bootstrap (setup.ts) — see
-                // globalSetup.ts's doc comment for why running it against an
-                // uninstrumented deployed page hangs instead of failing fast.
-                'PATROL_WEB_SMOKE_MODE': smokeMode.toString(),
-                'PATROL_TEST_RESULTS_DIR': testResultsDir,
-                'PATROL_TEST_REPORT_DIR': testReportDir,
-                ...options.toEnvironmentVariables(),
-                // Auth/module paths are given relative to the user's cwd but
-                // Playwright runs from the web_runner directory, so resolve
-                // them here.
-                if (options.authStateFile case final authStateFile?)
-                  'PATROL_WEB_AUTH_STATE_FILE': _resolveRelativeToCwd(
-                    authStateFile,
-                  ),
-                if (options.authFlowModule case final authFlowModule?)
-                  'PATROL_WEB_AUTH_FLOW_MODULE': _resolveRelativeToCwd(
-                    authFlowModule,
-                  ),
-                if (options.webSmokeFlowModule case final smokeFlowModule?)
-                  'PATROL_WEB_SMOKE_FLOW_MODULE': _resolveRelativeToCwd(
-                    smokeFlowModule,
-                  ),
-              },
-              runInShell: true,
-            )
-            ..disposedBy(scope);
+      _throwIfInterrupted();
+      final playwrightProcess = await _processManager.start(
+        ['npx', 'playwright', 'test', specFile],
+        workingDirectory: webRunnerPath,
+        environment: {
+          ...Platform.environment,
+          'BASE_URL': baseUrl,
+          'PATROL_DEBUGGER_PORT': ?debuggerPort,
+          if (coverageEnabled) ...{
+            'PATROL_WEB_COVERAGE': 'true',
+            'PATROL_WEB_COVERAGE_DIR': coverageDir!,
+          },
+          'PATROL_WEB_ISOLATION': webIsolation,
+          // F-URL: tells playwright.config.ts's globalSetup dispatcher
+          // to skip the Patrol-instrumented bootstrap (setup.ts) — see
+          // globalSetup.ts's doc comment for why running it against an
+          // uninstrumented deployed page hangs instead of failing fast.
+          'PATROL_WEB_SMOKE_MODE': smokeMode.toString(),
+          'PATROL_TEST_RESULTS_DIR': testResultsDir,
+          'PATROL_TEST_REPORT_DIR': testReportDir,
+          ...options.toEnvironmentVariables(),
+          // Auth/module paths are given relative to the user's cwd but
+          // Playwright runs from the web_runner directory, so resolve
+          // them here.
+          if (options.authStateFile case final authStateFile?)
+            'PATROL_WEB_AUTH_STATE_FILE': _resolveRelativeToCwd(authStateFile),
+          if (options.authFlowModule case final authFlowModule?)
+            'PATROL_WEB_AUTH_FLOW_MODULE': _resolveRelativeToCwd(
+              authFlowModule,
+            ),
+          if (options.webSmokeFlowModule case final smokeFlowModule?)
+            'PATROL_WEB_SMOKE_FLOW_MODULE': _resolveRelativeToCwd(
+              smokeFlowModule,
+            ),
+        },
+        runInShell: true,
+      );
+      _killOnDispose(playwrightProcess);
+      final runStopwatch = Stopwatch()..start();
 
       final isShardedRun = (options.workers ?? 0) > 1;
       if (isShardedRun) {
@@ -746,25 +1030,49 @@ class WebTestBackend {
         if (!completer.isCompleted) {
           stderrSubscription.cancel();
           patrolLogReader.stopTimer();
-          // F-URL: smoke mode has no PATROL_LOG entries to summarise —
-          // patrolLogReader.summary would always print a flatly-wrong
-          // "Total: 0 / Successful: 0 / Failed: 0" (every count derived
-          // SOLELY from PATROL_LOG parsing) regardless of what actually
-          // happened, which is worse than printing nothing. Playwright's own
-          // list-reporter output above (surfaced because showFlutterLogs is
-          // forced on for this mode) is the real summary; exit-code-driven
-          // pass/fail below is unaffected either way.
+
+          // #61: prefer Playwright's own ground-truth result over
+          // PATROL_LOG-derived counts for BOTH the printed summary and the
+          // pass/fail decision (decidePlaywrightRun). Falls back to the
+          // PatrolLogReader-only behaviour only if the internal results file
+          // is missing or unreadable (Playwright crashed before any reporter
+          // could flush).
+          final internalResultsPath = '$testReportDir/$internalResultsFilename';
+          final realResult = readPlaywrightRunResult(internalResultsPath);
+          final verdict = decidePlaywrightRun(
+            realResult: realResult,
+            exitCode: exitCode,
+            patrolLogFailedCount: patrolLogReader.failedTestsCount,
+            smokeMode: smokeMode,
+          );
+
           // TODO: Don't print the summary in develop
-          if (!smokeMode) {
-            _logger.info(patrolLogReader.summary);
+          if (realResult != null) {
+            _logger.info(
+              formatPlaywrightRunSummary(
+                realResult,
+                exitCode: exitCode,
+                reportPath: testReportDir,
+                duration: runStopwatch.elapsed,
+              ),
+            );
+          } else {
+            _logger.detail(
+              'No Playwright results at $internalResultsPath; the summary '
+              'and the outcome come from PATROL_LOG and the exit code.',
+            );
+            // F-URL: smoke mode has no PATROL_LOG entries, so
+            // patrolLogReader.summary would always print a flatly-wrong
+            // "Total: 0 / Successful: 0 / Failed: 0". Playwright's own
+            // list-reporter output (surfaced because showFlutterLogs is
+            // forced on for this mode) is the summary there.
+            if (verdict.printPatrolLogSummary) {
+              _logger.info(patrolLogReader.summary);
+            }
           }
 
-          if (patrolLogReader.failedTestsCount > 0) {
-            completer.completeError('Some tests failed.');
-          } else if (exitCode != 0) {
-            completer.completeError(
-              'Playwright process exited unexpectedly with code $exitCode',
-            );
+          if (verdict.failure case final failure?) {
+            completer.completeError(failure);
           } else {
             completer.complete();
           }
@@ -772,7 +1080,7 @@ class WebTestBackend {
       }).ignore();
     });
 
-    return completer.future;
+    return await completer.future;
   }
 
   Future<void> _runPlaywrightDevelop(String port, WebAppOptions options) async {
@@ -785,10 +1093,8 @@ class WebTestBackend {
 
     await _ensureNodeDependencies(webRunnerPath);
 
-    final testResultsDir =
-        options.resultsDir ?? '${Directory.current.path}/test-results';
-    final testReportDir =
-        options.reportDir ?? '${Directory.current.path}/playwright-report';
+    final testResultsDir = resolveTestResultsDir(options);
+    final testReportDir = resolveTestReportDir(options);
 
     _logger
       ..detail('Test results will be saved to: $testResultsDir')
@@ -803,7 +1109,7 @@ class WebTestBackend {
         'PATROL_TEST_RESULTS_DIR': testResultsDir,
         'PATROL_TEST_REPORT_DIR': testReportDir,
         'PATROL_WEB_JSON_OUTPUT_NAME': 'results.json',
-        'PATROL_WEB_JSON_OUTPUT_DIR': testReportDir,
+        'PATROL_WEB_JSON_OUTPUT_DIR': machineReportsDirFor(testReportDir),
       },
       runInShell: true,
     );
@@ -842,7 +1148,7 @@ class WebTestBackend {
       }
     }).ignore();
 
-    return completer.future;
+    return await completer.future;
   }
 
   Future<String> _getWebRunnerPath() async {
@@ -870,6 +1176,18 @@ class WebTestBackend {
       throw Exception(
         'Failed to locate patrol package: $err\n'
         'Please ensure your project dependencies are properly resolved by running "dart pub get".',
+      );
+    }
+  }
+
+  /// An older `patrol_plus` web_runner ignores the option, and a run that was
+  /// meant to have partitioning would pass without it.
+  @visibleForTesting
+  static void checkStoragePartitioningSupport(String webRunnerPath) {
+    if (!File('$webRunnerPath/tests/storagePartitioning.ts').existsSync()) {
+      throwToolExit(
+        '--web-storage-partitioning needs a newer patrol_plus than this '
+        'project resolves. Upgrade patrol_plus.',
       );
     }
   }
@@ -906,17 +1224,60 @@ class WebTestBackend {
     }
   }
 
-  Future<bool> _verifyServerReady(String url, {String? tlsCertPath}) async {
+  /// Extracts the web server URL from a `flutter run` output line, e.g.
+  /// "lib/main.dart is being served at https://localhost:8080". Returns null
+  /// unless [line] contains an http or https URL with a port.
+  @visibleForTesting
+  static String? extractWebServerUrl(String line) => parseWebServerUrl(line);
+
+  /// Returns what to do when `npx playwright install chromium` failed because
+  /// the bundled Playwright has no Chromium build for this OS, or null when
+  /// [output] shows a different failure.
+  @visibleForTesting
+  static String? playwrightUnsupportedPlatformHint(String output) {
+    final platform = RegExp(
+      r'does not support chromium on (\S+)',
+    ).firstMatch(output)?.group(1);
+    if (platform == null) {
+      return null;
+    }
+
+    final ubuntu = RegExp(
+      r'^ubuntu(\d+)\.\d+-(x64|arm64)$',
+    ).firstMatch(platform);
+    final major = int.tryParse(ubuntu?.group(1) ?? '');
+    if (major != null && major < 20) {
+      return 'Playwright has no Chromium build for $platform because this '
+          'Ubuntu version is too old. Run web tests on Ubuntu 20.04 or newer.';
+    }
+
+    final override = ubuntu == null
+        ? ''
+        : ', or set PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-${ubuntu.group(2)} '
+              'to use a supported Chromium build';
+    return 'The Playwright version bundled with the patrol package cannot '
+        'install Chromium on $platform. Update the patrol package to the '
+        'latest version$override.';
+  }
+
+  @visibleForTesting
+  Future<bool> verifyServerReady(String url, {String? tlsCertPath}) async {
     try {
       _logger.detail('Verifying server is ready at: $url');
 
       // Try to make a simple HTTP request to verify server is responding.
-      // When the caller supplied a TLS certificate, trust it here too -- this
-      // client does not share the browser's trust store.
+      // A supplied TLS certificate (--web-tls-cert-path) is trusted as a root,
+      // since this client does not share the browser's trust store.
+      // Without one, a self-signed certificate is accepted only from this
+      // server; whether the browser trusts it is up to
+      // --web-ignore-https-errors.
+      final uri = Uri.parse(url);
       final client = HttpClient(context: webProbeSecurityContext(tlsCertPath))
-        ..connectionTimeout = const Duration(seconds: 5);
+        ..connectionTimeout = const Duration(seconds: 5)
+        ..badCertificateCallback = (cert, host, port) =>
+            host == uri.host && port == uri.port;
 
-      final request = await client.getUrl(Uri.parse(url));
+      final request = await client.getUrl(uri);
       final response = await request.close();
 
       client.close();
@@ -934,43 +1295,103 @@ class WebTestBackend {
   }
 
   Future<void> _ensureNodeDependencies(String webRunnerPath) async {
-    _logger.info('Installing Node.js dependencies...');
-
-    final nodeResult = await _processManager.run(
-      ['npm', 'install'],
-      workingDirectory: webRunnerPath,
-      runInShell: true,
+    // webRunnerPath is the patrol_plus package's OWN, persistent web_runner/
+    // directory (resolved via _getWebRunnerPath from the package config), not
+    // a fresh temp dir per run. `npm install` is skipped once
+    // node_modules/package-lock.json's content matches what the last
+    // successful install snapshotted. `playwright install chromium` always
+    // runs; see nodeSetupCommands for why.
+    final lockFile = File(p.join(webRunnerPath, 'package-lock.json'));
+    final nodeModulesDir = Directory(p.join(webRunnerPath, 'node_modules'));
+    final snapshotFile = File(
+      p.join(webRunnerPath, 'node_modules', _nodeDepsSnapshotFileName),
     );
 
-    if (nodeResult.exitCode != 0) {
-      throw ProcessException(
-        'npm',
-        ['install'],
-        'Failed to install Node.js dependencies:\n'
-            'STDOUT: ${nodeResult.stdout}\n'
-            'STDERR: ${nodeResult.stderr}',
-        nodeResult.exitCode,
+    final currentLockFileBytes = lockFile.existsSync()
+        ? lockFile.readAsBytesSync()
+        : null;
+    final previousSnapshotBytes = snapshotFile.existsSync()
+        ? snapshotFile.readAsBytesSync()
+        : null;
+
+    final npmUpToDate = nodeDependenciesUpToDate(
+      nodeModulesExists: nodeModulesDir.existsSync(),
+      currentLockFileBytes: currentLockFileBytes,
+      previousSnapshotBytes: previousSnapshotBytes,
+    );
+    if (npmUpToDate) {
+      _logger.detail(
+        'Node.js dependencies already up to date (package-lock.json '
+        'unchanged since the last install) -- skipping npm install.',
       );
     }
 
-    _logger
-      ..info('Node.js dependencies installed successfully.')
-      ..info('Installing Playwright dependencies...');
-    final result = await _processManager.run(
-      ['npx', 'playwright', 'install', 'chromium'],
-      workingDirectory: webRunnerPath,
-      runInShell: true,
-    );
-
-    if (result.exitCode != 0) {
-      throw ProcessException(
-        'npx',
-        ['playwright', 'install', 'chromium'],
-        'Failed to install Playwright dependencies:\n'
-            'STDOUT: ${result.stdout}\n'
-            'STDERR: ${result.stderr}',
-        result.exitCode,
+    for (final command in nodeSetupCommands(
+      npmDependenciesUpToDate: npmUpToDate,
+    )) {
+      final isNpmInstall = command.first == 'npm';
+      _logger.info(
+        isNpmInstall
+            ? 'Installing Node.js dependencies...'
+            : 'Installing Playwright dependencies...',
       );
+      final result = await _processManager.run(
+        command,
+        workingDirectory: webRunnerPath,
+        runInShell: true,
+      );
+      if (result.exitCode != 0) {
+        final hint = isNpmInstall
+            ? null
+            : playwrightUnsupportedPlatformHint(
+                '${result.stdout}\n${result.stderr}',
+              );
+        throw ProcessException(
+          command.first,
+          command.sublist(1),
+          '${hint == null ? '' : '$hint\n'}'
+          'Failed to install '
+          '${isNpmInstall ? 'Node.js' : 'Playwright'} dependencies:\n'
+          'STDOUT: ${result.stdout}\n'
+          'STDERR: ${result.stderr}',
+          result.exitCode,
+        );
+      }
+      if (isNpmInstall) {
+        _logger.info('Node.js dependencies installed successfully.');
+        // Snapshot the lockfile npm just installed against, so the next run
+        // can skip npm install. Written only after npm install succeeded;
+        // node_modules exists at this point.
+        if (currentLockFileBytes != null) {
+          snapshotFile.writeAsBytesSync(currentLockFileBytes);
+        }
+      }
     }
   }
+}
+
+const _nodeDepsSnapshotFileName = '.patrol_lockfile_snapshot';
+
+/// Pure decision for [WebTestBackend._ensureNodeDependencies]: `npm install`
+/// is skippable exactly
+/// when node_modules already exists AND the lockfile's current content is
+/// byte-identical to what the last successful install snapshotted. Either
+/// bytes being null (lockfile or snapshot missing) always means "install"
+/// -- never guess up-to-date from absence.
+@visibleForTesting
+bool nodeDependenciesUpToDate({
+  required bool nodeModulesExists,
+  required List<int>? currentLockFileBytes,
+  required List<int>? previousSnapshotBytes,
+}) {
+  if (!nodeModulesExists) {
+    return false;
+  }
+  if (currentLockFileBytes == null || previousSnapshotBytes == null) {
+    return false;
+  }
+  return const ListEquality<int>().equals(
+    currentLockFileBytes,
+    previousSnapshotBytes,
+  );
 }

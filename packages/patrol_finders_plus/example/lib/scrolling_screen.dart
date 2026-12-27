@@ -1,4 +1,6 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
+// package:material_ui needs Flutter 3.47+, above the supported minimum.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:patrol_finders_plus_example/keys.dart';
 
@@ -19,9 +21,9 @@ class ScrollingScreen extends StatelessWidget {
               key: K.topText,
               textAlign: TextAlign.center,
             ),
-            SizedBox(height: MediaQuery.of(context).size.height),
+            SizedBox(height: MediaQuery.sizeOf(context).height),
             const Text('Some text in the middle'),
-            SizedBox(height: MediaQuery.of(context).size.height),
+            SizedBox(height: MediaQuery.sizeOf(context).height),
             const Text(
               'Some text at the bottom',
               key: K.bottomText,

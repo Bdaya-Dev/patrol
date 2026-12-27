@@ -3,10 +3,10 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
-  file_saver
+  app_links_linux
   file_selector_linux
   flutter_timezone
-  gtk
+  file_saver
   patrol_plus
 )
 

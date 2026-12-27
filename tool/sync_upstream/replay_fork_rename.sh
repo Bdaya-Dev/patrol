@@ -152,6 +152,7 @@ git ls-files -z \
         $c =~ s{\[\x27patrol\x27\]}{[\x27patrol_plus\x27]}g;                 # packageConfig/packages/yaml lookups
         $c =~ s{\x27- patrol \x27}{\x27- patrol_plus \x27}g;                 # `flutter pub deps` line prefix
         $c =~ s{"patrol"}{"patrol_plus"}g;                                    # user-facing messages
+        $c =~ s{\x27name\x27: \x27patrol\x27}{\x27name\x27: \x27patrol_plus\x27}g;  # package_config.json fixtures in tests
         $c =~ s{^(\s+)\x27patrol\x27,(?=\r?$)}{$1\x27patrol_plus\x27,}mg;    # executable name in process argv lists
         $c =~ s{ensure patrol is added}{ensure patrol_plus is added}g;
         $c =~ s{\x27patrol package not}{\x27patrol_plus package not}g;

@@ -109,6 +109,24 @@ test("writeCoverageSummary: reads the final lcov.info and writes a matching pret
   }
 })
 
+test("writeCoverageSummary: creates the output directory when no test produced coverage data", () => {
+  // MCR creates its output directory only when it has data. A run whose tests
+  // all failed or timed out never creates it, and the summary write used to
+  // fail with ENOENT, burying the real failure under a second one.
+  const dir = makeTmpDir()
+  try {
+    const summaryPath = path.join(dir, "coverage", "nested", "coverage-summary.json")
+    assert.equal(fs.existsSync(path.dirname(summaryPath)), false)
+
+    const summary = writeCoverageSummary(path.join(dir, "coverage", "lcov.info"), summaryPath)
+
+    assert.equal(summary.totals.linesTotal, 0)
+    assert.ok(fs.existsSync(summaryPath))
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test("writeCoverageSummary: a missing lcov.info produces an empty (not thrown) summary", () => {
   const dir = makeTmpDir()
   try {

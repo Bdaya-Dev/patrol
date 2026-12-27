@@ -1,6 +1,8 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
-import 'dart:io' show ProcessResult;
+import 'dart:async';
+import 'dart:io' show ProcessResult, ProcessSignal;
 
+import 'package:adb_plus/adb.dart';
 import 'package:dispose_scope/dispose_scope.dart';
 import 'package:file/file.dart';
 import 'package:file/memory.dart';
@@ -50,6 +52,8 @@ void main() {
         () => process.stderr,
       ).thenAnswer((_) => const Stream<List<int>>.empty());
       when(() => process.exitCode).thenAnswer((_) async => 0);
+      // Not a real process id, so nothing outside the test can be signalled.
+      when(() => process.pid).thenReturn(-1);
 
       when(
         () => processManager.start(any(), runInShell: any(named: 'runInShell')),
@@ -134,6 +138,367 @@ void main() {
           );
         },
       );
+    });
+
+    group('an adb install that never answers', () {
+      late MockProcess hung;
+      late AndroidTestBackend backend;
+
+      setUp(() {
+        final exitCode = Completer<int>();
+        hung = MockProcess();
+        when(() => hung.pid).thenReturn(-1);
+        when(
+          () => hung.stdout,
+        ).thenAnswer((_) => const Stream<List<int>>.empty());
+        when(
+          () => hung.stderr,
+        ).thenAnswer((_) => const Stream<List<int>>.empty());
+        when(() => hung.exitCode).thenAnswer((_) => exitCode.future);
+        when(() => hung.kill(ProcessSignal.sigkill)).thenAnswer((_) {
+          exitCode.complete(-9);
+          return true;
+        });
+        when(
+          () => processManager.start(
+            any(),
+            environment: any(named: 'environment'),
+          ),
+        ).thenAnswer((_) async => hung);
+        when(
+          () => processManager.run(any(), runInShell: any(named: 'runInShell')),
+        ).thenAnswer((_) async => ProcessResult(0, 0, '34\n', ''));
+
+        backend = AndroidTestBackend(
+          adb: adb,
+          processManager: processManager,
+          platform: FakePlatform(),
+          rootDirectory: rootDirectory,
+          parentDisposeScope: DisposeScope(),
+          logger: logger,
+          adbInternals: AdbInternals(
+            installTimeout: const Duration(milliseconds: 50),
+            // `adb devices -l`, asked after the timeout.
+            startProcess: (_, _, {environment}) async => process,
+          ),
+        );
+      });
+
+      test('is killed and fails the run for a prebuilt app APK', () async {
+        rootDirectory.childDirectory('apks')
+          ..createSync()
+          ..childFile('app.apk').createSync()
+          ..childFile('app-androidTest.apk').createSync();
+
+        await expectLater(
+          backend.installPrebuiltApks(apksDir: 'apks', device: androidDevice),
+          throwsA(
+            isA<ToolExit>().having(
+              (e) => e.message,
+              'message',
+              contains('app.apk'),
+            ),
+          ),
+        );
+        verify(() => hung.kill(ProcessSignal.sigkill)).called(1);
+      });
+
+      test('is killed and only warned about for a test util APK', () async {
+        backend.androidTestUtilDirectory
+          ..createSync(recursive: true)
+          ..childFile('orchestrator-1.5.1.apk').createSync();
+
+        await backend.installTestUtilApks(androidDevice);
+
+        verify(() => hung.kill(ProcessSignal.sigkill)).called(1);
+        verify(
+          () => logger.warn(any(that: contains('orchestrator-1.5.1.apk'))),
+        ).called(1);
+      });
+    });
+
+    group('installTestUtilApks', () {
+      late List<List<String>> runs;
+
+      void stubAdb({
+        String sdk = '34',
+        int appopsExitCode = 0,
+        int installExitCode = 0,
+      }) {
+        runs = [];
+        when(
+          () => processManager.start(
+            any(),
+            environment: any(named: 'environment'),
+          ),
+        ).thenAnswer((invocation) async {
+          runs.add(
+            (invocation.positionalArguments.first as List).cast<String>(),
+          );
+          final install = MockProcess();
+          when(() => install.pid).thenReturn(-1);
+          when(
+            () => install.stdout,
+          ).thenAnswer((_) => const Stream<List<int>>.empty());
+          when(
+            () => install.stderr,
+          ).thenAnswer((_) => const Stream<List<int>>.empty());
+          when(() => install.exitCode).thenAnswer((_) async => installExitCode);
+          return install;
+        });
+        when(
+          () => processManager.run(any(), runInShell: any(named: 'runInShell')),
+        ).thenAnswer((invocation) async {
+          final cmd = (invocation.positionalArguments.first as List)
+              .cast<String>();
+          runs.add(cmd);
+          return ProcessResult(
+            0,
+            cmd.contains('appops') ? appopsExitCode : 0,
+            cmd.contains('getprop') ? '$sdk\n' : '',
+            '',
+          );
+        });
+      }
+
+      void createTestUtilApks(List<String> names) {
+        final dir = androidTestBackend.androidTestUtilDirectory
+          ..createSync(recursive: true);
+        for (final name in names) {
+          dir.childFile(name).createSync();
+        }
+      }
+
+      List<List<String>> installs() =>
+          runs.where((cmd) => cmd.contains('install')).toList();
+
+      test(
+        'installs every exported APK with -g and --force-queryable',
+        () async {
+          stubAdb();
+          createTestUtilApks([
+            'test-services-1.5.0.apk',
+            'orchestrator-1.5.1.apk',
+          ]);
+
+          await androidTestBackend.installTestUtilApks(androidDevice);
+
+          final dir = androidTestBackend.androidTestUtilDirectory;
+          expect(installs(), [
+            [
+              'adb',
+              '-s',
+              androidDeviceId,
+              'install',
+              '-r',
+              '-t',
+              '-g',
+              '--force-queryable',
+              dir.childFile('orchestrator-1.5.1.apk').path,
+            ],
+            [
+              'adb',
+              '-s',
+              androidDeviceId,
+              'install',
+              '-r',
+              '-t',
+              '-g',
+              '--force-queryable',
+              dir.childFile('test-services-1.5.0.apk').path,
+            ],
+          ]);
+        },
+      );
+
+      test('omits --force-queryable below API 30', () async {
+        stubAdb(sdk: '29');
+        createTestUtilApks(['orchestrator-1.5.1.apk']);
+
+        await androidTestBackend.installTestUtilApks(androidDevice);
+
+        expect(installs().single, isNot(contains('--force-queryable')));
+        expect(installs().single, contains('-g'));
+      });
+
+      test('lets test-services manage external storage on API 30+', () async {
+        stubAdb();
+        createTestUtilApks(['test-services-1.5.0.apk']);
+
+        await androidTestBackend.installTestUtilApks(androidDevice);
+
+        expect(
+          runs.where((cmd) => cmd.contains('appops')).single,
+          containsAllInOrder([
+            'appops',
+            'set',
+            'androidx.test.services',
+            'MANAGE_EXTERNAL_STORAGE',
+            'allow',
+          ]),
+        );
+      });
+
+      test('omits -g below API 23', () async {
+        stubAdb(sdk: '22');
+        createTestUtilApks(['orchestrator-1.5.1.apk']);
+
+        await androidTestBackend.installTestUtilApks(androidDevice);
+
+        expect(installs().single, isNot(contains('-g')));
+      });
+
+      test('warns and continues when a helper APK fails to install', () async {
+        stubAdb(installExitCode: 1);
+        createTestUtilApks([
+          'orchestrator-1.5.1.apk',
+          'test-services-1.5.0.apk',
+        ]);
+
+        await androidTestBackend.installTestUtilApks(androidDevice);
+
+        expect(installs(), hasLength(2));
+        verify(
+          () => logger.warn(any(that: contains('Failed to install'))),
+        ).called(2);
+      });
+
+      test(
+        'installs the app, the androidTest APK and then the helper APKs',
+        () async {
+          stubAdb();
+          final apkDir = rootDirectory
+              .childDirectory('build')
+              .childDirectory('app')
+              .childDirectory('outputs')
+              .childDirectory('apk');
+          final appApk =
+              apkDir.childDirectory('debug').childFile('app-debug.apk')
+                ..createSync(recursive: true);
+          final testApk =
+              apkDir
+                  .childDirectory('androidTest')
+                  .childDirectory('debug')
+                  .childFile('app-debug-androidTest.apk')
+                ..createSync(recursive: true);
+          createTestUtilApks(['orchestrator-1.5.1.apk']);
+
+          await androidTestBackend.installForRunWithoutBuilding(
+            const AndroidAppOptions(
+              flutter: FlutterAppOptions(
+                command: FlutterCommand('flutter'),
+                target: 'patrol_test/test_bundle.dart',
+                buildMode: BuildMode.debug,
+                flavor: null,
+                buildName: null,
+                buildNumber: null,
+                dartDefines: {},
+                dartDefineFromFilePaths: [],
+              ),
+              appServerPort: 1,
+              testServerPort: 2,
+              uninstall: false,
+            ),
+            androidDevice,
+          );
+
+          expect(installs().map((cmd) => cmd.last), [
+            appApk.path,
+            testApk.path,
+            androidTestBackend.androidTestUtilDirectory
+                .childFile('orchestrator-1.5.1.apk')
+                .path,
+          ]);
+        },
+      );
+
+      test('warns when appops fails', () async {
+        stubAdb(appopsExitCode: 1);
+        createTestUtilApks(['test-services-1.5.0.apk']);
+
+        await androidTestBackend.installTestUtilApks(androidDevice);
+
+        verify(() => logger.warn(any(that: contains('appops')))).called(1);
+      });
+
+      test('skips appops below API 30', () async {
+        stubAdb(sdk: '29');
+        createTestUtilApks(['test-services-1.5.0.apk']);
+
+        await androidTestBackend.installTestUtilApks(androidDevice);
+
+        expect(runs.where((cmd) => cmd.contains('appops')), isEmpty);
+      });
+
+      test('installs nothing when the build exported no APKs', () async {
+        stubAdb();
+        createTestUtilApks([]);
+
+        await androidTestBackend.installTestUtilApks(androidDevice);
+
+        expect(runs, isEmpty);
+      });
+
+      test(
+        'warns when the app declares androidTestUtil but nothing was exported',
+        () async {
+          stubAdb();
+          rootDirectory
+              .childDirectory('android')
+              .childDirectory('app')
+              .childFile('build.gradle.kts')
+            ..createSync(recursive: true)
+            ..writeAsStringSync(
+              'dependencies { androidTestUtil("androidx.test:orchestrator") }',
+            );
+
+          await androidTestBackend.installTestUtilApks(androidDevice);
+
+          expect(runs, isEmpty);
+          verify(() => logger.warn(any())).called(1);
+        },
+      );
+
+      test('stays silent when the app does not use androidTestUtil', () async {
+        stubAdb();
+
+        await androidTestBackend.installTestUtilApks(androidDevice);
+
+        verifyNever(() => logger.warn(any()));
+      });
+    });
+
+    group('prepareTestUtilExport', () {
+      late File staleApk;
+
+      setUp(() {
+        staleApk = androidTestBackend.androidTestUtilDirectory.childFile(
+          'orchestrator-1.4.0.apk',
+        )..createSync(recursive: true);
+      });
+
+      test('clears the old export and writes the init script', () {
+        final export = androidTestBackend.prepareTestUtilExport(
+          emitTestManifest: true,
+        );
+
+        expect(staleApk.existsSync(), isFalse);
+        expect(export, isNotNull);
+        expect(fs.file(export!.initScript).existsSync(), isTrue);
+        expect(
+          export.outputDir,
+          androidTestBackend.androidTestUtilDirectory.absolute.path,
+        );
+      });
+
+      test('clears the old export and exports nothing without discovery', () {
+        final export = androidTestBackend.prepareTestUtilExport(
+          emitTestManifest: false,
+        );
+
+        expect(staleApk.existsSync(), isFalse);
+        expect(export, isNull);
+      });
     });
 
     group('buildApkConfigOnly', () {
@@ -276,6 +641,125 @@ void main() {
               exceptionMessage,
             ),
           ),
+        );
+      });
+    });
+
+    group('writeDartDefinesInitScriptIfNeeded', () {
+      test('returns null and writes nothing when there are no dart-defines '
+          'to deliver', () {
+        const flutterOptions = FlutterAppOptions(
+          command: FlutterCommand('flutter'),
+          target: 'patrol_test/test_bundle.dart',
+          buildMode: BuildMode.debug,
+          flavor: null,
+          buildName: null,
+          buildNumber: null,
+          dartDefines: {},
+          dartDefineFromFilePaths: [],
+        );
+        const options = AndroidAppOptions(
+          flutter: flutterOptions,
+          appServerPort: 1,
+          testServerPort: 2,
+          uninstall: false,
+        );
+
+        final path = androidTestBackend.writeDartDefinesInitScriptIfNeeded(
+          options,
+          DisposeScope(),
+        );
+
+        expect(path, isNull);
+      });
+
+      test('writes a Gradle init script reading dartDefinesGradleEnvVar when '
+          'there are dart-defines to deliver', () async {
+        const flutterOptions = FlutterAppOptions(
+          command: FlutterCommand('flutter'),
+          target: 'patrol_test/test_bundle.dart',
+          buildMode: BuildMode.debug,
+          flavor: null,
+          buildName: null,
+          buildNumber: null,
+          dartDefines: {'FOO': 'bar'},
+          dartDefineFromFilePaths: [],
+        );
+        const options = AndroidAppOptions(
+          flutter: flutterOptions,
+          appServerPort: 1,
+          testServerPort: 2,
+          uninstall: false,
+        );
+
+        final scope = DisposeScope();
+        final path = androidTestBackend.writeDartDefinesInitScriptIfNeeded(
+          options,
+          scope,
+        );
+
+        if (path == null) {
+          fail('expected a path, got null');
+        }
+        final contents = fs.file(path).readAsStringSync();
+        expect(contents, contains(dartDefinesGradleEnvVar));
+        expect(contents, contains('project.ext.set("dart-defines"'));
+
+        // The script's temp directory goes away with the scope, which the
+        // backend disposes after Gradle has exited.
+        final dir = fs.file(path).parent;
+        await scope.dispose();
+        expect(dir.existsSync(), isFalse);
+      });
+    });
+
+    group('prepareSourcesForAttach', () {
+      const flutterOptions = FlutterAppOptions(
+        command: FlutterCommand('flutter'),
+        target: 'patrol_test/test_bundle.dart',
+        buildMode: BuildMode.debug,
+        flavor: 'dev',
+        buildName: null,
+        buildNumber: null,
+        dartDefines: {'FOO': 'bar'},
+        dartDefineFromFilePaths: [],
+      );
+
+      setUp(() {
+        when(() => logger.task(any())).thenReturn(MockTask());
+      });
+
+      // `flutter build bundle` defines no --flavor option and exits with a
+      // usage error if it is passed one.
+      test('never passes --flavor to flutter build bundle', () async {
+        await androidTestBackend.prepareSourcesForAttach(flutterOptions);
+
+        verify(
+          () => processManager.start([
+            'flutter',
+            'build',
+            'bundle',
+            '--debug',
+            '-t',
+            'patrol_test/test_bundle.dart',
+            '--dart-define',
+            'FOO=bar',
+          ], runInShell: true),
+        );
+      });
+
+      test('skips the build when the registrant already exists', () async {
+        rootDirectory
+            .childDirectory('.dart_tool')
+            .childDirectory('flutter_build')
+            .childFile('dart_plugin_registrant.dart')
+            .createSync(recursive: true);
+
+        await androidTestBackend.prepareSourcesForAttach(flutterOptions);
+
+        verifyNever(
+          () =>
+              processManager.start(any(), runInShell: any(named: 'runInShell')),
         );
       });
     });

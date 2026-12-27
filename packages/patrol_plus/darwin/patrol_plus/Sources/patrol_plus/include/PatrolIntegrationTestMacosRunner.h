@@ -1,3 +1,4 @@
+// Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 // This file is a one giant macro to make the setup as easy as possible for the developer.
 // To edit it:
 //  1. Remove the trailing backslashes: $ sed 's/\\$//' PatrolIntegrationTestMacosRunner.h
@@ -142,7 +143,11 @@
         }                                                                                                     \
         BOOL passed = response ? response.passed : NO;                                                        \
         NSString *details = response ? response.details : @"(no details - app likely crashed)";               \
-        XCTAssertTrue(passed, @"%@", details);                                                                \
+        if (response && response.skipped) {                                                                   \
+          XCTSkip(@"%@", details);                                                                            \
+        }                                                                                                     \
+        XCTAssertTrue(passed, @"%@",                                                                          \
+                      details ?: @"(the app reported no failure details; the Dart error is in the device log)");\
       });                                                                                                     \
       SEL selector = NSSelectorFromString(dartTestName);                                                      \
       class_addMethod(self, selector, implementation, "v@:");                                                 \

@@ -140,11 +140,17 @@ class DesktopAutomator {
     String? className,
   }) async {
     config.logger('findElements(name: $name)');
-    final result = await _channel.invokeListMethod<Map<String, dynamic>>(
-      'findElements',
-      {'name': ?name, 'className': ?className},
-    );
-    return result ?? [];
+    // The platform channel decodes each element as a Map<Object?, Object?>.
+    // invokeListMethod<Map<String, dynamic>> only casts lazily, so reading
+    // an element would throw; convert each one instead.
+    final result = await _channel.invokeListMethod<Object?>('findElements', {
+      'name': ?name,
+      'className': ?className,
+    });
+    return [
+      for (final element in result ?? const <Object?>[])
+        Map<String, dynamic>.from(element! as Map),
+    ];
   }
 
   /// Presses a key, optionally with modifier keys.

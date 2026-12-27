@@ -1,9 +1,125 @@
+<!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
+## Unreleased
+
+- **FEAT**(patrol_cli_plus): add `--web-error-expect` to `patrol_plus test`, to expect a given
+  response status from a given endpoint in a given test while `--web-error-detection` is on.
+- **FEAT**(patrol_cli_plus): add `--web-storage-partitioning` to `patrol_plus test` (off by
+  default). Playwright turns off Chromium's third-party storage partitioning, so in a web test a
+  cross-site iframe reaches first-party `localStorage` and `BroadcastChannel`, which Chrome
+  does not allow. With the flag the browser behaves like Chrome. Needs a `patrol_plus` that
+  supports it; the command fails otherwise.
+
+## 6.0.0
+
+- **BREAKING**(patrol_cli_plus): with `--web-reporter json` or `junit`, the reports are now
+  written next to the html report folder instead of inside it. The html reporter clears its own
+  folder when it finishes, which used to delete them.
+  Migration: `<report-dir>/results.json` is now `<report-dir>-machine-reports/results.json`, and
+  `<report-dir>/results.xml` is now `<report-dir>-machine-reports/results.xml`. With the default
+  report folder, read `playwright-report-machine-reports/` instead of `playwright-report/`.
+
+ - **FIX**(adb_plus,patrol_cli_plus): on Linux, also kill what adb left behind when it exited. ([478d1e0c](https://github.com/Bdaya-Dev/patrol/commit/478d1e0cb6759bf041b7c8dd0811c7748ba753cb))
+ - **FIX**(adb_plus): say when only adb could be killed, and list the new export. ([9b069c7a](https://github.com/Bdaya-Dev/patrol/commit/9b069c7acf32e2420250c7bed4c9e1710893b03f))
+ - **FIX**(patrol_cli_plus): filter the iOS simulator log stream to the lines patrol reads. ([ace063ac](https://github.com/Bdaya-Dev/patrol/commit/ace063ace3af8d1acac88f314d8b2e35b4374462))
+ - **FIX**(adb_plus,patrol_cli_plus): kill adb's process tree, type the timeout, bound prebuilt installs. ([4eac13bf](https://github.com/Bdaya-Dev/patrol/commit/4eac13bf4712d0cfff97b7a16e16ff3313827a95))
+ - **FIX**(patrol_plus): clear the boot test timer, and document a timeout of 0. ([700be075](https://github.com/Bdaya-Dev/patrol/commit/700be07525b7294693126fcbb04b704070d4aba5))
+ - **FIX**(patrol_plus): retry a failed redaction registration; mask loaded iframes. ([20a35806](https://github.com/Bdaya-Dev/patrol/commit/20a358066c11efa0f075c46e122309176581adb1))
+ - **FIX**(patrol_cli_plus): review follow-ups for the report-dir fix. ([b7b97c37](https://github.com/Bdaya-Dev/patrol/commit/b7b97c37270633828061bc4a2efd7596f01b31e9))
+ - **FIX**(adb_plus,patrol_cli_plus): kill timed-out service checks, warn on pre-run uninstall. ([0ee16f8f](https://github.com/Bdaya-Dev/patrol/commit/0ee16f8fe3d11618b9cd406ad1f8811ad9bf67e6))
+ - **FIX**(patrol_plus,patrol_cli_plus): redact every page of the context and close audit gaps. ([aa5cf829](https://github.com/Bdaya-Dev/patrol/commit/aa5cf8291df067607acb1b140af6d98ee3ad6b83))
+ - **FIX**(patrol_cli_plus,patrol_plus): keep machine reports out of a report dir with a trailing slash. ([28d7fe20](https://github.com/Bdaya-Dev/patrol/commit/28d7fe206f59a60850834393f2770f2435fe71c4))
+ - **FIX**(adb_plus,patrol_cli_plus): don't fail a green run on a hung uninstall check. ([45246b2a](https://github.com/Bdaya-Dev/patrol/commit/45246b2a1f76a14cd3485a1afb94eb7f3bee5797))
+ - **FIX**(patrol_cli_plus): address the coverage-wait review advisories. ([3c1134ca](https://github.com/Bdaya-Dev/patrol/commit/3c1134ca718676a61bcb57831cd0b75e5cd5ba5f))
+ - **FIX**(patrol_cli_plus): wait for ext.patrol.coverageReady by event instead of polling the VM service. ([68672a72](https://github.com/Bdaya-Dev/patrol/commit/68672a72cd74eb43051cc0b6d70acdb87cc126a1))
+ - **FIX**(patrol_cli_plus): test the [#61](https://github.com/Bdaya-Dev/patrol/issues/61) pass/fail decision; type-check web_runner in CI. ([479584f0](https://github.com/Bdaya-Dev/patrol/commit/479584f09622c7e32cc820a549ade66b40dfe251))
+ - **FIX**(patrol_plus,patrol_cli_plus): repeatable --web-redact-selector; keep the password out of report step titles. ([2b80c440](https://github.com/Bdaya-Dev/patrol/commit/2b80c4400711726704349ebed61590c1179a9727))
+ - **FIX**(patrol_cli_plus): always install the Playwright browser; document the report move. ([6c108b7b](https://github.com/Bdaya-Dev/patrol/commit/6c108b7be24d8dc7ec57cb55d247804411759213))
+ - **FIX**: adapt fork code to the upstream sync. ([03a236ff](https://github.com/Bdaya-Dev/patrol/commit/03a236ff1adad0a22cd086b5febc30dd2f478ebf))
+ - **FIX**(patrol_plus): redact the deployed-URL smoke path, extend trace warning. ([d83894b3](https://github.com/Bdaya-Dev/patrol/commit/d83894b3742fa0f94c859d409cee009fbc561fc7))
+ - **FIX**(patrol_cli_plus): deliver Android dart-defines via Gradle init-script, fix file/CLI merge order. ([f19495e4](https://github.com/Bdaya-Dev/patrol/commit/f19495e4c23ab70b06e108a485b70e4f985be2d3))
+ - **FIX**(patrol_plus): fail closed per-selector, narrow trace redaction claims. ([cfb5e403](https://github.com/Bdaya-Dev/patrol/commit/cfb5e403f77b2b10dbcf3139928759e65fcc664d))
+ - **FIX**(patrol_cli_plus): deliver dart-defines to Gradle via environment, and forward the implicit .patrol.env file by path too. ([182aa424](https://github.com/Bdaya-Dev/patrol/commit/182aa424512b2f647e571f2de01fb1ca86424f83))
+ - **FIX**(patrol_cli_plus,patrol_plus): results/report dirs resolve to the caller's cwd, json/junit reporters no longer collide with html, skip redundant npm/playwright installs. ([952d8fb8](https://github.com/Bdaya-Dev/patrol/commit/952d8fb8476bb131c43be5e163e5bb3df568c56f))
+ - **FIX**(patrol_cli_plus): stop leaking --dart-define-from-file secrets onto the flutter/gradle command line. ([552768a7](https://github.com/Bdaya-Dev/patrol/commit/552768a7417135e4eefcce848edad36d5ec939ee))
+ - **FIX**(patrol_plus,patrol_cli_plus): derive web test summary from real per-test results ([#61](https://github.com/Bdaya-Dev/patrol/issues/61)). ([31079adc](https://github.com/Bdaya-Dev/patrol/commit/31079adc874c24a11229a95c699df31f2a996216))
+ - **FEAT**(patrol_cli_plus): log duration and size of each coverage.collect(). ([753b8a2a](https://github.com/Bdaya-Dev/patrol/commit/753b8a2a8d1e9b8499e94e2fdfe01f773c2ece74))
+ - **FEAT**(patrol_plus,patrol_cli_plus): on-by-default artifact secret redaction. ([c56de2f2](https://github.com/Bdaya-Dev/patrol/commit/c56de2f2582dda0a23e943cf8076b208c6b54aca))
+ - **DOCS**(patrol_cli_plus): say what the log stream predicate saves and what it doesn't. ([12d474fd](https://github.com/Bdaya-Dev/patrol/commit/12d474fd056757dcc35c73102f9b925ca4473f3a))
+
+- Also ships the upstream Patrol CLI changes listed under 4.8.0, 4.9.0 and 4.10.0 below, including the new `coverage pull` command. They reach patrol_cli_plus for the first time in this release. 4.8.0 renames every native test that experimental build-time test discovery generates; regenerate saved shard lists, native test filters and dashboard mappings.
+- **FIX**(patrol_cli_plus): on an iOS simulator, `patrol_plus test` and `develop` piped the
+  simulator's whole unified log (`log stream` with no predicate, 2,000+ lines a second on a CI
+  runner) into patrol to find its `PATROL_LOG` entries. On a loaded CI host the stream dropped
+  lines, so tests went missing from the summary (`Total: 14, Successful: 13` for 16 passed
+  tests). The stream now has a predicate that passes only `PATROL_LOG` entries and the "Dart VM
+  service is listening on" line, plus the app's `flutter:` lines with `--show-flutter-logs`.
+  Only the pipe into patrol gets smaller: the simulator's logging daemons still process every
+  message, so the load they put on the host is unchanged. With `--show-flutter-logs`, other
+  simulator messages are no longer printed.
+- **FIX**(patrol_cli_plus): `adb install` of prebuilt APKs, in `test-without-building` and the
+  `--use-prebuilt-apks` runs, could wait forever. It is now killed after 10 minutes, with a
+  message saying whether `adb` was still running and what `adb devices -l` reports.
+- **FIX**(patrol_cli_plus): `patrol_plus test` exited 1 after a green run when the uninstall
+  after the tests failed (for example `AdbTimeout: The package service on emulator-5554 was not
+  ready after 120 s`), and in `patrol_plus develop` that error replaced the error of a failed
+  run. The uninstall after a run only tidies the device: the next run with `--uninstall`
+  removes the apps before it installs them anyway. Both commands now log a failed uninstall as
+  a warning, and the test result decides the exit code. A failed uninstall before the tests,
+  which used to be ignored silently, is now a warning too.
+- **FEAT**(patrol_cli_plus): add `--web-redact-artifacts` (default on;
+  disable with `--no-web-redact-artifacts`), `--web-redact-selector`
+  (a JSON array; repeat the flag and the arrays are combined), and
+  `--web-redact-color`. See the matching entry in `patrol_plus`'s changelog for this release for what artifact secret redaction does and why.
+- **FIX**(patrol_cli_plus): `--web-report-dir` with a trailing `/` or `\` put the json and
+  junit reports inside the html report folder (`/ci/report/-machine-reports`), and the html
+  reporter clears that folder when it finishes. Trailing separators are now dropped, so the
+  reports go to `/ci/report-machine-reports`. The temporary Gradle init script for
+  dart-defines is also deleted when the command ends.
+- **FIX**(patrol_cli_plus): `patrol_plus test --coverage` no longer polls the VM service
+  (`getVM` plus `getIsolate` on every isolate, every 500 ms) while a test runs. It waits for the
+  app's `ServiceExtensionAdded` event for `ext.patrol.coverageReady` instead. The polling gave up
+  after 15 s, so a test that runs longer never had its coverage collected, and its traffic over
+  the adb forward ran during the test itself. The wait ends when the app exits, or after 30 min.
+- **FEAT**(patrol_cli_plus): with `--verbose`, each `coverage.collect()` logs its duration, the
+  number of scripts and hit entries, and the size of the report as JSON, and a failed collect
+  logs how long it ran before failing.
+
+- **FIX**(patrol_cli_plus): fix #61 — derive the web test summary and
+  pass/fail decision from Playwright's own ground-truth JSON reporter
+  output (`stats.{expected,unexpected,flaky,skipped}`) instead of
+  `PATROL_LOG`-derived counts alone. See the matching entry in `patrol_plus`'s changelog for this release for the full rationale and live repro.
+- **FIX**(patrol_cli_plus): a relative `--web-results-dir` or `--web-report-dir` now resolves
+  against the directory you run `patrol_plus test` from. Before, Playwright resolved it against
+  its own `web_runner/` directory inside the pub cache.
+- **FIX**(patrol_cli_plus): `npm install` in the web runner is skipped when its
+  `package-lock.json` is unchanged since the last successful install.
+  `npx playwright install chromium` still runs every time; it returns at once when the browser
+  is already installed.
+- Fix the generated test bundle not compiling when a test file is named after a Dart keyword or a name the bundle uses, e.g. `main.dart` or `Future.dart` with `test_file_suffix: .dart`. (#3328)
+- Replace `custom_lint` with `leancode_lint` 28, which runs as an analyzer plugin, and fix the new lint warnings. No behavior changes. (#3523)
+- When Chromium cannot be installed for web tests because the OS is newer than the Playwright
+  bundled with `patrol`, the error now says to update `patrol` and, on Ubuntu, which
+  `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE` value works as a fallback. On an Ubuntu older than 20.04 it
+  says the OS is too old instead.
+- Add native screenshots on iOS, collected by `patrol test` from the `.xcresult` into
+  `<test-directory>/screenshots`. Requires Xcode 16 or newer. See the
+  [docs](https://patrol.leancode.co/cli-commands/test#on-ios). (#3271)
+- Add `--record-video` on physical iOS devices: `patrol test` takes each test's recording from the
+  `.xcresult`, named and placed like on Android, on simulators too. Requires Xcode 16 or newer and
+  iOS 17 or newer; otherwise simulators are still recorded with `simctl`. `patrol develop` still
+  records simulators only. (#3289)
+- Warn when `--video-size` or `--video-bit-rate` is passed on iOS, where they have no effect. (#3289)
+- `patrol test-without-building` on Android now installs the `androidTestUtil` APKs (orchestrator,
+  test-services) from the last `patrol build android`, so tools that write through `TestStorage`,
+  such as allure-android, work on a fresh device. (#3427)
+- Fix Ctrl+C during a web `patrol test` being ignored until the web app finished building, after
+  which the run hung. It now stops the Flutter web server and exits at any phase of the run. (#3339)
+- Report a dead `flutter attach` or `flutter logs` in `patrol develop`. (#3234)
+
 ## 5.7.0
 
  - **FEAT**(patrol_plus,patrol_cli_plus): auto-enable CanvasKit semantics for every web test ([#64](https://github.com/Bdaya-Dev/patrol/issues/64)). ([74406bfe](https://github.com/Bdaya-Dev/patrol/commit/74406bfe46346395c08401bb732273c3e6f0e35a))
  - **FEAT**(patrol_plus,patrol_cli_plus): deployed-URL smoke mode (--web-base-url) ([#62](https://github.com/Bdaya-Dev/patrol/issues/62)). ([5fc9cf7d](https://github.com/Bdaya-Dev/patrol/commit/5fc9cf7db899d9f13aecf5288224483fceb63c59))
-
-## Unreleased
 
 - **FEAT**(patrol_cli_plus): deployed-URL smoke mode (F-URL) — add
   `--web-base-url` and `--web-smoke-flow-module`. `--web-base-url` skips
@@ -11,11 +127,11 @@
   runs directly against the given, already-deployed URL instead; mutually
   exclusive with `--coverage` (there is no local build to source-map).
   `--web-smoke-flow-module` names a Node/TS module driving app-specific
-  assertions against it. See `patrol_plus`'s Unreleased entry for the full
+  assertions against it. See `patrol_plus`'s 5.8.0 entry for the full
   rationale and the new `tests/smokeTest.spec.ts` web-runner spec this
   selects instead of the normal, Patrol-instrumented one.
 - **FEAT**(patrol_cli_plus): add `--web-auto-semantics` (default on; disable
-  with `--no-web-auto-semantics`) — see `patrol_plus`'s matching Unreleased
+  with `--no-web-auto-semantics`) — see `patrol_plus`'s matching 5.8.0
   entry for what it does and why.
 
 ## 5.6.0
@@ -78,14 +194,64 @@
 - Depends on `adb_plus` and `patrol_log_plus`.
 - Executable renamed to `patrol_plus`.
 
-## Unreleased
+## 4.10.0
 
-- Add `screenshot_on_failure` option to the pubspec's `patrol` section, forwarded to the app (via a dart-define) for `build` and `test` so patrol can capture native failure screenshots on Android device farms (e.g. BrowserStack, Firebase Test Lab). Not collected by `patrol develop`. Off by default. (#3222)
-- `patrol test` (Android) now pulls native screenshots (failure and on-demand) from the device into `<test-directory>/screenshots` after the run (override with `--screenshots-output-dir`), so they are available from local/emulator runs, not only device farms. (#3222)
-- Allow the latest `package_config` (3.x), `cli_completion` (0.6.x) and `pub_updater` (0.6.x), without raising the minimum Dart SDK. (#3225)
-- Fix an issue when building iOS tests from different directory than project's root - we were looking in a wrong place for .xctestrun file. (#3250)
-- Fix hot restart dying on flavored `patrol develop` — `flutter attach` has no `--flavor`. Regressed in 4.6.1. (#3223)
-- Fix flavored iOS `patrol develop` losing logs — they now come from Patrol's own stream. Simulator unchanged. (#2465)
+- Read coverage from runs with the test orchestrator's `clearPackageData:true` in
+  `patrol coverage pull`: it merges the per-test runs that `patrol` 4.12.0 or newer writes on
+  Android 12+, and no longer refuses those BrowserStack builds. A session that kept only the first
+  test's run (older Android) still fails. (#3359)
+- Fix `patrol develop --use-prebuilt-apks` failing with `flutter build bundle failed with code 64`
+  on projects with a flavor and a fresh checkout (as on CI): `--flavor` is no longer passed to
+  `flutter build bundle`, which has no such option. (#3297)
+
+## 4.9.0
+
+- Add `patrol coverage pull`, which splits the JaCoCo `.ec` coverage of a patrol Android run into a
+  standard `jacoco.exec` and a Dart `patrol_lcov.info`, merging duplicate records across tests and
+  shards. `--input <file or directory>` reads local `.ec` files (e.g. emulator.wtf or Firebase Test
+  Lab outputs), and `--browserstack-build-id` downloads them from BrowserStack. The Dart coverage
+  comes from `patrol` 4.11.0 or newer. See the
+  [docs](https://patrol.leancode.co/cli-commands/coverage). (#3066)
+- Run a server on the host during iOS simulator runs, which the experimental
+  `$.platform.ios.setFoldPosture` uses to fold a foldable simulator such as the iPhone Duo. Requires
+  `patrol` 4.11.0 or newer. (#3336)
+- Allow `equatable` 3.x by widening the constraint to `>=2.1.0 <4.0.0`, and require `patrol_log`
+  ^0.10.2, which allows it too. Resolution stays on 2.x until `cli_completion` supports 3.x. (#3322)
+- Fix `idevicesyslog` not being scoped to the device under test, so concurrent runs on a host with
+  several real iOS devices attached all streamed the same device's log, corrupting the step
+  display, `--show-flutter-logs` output and the test summary. (#3246)
+- Fix `--flutter-command` and `PATROL_FLUTTER_COMMAND` splitting quoted text on spaces, so a quoted
+  Flutter path with spaces works. Add `splitCommandLine` to the public API. (#3315)
+- Fix `patrol test` on web timing out when the Flutter web server serves https (set up with
+  `web_dev_config.yaml`): the server URL is now detected, and the readiness check accepts a
+  self-signed certificate from that server. (#3314)
+
+## 4.8.0
+
+- Build-time test discovery (experimental) now generates one native test class per Dart test file,
+  which renames every generated native test — regenerate any saved shard lists, native test filters
+  or dashboard mappings. Requires `patrol` 4.10.0 or newer. See the
+  [docs](https://patrol.leancode.co/documentation/ci/build-time-test-discovery).
+- Add `patrol build android --develop`, which builds the APKs a develop session needs so they can
+  be handed to another machine. (#3266)
+- Add `patrol develop --use-prebuilt-apks <dir>` (Android only), which runs a develop session
+  against those APKs instead of building with Gradle. (#3266)
+- Add support for a test file path in `--only`, which runs the whole file.
+- Add native screenshots on Android, enabled with `screenshot_on_failure` in the pubspec's `patrol`
+  section and collected by `patrol test` into `<test-directory>/screenshots`. Requires `patrol`
+  4.10.0 or newer. See the [docs](https://patrol.leancode.co/cli-commands/test#screenshots). (#3222)
+- Allow the latest `package_config`, `cli_completion` and `pub_updater`. (#3225)
+- Constrain `platform` below 3.2.0, which ships a non-backwards-compatible API. (#3288)
+- Report `--only` entries that match nothing instead of dropping them silently.
+- Report a `RunnerUITests.m` that disagrees with the build-time discovery setting, instead of
+  failing the build on a missing `.inc`.
+- Fix `patrolTargetPlatform` reporting the host's platform during build-time discovery. (#3241)
+- Fix `patrol develop` ignoring build-time test discovery.
+- Fix looking for the `.xctestrun` file in the wrong place when building iOS tests from outside the
+  project root. (#3250)
+- Fix hot restart dying on flavored `patrol develop`, which regressed in 4.6.1. (#3223)
+- Fix flavored iOS `patrol develop` losing logs on devices and failing on simulators. (#2465, #3279)
+- Fix `patrol develop` crashing on hosts whose terminal modes can't be changed. (#3278)
 
 ## 4.7.0
 

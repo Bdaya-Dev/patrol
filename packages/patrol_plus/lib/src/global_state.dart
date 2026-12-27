@@ -1,7 +1,10 @@
+// Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 // This file wraps the Invoker API, which is internal to package:test.
 
-// Ignoring this because causes conflicts between linter and analyzer
-// ignore: dangling_library_doc_comments
+import 'dart:async';
+
+import 'package:patrol_plus/src/common.dart';
+
 /// We need [Group] to check test hierarchy.
 // ignore: implementation_imports
 import 'package:test_api/src/backend/group.dart';
@@ -17,8 +20,6 @@ import 'package:test_api/src/backend/invoker.dart';
 /// We need [LiveTest] to check test hierarchy.
 // ignore: implementation_imports
 import 'package:test_api/src/backend/live_test.dart';
-
-import 'common.dart';
 
 /// Maximum test case length for ATO, after transformations.
 ///
@@ -67,6 +68,154 @@ bool get isCurrentTestPassing {
   return Invoker.current!.liveTest.state.result.isPassing;
 }
 
+LiveTest? _failureReportedFor;
+
+/// Records that the develop log already has a failure entry for the current
+/// test.
+void markCurrentTestFailureReported() {
+  _failureReportedFor = Invoker.current!.liveTest;
+  markDevelopRunOutcomeReported();
+}
+
+var _developRunOutcomeReported = false;
+
+/// Records that the develop log has the end of the run or a failure entry,
+/// either of which ends the wait of `patrol mcp`.
+void markDevelopRunOutcomeReported() => _developRunOutcomeReported = true;
+
+/// Whether the develop log has the end of the run or a failure entry.
+bool get isDevelopRunOutcomeReported => _developRunOutcomeReported;
+
+var _developTestRan = false;
+
+/// Records that a test of this develop run reached its tearDown, which a test
+/// skipped by a failed `setUpAll` never does.
+void markDevelopTestRan() => _developTestRan = true;
+
+/// Whether any test of this develop run reached its tearDown.
+bool get didDevelopTestRun => _developTestRan;
+
+/// Whether the current test failed without a failure entry in the develop log,
+/// which happens when a `setUp` throws and the test body never runs.
+bool get isCurrentTestFailureUnreported =>
+    !isCurrentTestPassing &&
+    !identical(_failureReportedFor, Invoker.current!.liveTest);
+
+/// The errors the current test has failed with so far.
+List<Object> get currentTestErrors => [
+  for (final error in Invoker.current!.liveTest.errors) error.error,
+];
+
+/// The failure details Patrol reports to the native runner and the CLI for the
+/// test that is finishing, read in its `tearDown`.
+///
+/// [gathered] is what `PatrolBinding`'s `FlutterError.onError` override
+/// collected while the test ran. The test's own recorded errors
+/// (`LiveTest.errors`) are read here rather than passed in, so the binding
+/// cannot forget them. See [failureDetails].
+String? currentTestFailureDetails({
+  required bool passed,
+  required String? gathered,
+}) => failureDetails(
+  passed: passed,
+  gathered: gathered,
+  recorded: Invoker.current!.liveTest.errors,
+);
+
+/// `error.toString()`, or a placeholder when it throws. The details are read in
+/// `tearDown` right before the test is reported to the native side, so an
+/// exception here would skip that report and leave the runner waiting.
+String _describe(Object error) {
+  try {
+    return error.toString();
+  } catch (e) {
+    return '${error.runtimeType} (its toString() threw ${e.runtimeType})';
+  }
+}
+
+/// The most failure details Patrol sends for one test: 64 KiB, the same limit
+/// androidx.test applies to a failure's stack trace (`StackTrimmer`'s
+/// `MAX_TRACE_SIZE`). iOS, web and the CLI print the details unbounded.
+const maxFailureDetailsLength = 64 * 1024;
+
+/// The failure details Patrol reports to the native runner and the CLI for a
+/// test that has finished.
+///
+/// Some failures never reach the `FlutterError.onError` override that fills
+/// [gathered]: a test that times out, an error in `setUp`, an error reported
+/// after the test body completed. package:test still records those in the
+/// test's own errors, so [recorded] fills in when [gathered] is empty. Without
+/// it the native side gets no details at all, and Android reports only
+/// `AssertionError: Dart test failed: <name>` followed by `null`
+/// (https://github.com/Bdaya-Dev/patrol/issues/77). The result is cut to
+/// [maxFailureDetailsLength].
+String? failureDetails({
+  required bool passed,
+  required String? gathered,
+  required List<AsyncError> recorded,
+}) {
+  if (passed) {
+    return null;
+  }
+  final String details;
+  if (gathered != null && gathered.isNotEmpty) {
+    details = gathered;
+  } else if (recorded.isNotEmpty) {
+    details = recorded
+        .map(
+          (error) =>
+              '${_describe(error.error)}\n${error.stackTrace}'.trimRight(),
+        )
+        .join('\n\n');
+  } else {
+    return null;
+  }
+  return truncateFailureDetails(details);
+}
+
+/// Cuts [details] to [maxLength] UTF-16 code units, saying how much was left
+/// out.
+///
+/// Never ends on the first half of a surrogate pair: a lone high surrogate
+/// (half an emoji, say) is not valid Unicode, and Swift's JSONDecoder then
+/// rejects the whole response, so iOS and macOS would lose the details.
+String truncateFailureDetails(
+  String details, {
+  int maxLength = maxFailureDetailsLength,
+}) {
+  if (details.length <= maxLength) {
+    return details;
+  }
+  var end = maxLength;
+  final last = details.codeUnitAt(end - 1);
+  if (last >= 0xD800 && last <= 0xDBFF) {
+    end--;
+  }
+  final omitted = details.length - end;
+  return '${details.substring(0, end)}\n'
+      '... ($omitted more characters left out; the full error is in the '
+      'device log)';
+}
+
+/// Whether [entry] runs: a test that is not skipped, or a group with such a
+/// test. The test explorer does not count.
+///
+/// The end of a develop run is reported by the last entry that runs, because a
+/// skipped test's body never runs.
+bool isRunnable(GroupEntry entry) =>
+    !isInternalTestExplorerEntry(entry) &&
+    !entry.metadata.skip &&
+    (entry is! Group || entry.entries.any(isRunnable));
+
+/// Whether any test of the current suite runs.
+bool get anyTestRuns {
+  final groups = Invoker.current!.liveTest.groups;
+  return groups.isNotEmpty && isRunnable(groups.first);
+}
+
+/// Resets the timeout of the current test, setUpAll or tearDownAll.
+void heartbeat() => Invoker.current!.heartbeat();
+
 /// Returns whether the current test is the last test in its immediate group.
 bool get isCurrentTestLastInGroup {
   final currentTest = Invoker.current!.liveTest;
@@ -110,56 +259,25 @@ bool _isLastInHierarchy(LiveTest currentTest) {
 
 /// Checks if the current test is the last test in the given group
 bool _isLastTestInGroup(LiveTest currentTest, Group group) {
-  final allEntriesInGroup = <String>[];
-
-  // Get ALL entries (both tests and groups) in the group
-  for (final entry in group.entries) {
-    if (!isInternalTestExplorerEntry(entry)) {
-      final individualEntryName = deduplicateGroupEntryName(
-        group.name,
-        entry.name,
-      );
-      allEntriesInGroup.add(individualEntryName);
-    }
-  }
-
-  if (allEntriesInGroup.isEmpty) {
-    return false;
-  }
-
-  final currentTestName = currentTest.individualName;
-  final lastEntryName = allEntriesInGroup.last;
-
+  final lastEntryName = lastRunnableEntryName(group);
   // The current test is last only if it's the very last entry (not just last test)
-  return currentTestName == lastEntryName;
+  return lastEntryName != null && currentTest.individualName == lastEntryName;
 }
 
 /// Checks if the given entry (group or test) is the last entry in the parent group
 bool _isLastEntryInGroup(Group entry, Group parentGroup) {
-  final entriesInGroup = <String>[];
+  final lastEntryName = lastRunnableEntryName(parentGroup);
+  return lastEntryName != null &&
+      deduplicateGroupEntryName(parentGroup.name, entry.name) == lastEntryName;
+}
 
-  // Get all entries (both tests and groups) in the parent group
-  for (final parentEntry in parentGroup.entries) {
-    if (!isInternalTestExplorerEntry(parentEntry)) {
-      final relativeName = deduplicateGroupEntryName(
-        parentGroup.name,
-        parentEntry.name,
-      );
-      entriesInGroup.add(relativeName);
+/// The name of the last entry of [group] that runs, relative to [group], or
+/// null when none of them runs.
+String? lastRunnableEntryName(Group group) {
+  for (final entry in group.entries.reversed) {
+    if (isRunnable(entry)) {
+      return deduplicateGroupEntryName(group.name, entry.name);
     }
   }
-
-  if (entriesInGroup.isEmpty) {
-    return false;
-  }
-
-  // Get the relative name of our entry
-  final entryRelativeName = deduplicateGroupEntryName(
-    parentGroup.name,
-    entry.name,
-  );
-
-  final lastEntryName = entriesInGroup.last;
-
-  return entryRelativeName == lastEntryName;
+  return null;
 }

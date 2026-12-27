@@ -15,6 +15,8 @@ void main() {
 
     final elements = await $.platform.desktop.findElements();
     expect(elements, isNotEmpty, reason: 'App should expose a11y elements');
+    // The channel decodes elements as untyped maps; reading one must work.
+    expect(elements.first, isA<Map<String, dynamic>>());
   });
 
   patrol('isElementVisible returns false for non-existent', ($) async {

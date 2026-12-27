@@ -80,7 +80,7 @@ void PatrolPlugin::RegisterWithRegistrar(
       registrar->messenger(), "pl.leancode.patrol/desktopAutomator",
       &flutter::StandardMethodCodec::GetInstance());
 
-  auto plugin = std::make_unique<PatrolPlugin>();
+  auto plugin = std::make_unique<PatrolPlugin>(registrar);
   channel->SetMethodCallHandler(
       [plugin_ptr = plugin.get()](const auto& call, auto result) {
         plugin_ptr->HandleMethodCall(call, std::move(result));
@@ -89,7 +89,8 @@ void PatrolPlugin::RegisterWithRegistrar(
   registrar->AddPlugin(std::move(plugin));
 }
 
-PatrolPlugin::PatrolPlugin() {}
+PatrolPlugin::PatrolPlugin(flutter::PluginRegistrarWindows* registrar)
+    : registrar_(registrar) {}
 
 PatrolPlugin::~PatrolPlugin() {
   if (automation_) {
@@ -184,6 +185,123 @@ IUIAutomationElement* PatrolPlugin::FindElementByProperties(
   condition->Release();
   root->Release();
   return found;
+}
+
+// The UIA element of the app's own top-level window, or the desktop root when
+// the Flutter view has no window yet.
+IUIAutomationElement* PatrolPlugin::GetAppRootElement() {
+  IUIAutomationElement* root = nullptr;
+  flutter::FlutterView* view = registrar_ ? registrar_->GetView() : nullptr;
+  HWND hwnd = view ? view->GetNativeWindow() : nullptr;
+  HWND top = hwnd ? GetAncestor(hwnd, GA_ROOT) : nullptr;
+  if (top && SUCCEEDED(automation_->ElementFromHandle(top, &root)) && root) {
+    return root;
+  }
+  automation_->GetRootElement(&root);
+  return root;
+}
+
+// Every element in the app's window that matches all the given properties.
+// With no property given, every element matches, so the result is the app's
+// accessibility tree (window included). Waits up to timeoutMs for a first
+// match, because Flutter builds its UIA tree lazily once a client asks.
+flutter::EncodableList PatrolPlugin::FindAllElements(
+    const std::string* name, const std::string* className,
+    const std::string* automationId, int timeoutMs) {
+  flutter::EncodableList list;
+  IUIAutomationElement* root = GetAppRootElement();
+  if (!root) return list;
+
+  std::vector<IUIAutomationCondition*> conditions;
+  auto addPropCondition = [&](PROPERTYID propId, const std::string& value) {
+    VARIANT val;
+    val.vt = VT_BSTR;
+    val.bstrVal = SysAllocString(Utf8ToWide(value).c_str());
+    IUIAutomationCondition* cond = nullptr;
+    automation_->CreatePropertyCondition(propId, val, &cond);
+    SysFreeString(val.bstrVal);
+    if (cond) conditions.push_back(cond);
+  };
+  if (name) addPropCondition(UIA_NamePropertyId, *name);
+  if (automationId) addPropCondition(UIA_AutomationIdPropertyId, *automationId);
+  if (className) addPropCondition(UIA_ClassNamePropertyId, *className);
+
+  IUIAutomationCondition* condition = nullptr;
+  if (conditions.empty()) {
+    automation_->CreateTrueCondition(&condition);
+  } else {
+    condition = conditions[0];
+    for (size_t i = 1; i < conditions.size(); i++) {
+      IUIAutomationCondition* prev = condition;
+      automation_->CreateAndCondition(prev, conditions[i], &condition);
+      prev->Release();
+      conditions[i]->Release();
+    }
+  }
+  if (!condition) {
+    root->Release();
+    return list;
+  }
+
+  auto deadline = std::chrono::steady_clock::now() +
+                  std::chrono::milliseconds(timeoutMs);
+  IUIAutomationElementArray* found = nullptr;
+  int length = 0;
+  while (true) {
+    if (found) {
+      found->Release();
+      found = nullptr;
+    }
+    if (SUCCEEDED(root->FindAll(TreeScope_Subtree, condition, &found)) &&
+        found && SUCCEEDED(found->get_Length(&length)) && length > 0) {
+      break;
+    }
+    length = 0;
+    if (std::chrono::steady_clock::now() >= deadline) break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  }
+
+  for (int i = 0; i < length; i++) {
+    IUIAutomationElement* el = nullptr;
+    if (FAILED(found->GetElement(i, &el)) || !el) continue;
+    flutter::EncodableMap map;
+    BSTR bstr = nullptr;
+    if (SUCCEEDED(el->get_CurrentName(&bstr)) && bstr) {
+      map[flutter::EncodableValue("name")] =
+          flutter::EncodableValue(WideToUtf8(bstr));
+      SysFreeString(bstr);
+    }
+    bstr = nullptr;
+    if (SUCCEEDED(el->get_CurrentClassName(&bstr)) && bstr) {
+      map[flutter::EncodableValue("className")] =
+          flutter::EncodableValue(WideToUtf8(bstr));
+      SysFreeString(bstr);
+    }
+    bstr = nullptr;
+    if (SUCCEEDED(el->get_CurrentAutomationId(&bstr)) && bstr) {
+      map[flutter::EncodableValue("automationId")] =
+          flutter::EncodableValue(WideToUtf8(bstr));
+      SysFreeString(bstr);
+    }
+    RECT rect;
+    if (SUCCEEDED(el->get_CurrentBoundingRectangle(&rect))) {
+      map[flutter::EncodableValue("x")] =
+          flutter::EncodableValue(static_cast<double>(rect.left));
+      map[flutter::EncodableValue("y")] =
+          flutter::EncodableValue(static_cast<double>(rect.top));
+      map[flutter::EncodableValue("width")] =
+          flutter::EncodableValue(static_cast<double>(rect.right - rect.left));
+      map[flutter::EncodableValue("height")] =
+          flutter::EncodableValue(static_cast<double>(rect.bottom - rect.top));
+    }
+    list.push_back(flutter::EncodableValue(map));
+    el->Release();
+  }
+
+  if (found) found->Release();
+  condition->Release();
+  root->Release();
+  return list;
 }
 
 void PatrolPlugin::ClickElement(IUIAutomationElement* element) {
@@ -410,34 +528,9 @@ void PatrolPlugin::HandleMethodCall(
     auto* name = GetOptionalString(args, "name");
     auto* className = GetOptionalString(args, "className");
     auto* automationId = GetOptionalString(args, "automationId");
-
-    IUIAutomationElement* root = nullptr;
-    automation_->GetRootElement(&root);
-    flutter::EncodableList list;
-    if (root) {
-      auto* el = FindElementByProperties(name, className, automationId, 500);
-      while (el) {
-        flutter::EncodableMap map;
-        BSTR bstrName;
-        if (SUCCEEDED(el->get_CurrentName(&bstrName)) && bstrName) {
-          map[flutter::EncodableValue("name")] =
-              flutter::EncodableValue(WideToUtf8(bstrName));
-          SysFreeString(bstrName);
-        }
-        RECT rect;
-        if (SUCCEEDED(el->get_CurrentBoundingRectangle(&rect))) {
-          map[flutter::EncodableValue("x")] =
-              flutter::EncodableValue(static_cast<double>(rect.left));
-          map[flutter::EncodableValue("y")] =
-              flutter::EncodableValue(static_cast<double>(rect.top));
-        }
-        list.push_back(flutter::EncodableValue(map));
-        el->Release();
-        break;  // FindElementByProperties returns first match only for now
-      }
-      root->Release();
-    }
-    result->Success(flutter::EncodableValue(list));
+    int timeoutMs = GetOptionalInt(args, "timeoutMs", 500);
+    result->Success(flutter::EncodableValue(
+        FindAllElements(name, className, automationId, timeoutMs)));
   } else if (method == "pressKey") {
     int keyCode = GetOptionalInt(args, "keyCode", 0);
     bool shift = GetOptionalBool(args, "shift", false);

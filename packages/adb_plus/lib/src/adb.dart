@@ -1,10 +1,11 @@
+// Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' as io;
 
-import 'exceptions.dart';
-import 'extensions.dart';
-import 'internals.dart';
+import 'package:adb_plus/src/exceptions.dart';
+import 'package:adb_plus/src/extensions.dart';
+import 'package:adb_plus/src/internals.dart';
 
 /// Provides Dart interface for common Android Debug Bridge features.
 ///
@@ -12,8 +13,14 @@ import 'internals.dart';
 ///  * https://developer.android.com/studio/command-line/adb
 class Adb {
   /// Creates a new [Adb] instance.
-  Adb({AdbInternals adbInternals = const AdbInternals()})
-    : _adbInternals = adbInternals;
+  ///
+  /// [readyTimeout] bounds each wait for the ADB server or a device service,
+  /// which then throws [AdbTimeout]. It applies when [adbInternals] is not
+  /// given.
+  Adb({
+    AdbInternals? adbInternals,
+    Duration readyTimeout = const Duration(minutes: 2),
+  }) : _adbInternals = adbInternals ?? AdbInternals(readyTimeout: readyTimeout);
 
   /// Initializes this [Adb] instance.
   ///
@@ -32,17 +39,22 @@ class Adb {
   /// Waits for the package service to start up before proceeding with
   /// installation.
   ///
-  /// Throws if there are no devices attached.
+  /// Throws if there are no devices attached. Throws [AdbTimeout] if the
+  /// install itself doesn't finish within [AdbInternals.installTimeout].
   Future<io.ProcessResult> install(String path, {String? device}) async {
     await _adbInternals.ensureServerRunning();
     await _adbInternals.ensurePackageServiceRunning(device: device);
     await _adbInternals.ensureActivityServiceRunning(device: device);
 
-    final result = await io.Process.run('adb', [
-      if (device != null) ...['-s', device],
-      'install',
-      path,
-    ], runInShell: true);
+    final result = await _adbInternals.run(
+      [
+        if (device != null) ...['-s', device],
+        'install',
+        path,
+      ],
+      timeout: _adbInternals.installTimeout,
+      diagnose: true,
+    );
 
     if (result.stdErr.isNotEmpty) {
       _handleAdbExceptions(result.stdErr);
@@ -59,7 +71,8 @@ class Adb {
   /// If there is more than 1 device attached, decide which one to use by
   /// passing [device].
   ///
-  /// Thorws if there are no devices attached.
+  /// Thorws if there are no devices attached. Throws [AdbTimeout] if the
+  /// uninstall itself doesn't finish in time.
   Future<io.ProcessResult> uninstall(
     String packageName, {
     String? device,
@@ -68,11 +81,11 @@ class Adb {
     await _adbInternals.ensurePackageServiceRunning(device: device);
     await _adbInternals.ensureActivityServiceRunning(device: device);
 
-    final result = await io.Process.run('adb', [
+    final result = await _adbInternals.run([
       if (device != null) ...['-s', device],
       'uninstall',
       packageName,
-    ], runInShell: true);
+    ], diagnose: true);
 
     if (result.stdErr.isNotEmpty) {
       _handleAdbExceptions(result.stdErr);
@@ -98,7 +111,7 @@ class Adb {
   }) async {
     await _adbInternals.ensureServerRunning();
 
-    return io.Process.run('adb', [
+    return await io.Process.run('adb', [
       if (device != null && device.isNotEmpty) ...['-s', device],
       'pull',
       source,
@@ -121,7 +134,7 @@ class Adb {
   }) async {
     await _adbInternals.ensureServerRunning();
 
-    return io.Process.run('adb', [
+    return await io.Process.run('adb', [
       if (device != null && device.isNotEmpty) ...['-s', device],
       'shell',
       'rm',

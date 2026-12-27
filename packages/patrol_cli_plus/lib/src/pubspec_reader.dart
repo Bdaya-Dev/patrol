@@ -42,6 +42,9 @@ class PatrolPubspecConfig with Equatable {
   bool emitTestManifest;
 
   @override
+  // flutterPackageName has never been part of equality; adding it would
+  // change how configs compare.
+  // ignore: leancode_lint/missing_equatable_props
   List<Object?> get props => [
     android,
     ios,

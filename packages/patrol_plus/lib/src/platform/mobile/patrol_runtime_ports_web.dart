@@ -1,7 +1,5 @@
 /// Web stub: runtime port injection is iOS/macOS-only.
-class PatrolRuntimePorts {
-  PatrolRuntimePorts._();
-
+abstract final class PatrolRuntimePorts {
   /// No-op on web.
   static Future<void> ensureLoaded() async {}
 
@@ -10,4 +8,7 @@ class PatrolRuntimePorts {
 
   /// Always null on web.
   static int? appServerPort() => null;
+
+  /// Always null on web.
+  static int? hostServerPort() => null;
 }

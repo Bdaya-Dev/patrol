@@ -1,12 +1,15 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io' as io;
 
 import 'package:glob/glob.dart';
+import 'package:meta/meta.dart';
 import 'package:patrol_cli_plus/src/analytics/analytics.dart';
 import 'package:patrol_cli_plus/src/android/android_test_backend.dart';
 import 'package:patrol_cli_plus/src/base/extensions/core.dart';
 import 'package:patrol_cli_plus/src/base/logger.dart';
-import 'package:patrol_cli_plus/src/commands/dart_define_utils.dart';
+import 'package:patrol_cli_plus/src/commands/uninstall_after_run.dart';
 import 'package:patrol_cli_plus/src/compatibility_checker/compatibility_checker.dart';
 import 'package:patrol_cli_plus/src/coverage/coverage_mode.dart';
 import 'package:patrol_cli_plus/src/coverage/coverage_tool.dart';
@@ -295,7 +298,6 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
     };
 
     final customDartDefines = {
-      ..._dartDefinesReader.fromFile(),
       ..._dartDefinesReader.fromCli(args: stringsArg('dart-define')),
     };
     final internalDartDefines = {
@@ -333,13 +335,19 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       );
     }
 
-    final dartDefineFromFilePaths = stringsArg('dart-define-from-file');
-
-    final mergedDartDefines = mergeDartDefines(
-      dartDefineFromFilePaths,
-      dartDefines,
-      _dartDefinesReader,
-    );
+    // SECURITY: the implicit .patrol.env file is forwarded by PATH, same as
+    // an explicit --dart-define-from-file -- never read+merged into
+    // customDartDefines above, which would put its values on argv for
+    // every non-Android platform (and, before the AndroidAppOptions fix
+    // below, on Gradle's argv too). .patrol.env uses the exact same
+    // key=value/quoting/#-comment grammar Flutter's own
+    // --dart-define-from-file already accepts for a non-JSON file, so
+    // handing Flutter this path directly parses identically to decoding it
+    // here (see DartDefinesReader.patrolEnvFilePathIfExists's doc comment).
+    final dartDefineFromFilePaths = [
+      ...stringsArg('dart-define-from-file'),
+      ?_dartDefinesReader.patrolEnvFilePathIfExists(),
+    ];
 
     final flavor = switch (device.targetPlatform) {
       TargetPlatform.android => androidFlavor,
@@ -353,7 +361,18 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       target: entrypoint.path,
       flavor: flavor,
       buildMode: buildMode,
-      dartDefines: mergedDartDefines,
+      // SECURITY: never the values read from either --dart-define-from-file
+      // or the implicit .patrol.env (dartDefines, built above, carries ONLY
+      // the CLI --dart-define args and patrol's own internal, non-secret
+      // defines — it is never merged with either file's contents). Flutter
+      // receives both via dartDefineFromFilePaths below, which it reads
+      // from the file itself; the whole point of using a file over
+      // --dart-define is to keep the value off this process's own command
+      // line, which any local process can read (ps / Task Manager). A
+      // previous revision merged the file's values into this map and
+      // expanded EVERY entry into --dart-define=K=V on argv, defeating
+      // that entirely.
+      dartDefines: dartDefines,
       dartDefineFromFilePaths: dartDefineFromFilePaths,
       buildName: buildName,
       buildNumber: buildNumber,
@@ -367,6 +386,15 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       testServerPort: super.testServerPort,
       uninstall: uninstall,
       emitTestManifest: emitTestManifest,
+      // Gradle has no `--dart-define-from-file` equivalent (its only define
+      // channel is the `dart-defines` project property), so the file's
+      // values must still reach it -- via AndroidAppOptions's own
+      // environment-based delivery (toGradleDartDefinesEnvironment), never
+      // by merging them into flutterOpts.dartDefines/argv the way the
+      // removed mergeDartDefines() used to.
+      extraDartDefinesFromFile: _dartDefinesReader
+          .extractDartDefineConfigJsonMap(dartDefineFromFilePaths)
+          .map((key, value) => MapEntry(key, value.toString())),
     );
 
     final iosOpts = IOSAppOptions(
@@ -380,6 +408,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       testServerPort: super.testServerPort,
       fullIsolation: boolArg('full-isolation'),
       clearIOSPermissions: boolArg('clear-permissions'),
+      screenshotOnFailure: config.screenshotOnFailure,
       emitTestManifest: emitTestManifest,
     );
 
@@ -434,6 +463,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       browserTimeout: intArg('web-browser-timeout'),
       tracesDir: stringArg('web-traces-dir'),
       bypassCsp: optionalBoolArg('web-bypass-csp'),
+      storagePartitioning: optionalBoolArg('web-storage-partitioning'),
       ignoreHttpsErrors: optionalBoolArg('web-ignore-https-errors'),
       offline: optionalBoolArg('web-offline'),
       httpCredentials: stringArg('web-http-credentials'),
@@ -454,6 +484,11 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       errorDetection: boolArg('web-error-detection'),
       errorAllow: stringArg('web-error-allow'),
       errorExpect: stringArg('web-error-expect'),
+      redactArtifacts: boolArg('web-redact-artifacts'),
+      redactSelectors: mergeRedactSelectorArgs(
+        stringsArg('web-redact-selector'),
+      ),
+      redactColor: stringArg('web-redact-color'),
       // Auto-enables CanvasKit semantics on every page before its test body
       // runs (see canvasKitSemantics.ts in web_runner). On by default; set
       // to false via --no-web-auto-semantics.
@@ -478,6 +513,45 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       webSmokeFlowModule: stringArg('web-smoke-flow-module'),
     );
 
+    // SECURITY: redaction only covers captured PIXELS (screenshot/video);
+    // Playwright's trace records action arguments and DOM snapshots
+    // verbatim, so a password typed during --web-auth-flow(-module) --
+    // or during a --web-smoke-flow-module run against a real, often
+    // signed-in deployed URL -- can still land in a --web-trace in
+    // plaintext even though the same screenshot/video is correctly masked.
+    // Warn loudly rather than silently ship an artifact that
+    // claims-by-omission to be safe -- narrowing the --web-redact-artifacts
+    // help text alone is easy to miss.
+    if (shouldWarnTraceAuthFlowCombo(
+      trace: webOpts.trace,
+      authFlow: webOpts.authFlow,
+      authFlowModule: webOpts.authFlowModule,
+      smokeFlowModule: webOpts.webSmokeFlowModule,
+      environment: io.Platform.environment,
+    )) {
+      _logger.warn(
+        '--web-trace is combined with --web-auth-flow(-module) or '
+        '--web-smoke-flow-module: the resulting trace will contain any '
+        'password typed during that flow in PLAINTEXT (Playwright records '
+        'action arguments and DOM snapshots verbatim -- '
+        '--web-redact-artifacts only masks pixels in screenshots/video). '
+        'Handle this trace file accordingly.',
+      );
+    }
+    if (shouldWarnCustomFlowFillSteps(
+      authFlowModule: webOpts.authFlowModule,
+      smokeFlowModule: webOpts.webSmokeFlowModule,
+      environment: io.Platform.environment,
+    )) {
+      _logger.warn(
+        'A custom --web-auth-flow-module or --web-smoke-flow-module that types '
+        "a secret with Playwright's locator.fill() puts it in the html "
+        'report in plain text: every fill is a step titled Fill "<value>". '
+        'Set secret values from inside the page instead (see fillSecret in '
+        'web_runner/tests/authFlows/fillSecret.ts).',
+      );
+    }
+
     // No need to build web app for testing. It's done in the execute method.
     if (device.targetPlatform != TargetPlatform.web) {
       await _build(
@@ -490,7 +564,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       );
     }
 
-    await _preExecute(androidOpts, iosOpts, macosOpts, device, uninstall);
+    await preExecute(androidOpts, iosOpts, macosOpts, device, uninstall);
 
     // Web uses V8 JS coverage collected inside the Playwright runner (see
     // web_test_backend), so the Dart-side CoverageTool only runs for VM
@@ -506,8 +580,9 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
         TargetPlatform.web => null,
       };
 
-      coverageFuture = _coverageTool
-          .run(
+      coverageFuture = () async {
+        try {
+          await _coverageTool.run(
             device: device,
             platform: device.targetPlatform,
             logger: _logger,
@@ -516,13 +591,14 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
             includeWorkspacePackages: coverageWorkspace,
             vmConnectionStream: vmStream,
             packagesRegExps: coveragePackages,
-          )
-          .catchError(
-            (Object e) => _logger.warn('Coverage collection failed: $e'),
           );
+        } on Object catch (err) {
+          _logger.warn('Coverage collection failed: $err');
+        }
+      }();
     }
 
-    final allPassed = await _execute(
+    final allPassed = await execute(
       flutterOpts,
       androidOpts,
       iosOpts,
@@ -535,9 +611,16 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       showFlutterLogs: boolArg('show-flutter-logs'),
       hideTestSteps: boolArg('hide-test-steps'),
       clearTestSteps: boolArg('clear-test-steps'),
-      testDirectory: testDirectory,
       screenshotsOutputDir:
           stringArg('screenshots-output-dir') ?? '$testDirectory/screenshots',
+      videoConfig: VideoRecordingConfig(
+        enabled: boolArg('record-video'),
+        outputDirectory:
+            stringArg('video-output-dir') ?? '$testDirectory/videos',
+        size: stringArg('video-size'),
+        bitRate: int.tryParse(stringArg('video-bit-rate') ?? ''),
+      ),
+      webIsolation: stringArg('web-isolation') ?? 'context',
     );
 
     if (coverageFuture != null) {
@@ -549,7 +632,8 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
   }
 
   /// Uninstall the apps before running the tests.
-  Future<void> _preExecute(
+  @visibleForTesting
+  Future<void> preExecute(
     AndroidAppOptions androidOpts,
     IOSAppOptions iosOpts,
     MacOSAppOptions macosOpts,
@@ -561,7 +645,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
     }
     _logger.detail('Will uninstall apps before running tests');
 
-    late Future<void> Function()? action;
+    Future<void> Function()? action;
     switch (device.targetPlatform) {
       case TargetPlatform.android:
         final packageName = androidOpts.packageName;
@@ -584,11 +668,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       // No uninstall needed for macOS, web, and desktop
     }
 
-    try {
-      await action?.call();
-    } catch (_) {
-      // ignore any failures, we don't care
-    }
+    await uninstallBeforeRun(action, logger: _logger);
   }
 
   Future<void> _build(
@@ -619,7 +699,10 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
     }
   }
 
-  Future<bool> _execute(
+  /// Runs the tests on [device], then uninstalls the app when [uninstall] is
+  /// set. Returns whether the tests passed.
+  @visibleForTesting
+  Future<bool> execute(
     FlutterAppOptions flutterOpts,
     AndroidAppOptions android,
     IOSAppOptions ios,
@@ -632,18 +715,12 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
     required bool showFlutterLogs,
     required bool hideTestSteps,
     required bool clearTestSteps,
-    required String testDirectory,
     required String screenshotsOutputDir,
+    required VideoRecordingConfig videoConfig,
+    required String webIsolation,
   }) async {
     Future<void> Function() action;
     Future<void> Function()? finalizer;
-
-    final videoConfig = VideoRecordingConfig(
-      enabled: boolArg('record-video'),
-      outputDirectory: stringArg('video-output-dir') ?? '$testDirectory/videos',
-      size: stringArg('video-size'),
-      bitRate: int.tryParse(stringArg('video-bit-rate') ?? ''),
-    );
 
     switch (device.targetPlatform) {
       case TargetPlatform.android:
@@ -672,6 +749,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
           hideTestSteps: hideTestSteps,
           clearTestSteps: clearTestSteps,
           videoConfig: videoConfig,
+          screenshotsOutputDir: screenshotsOutputDir,
         );
         final bundleId = ios.bundleId;
         if (bundleId != null && uninstall) {
@@ -689,7 +767,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
           hideTestSteps: hideTestSteps,
           clearTestSteps: clearTestSteps,
           coverageEnabled: coverageEnabled,
-          webIsolation: stringArg('web-isolation') ?? 'context',
+          webIsolation: webIsolation,
         );
       case TargetPlatform.linux:
       case TargetPlatform.windows:
@@ -702,25 +780,12 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
         );
     }
 
-    var allPassed = true;
-    try {
-      await action();
-    } catch (err, st) {
-      _logger
-        ..err('$err')
-        ..detail('$st')
-        ..err(defaultFailureMessage);
-      allPassed = false;
-    } finally {
-      try {
-        await finalizer?.call();
-      } catch (err) {
-        _logger.err('Failed to call finalizer: $err');
-        rethrow;
-      }
-    }
-
-    return allPassed;
+    return await runThenUninstall(
+      action,
+      uninstall: finalizer,
+      logger: _logger,
+      failureMessage: defaultFailureMessage,
+    );
   }
 
   void useCoverageOptions() {
@@ -766,3 +831,155 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       );
   }
 }
+
+/// Runs the tests with [action], then [uninstall], and returns whether the
+/// tests passed.
+///
+/// A failed uninstall is logged as a warning; see [uninstallAfterRun].
+@visibleForTesting
+Future<bool> runThenUninstall(
+  Future<void> Function() action, {
+  required Future<void> Function()? uninstall,
+  required Logger logger,
+  required String failureMessage,
+}) async {
+  var allPassed = true;
+  try {
+    await action();
+  } catch (err, st) {
+    logger
+      ..err('$err')
+      ..detail('$st')
+      ..err(failureMessage);
+    allPassed = false;
+  } finally {
+    await uninstallAfterRun(uninstall, logger: logger);
+  }
+  return allPassed;
+}
+
+/// Whether a REAL `--web-trace` (i.e. not explicitly `off`, the default
+/// meaning "no trace is produced at all") is combined with a mechanism that
+/// types or otherwise handles a real secret on the page -- `--web-auth-flow`,
+/// `--web-auth-flow-module`, or `--web-smoke-flow-module` -- the case where
+/// `--web-redact-artifacts`'s pixel-only masking does not reach a secret
+/// that Playwright's own trace still records verbatim. Extracted as a pure
+/// function because [TestCommand] has no existing unit-test harness (it is
+/// the one command with no `test/commands/test_command_test.dart`, and
+/// building a full mocktail harness for it is out of scope for this one
+/// warning condition).
+///
+/// `trace == 'off'` must NOT warn: `off` is one of `--web-trace`'s own
+/// allowed values (`patrol_command.dart`'s `allowed: ['off', 'on',
+/// 'only-on-failure', 'on-first-failure']`) and means no trace file is
+/// produced at all, so there is nothing for a secret to leak into.
+///
+/// Each value is the flag, or else the `PATROL_WEB_*` variable already set in
+/// [environment], which the web runner inherits when the flag is absent (see
+/// [effectiveWebSetting]).
+@visibleForTesting
+bool shouldWarnTraceAuthFlowCombo({
+  required String? trace,
+  required String? authFlow,
+  required String? authFlowModule,
+  String? smokeFlowModule,
+  Map<String, String> environment = const {},
+}) {
+  final effectiveTrace = effectiveWebSetting(
+    trace,
+    'PATROL_WEB_TRACE',
+    environment,
+  );
+  return effectiveTrace != null &&
+      effectiveTrace != 'off' &&
+      (effectiveWebSetting(authFlow, 'PATROL_WEB_AUTH_FLOW', environment) !=
+              null ||
+          effectiveWebSetting(
+                authFlowModule,
+                'PATROL_WEB_AUTH_FLOW_MODULE',
+                environment,
+              ) !=
+              null ||
+          effectiveWebSetting(
+                smokeFlowModule,
+                'PATROL_WEB_SMOKE_FLOW_MODULE',
+                environment,
+              ) !=
+              null);
+}
+
+/// The value the web runner ends up with for a setting it reads from
+/// [envKey]: the [flag] when given, since the CLI then sets the variable;
+/// otherwise the variable as already set in [environment], which the
+/// Playwright process inherits. An empty variable counts as unset.
+@visibleForTesting
+String? effectiveWebSetting(
+  String? flag,
+  String envKey,
+  Map<String, String> environment,
+) {
+  if (flag != null) {
+    return flag;
+  }
+  final inherited = environment[envKey];
+  return inherited == null || inherited.isEmpty ? null : inherited;
+}
+
+/// Combines every `--web-redact-selector` value into the single JSON array the
+/// web runner reads from `PATROL_WEB_REDACT_SELECTORS`.
+///
+/// The flag is repeatable. When it was a single-value option, a second use
+/// replaced the first without a warning, so `--web-redact-selector '["#iban"]'
+/// --web-redact-selector '["#cvv"]'` masked only `#cvv`. Returns null when the
+/// flag was not given. Throws a [FormatException] naming the bad value when one
+/// is not a JSON array of strings, so a typo fails the run instead of leaving
+/// a secret unmasked.
+@visibleForTesting
+String? mergeRedactSelectorArgs(List<String> values) {
+  if (values.isEmpty) {
+    return null;
+  }
+  final selectors = <String>[];
+  for (final value in values) {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(value);
+    } on FormatException {
+      throw FormatException(
+        '--web-redact-selector must be a JSON array of CSS selectors, '
+        'got: $value',
+      );
+    }
+    if (decoded is! List || decoded.any((selector) => selector is! String)) {
+      throw FormatException(
+        '--web-redact-selector must be a JSON array of CSS selectors, '
+        'got: $value',
+      );
+    }
+    selectors.addAll(decoded.cast<String>());
+  }
+  return jsonEncode(selectors);
+}
+
+/// Whether `patrol test` should warn that a custom auth or smoke flow module
+/// may leak secrets into the html report through `locator.fill()` step
+/// titles. The built-in `--web-auth-flow` prelude fills its password without
+/// one, so it does not trigger the warning.
+@visibleForTesting
+bool shouldWarnCustomFlowFillSteps({
+  required String? authFlowModule,
+  required String? smokeFlowModule,
+  Map<String, String> environment = const {},
+}) =>
+    effectiveWebSetting(
+          authFlowModule,
+          'PATROL_WEB_AUTH_FLOW_MODULE',
+          environment,
+        ) !=
+        null ||
+    effectiveWebSetting(
+          smokeFlowModule,
+          'PATROL_WEB_SMOKE_FLOW_MODULE',
+          environment,
+        ) !=
+        null;

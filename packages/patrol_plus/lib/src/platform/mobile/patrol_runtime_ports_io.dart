@@ -1,3 +1,4 @@
+// Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
@@ -8,14 +9,13 @@ import 'package:flutter/services.dart';
 /// On iOS/macOS, XCTest sets ports in `XCUIApplication.launchEnvironment`.
 /// Flutter does not expose that to Dart [Platform.environment], so ports are
 /// read from native `ProcessInfo` over a method channel.
-class PatrolRuntimePorts {
-  PatrolRuntimePorts._();
-
+abstract final class PatrolRuntimePorts {
   static const _channel = MethodChannel('pl.leancode.patrol/main');
   static const _methodGetRuntimePorts = 'getRuntimePorts';
 
   static int? _testServerPort;
   static int? _appServerPort;
+  static int? _hostServerPort;
 
   /// Loads ports from the native side.
   ///
@@ -41,6 +41,7 @@ class PatrolRuntimePorts {
       );
       _testServerPort = _parsePort(result?['testServerPort']);
       _appServerPort = _parsePort(result?['appServerPort']);
+      _hostServerPort = _parsePort(result?['hostServerPort']);
     } on Object catch (error) {
       debugPrint(
         'Failed to load Patrol runtime ports from the native side: $error',
@@ -53,6 +54,9 @@ class PatrolRuntimePorts {
 
   /// Port of `PatrolAppService` inside the app under test, or null if not injected.
   static int? appServerPort() => _appServerPort;
+
+  /// Port of the `patrol_cli_plus` host server on iOS simulators, or null if not injected.
+  static int? hostServerPort() => _hostServerPort;
 
   static int? _parsePort(Object? value) {
     if (value is int) {

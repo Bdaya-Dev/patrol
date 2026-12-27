@@ -1,9 +1,154 @@
+<!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
+## Unreleased
+
+- **FEAT**(patrol_plus): the web runner can ignore errors a single test expects
+  (`--web-error-expect`).
+- **FEAT**(patrol_plus): the web runner can keep Chromium's third-party storage partitioning on,
+  for `patrol_plus test --web-storage-partitioning`.
+
+## 6.0.0
+
+- **BREAKING**(patrol_plus): the web runner writes the json and junit reports to
+  `<report-dir>-machine-reports/` instead of inside the html report folder, which the html
+  reporter clears when it finishes.
+  Migration: `<report-dir>/results.json` is now `<report-dir>-machine-reports/results.json`, and
+  `<report-dir>/results.xml` is now `<report-dir>-machine-reports/results.xml`. With the default
+  report folder, read `playwright-report-machine-reports/` instead of `playwright-report/`.
+
+ - **FIX**(patrol_plus): clear the boot test timer, and document a timeout of 0. ([700be075](https://github.com/Bdaya-Dev/patrol/commit/700be07525b7294693126fcbb04b704070d4aba5))
+ - **FIX**(patrol_plus): treat a web auth flow timeout of 0 as no timeout. ([10d05fde](https://github.com/Bdaya-Dev/patrol/commit/10d05fdee447dead49811c97f4ebbc41c9ab7bc4))
+ - **FIX**(patrol_plus): retry a failed redaction registration; mask loaded iframes. ([20a35806](https://github.com/Bdaya-Dev/patrol/commit/20a358066c11efa0f075c46e122309176581adb1))
+ - **FIX**(patrol_plus,patrol_cli_plus): redact every page of the context and close audit gaps. ([aa5cf829](https://github.com/Bdaya-Dev/patrol/commit/aa5cf8291df067607acb1b140af6d98ee3ad6b83))
+ - **FIX**(patrol_cli_plus,patrol_plus): keep machine reports out of a report dir with a trailing slash. ([28d7fe20](https://github.com/Bdaya-Dev/patrol/commit/28d7fe206f59a60850834393f2770f2435fe71c4))
+ - **FIX**(patrol_plus): report a test even when its error's toString() throws. ([08843217](https://github.com/Bdaya-Dev/patrol/commit/0884321722a9407ad04216671ee6779aef3d52b1))
+ - **FIX**(patrol_plus): bound the web semantics click and create the coverage directory before writing. ([ea934d2d](https://github.com/Bdaya-Dev/patrol/commit/ea934d2db1f5fb33505efb3fd3304759aa6114d2))
+ - **FIX**(patrol_plus): don't cut a surrogate pair at the 64 KiB details cap. ([02af2993](https://github.com/Bdaya-Dev/patrol/commit/02af2993300866d37d95d7405bae961a864d4781))
+ - **FIX**(patrol_plus): review of [#78](https://github.com/Bdaya-Dev/patrol/issues/78) — test the binding wiring, cap the details, iOS hint. ([dd1fc2f1](https://github.com/Bdaya-Dev/patrol/commit/dd1fc2f1f8e19154101ab3ae041af103e2bf6c36))
+ - **FIX**(patrol_plus): fillSecret waits like fill() and resolves a <label> to its control. ([9893a74c](https://github.com/Bdaya-Dev/patrol/commit/9893a74c5430179d8937c94b157d54a7c9f3a712))
+ - **FIX**(patrol_cli_plus): test the [#61](https://github.com/Bdaya-Dev/patrol/issues/61) pass/fail decision; type-check web_runner in CI. ([479584f0](https://github.com/Bdaya-Dev/patrol/commit/479584f09622c7e32cc820a549ade66b40dfe251))
+ - **FIX**(patrol_plus,patrol_cli_plus): repeatable --web-redact-selector; keep the password out of report step titles. ([2b80c440](https://github.com/Bdaya-Dev/patrol/commit/2b80c4400711726704349ebed61590c1179a9727))
+ - **FIX**(patrol_cli_plus): always install the Playwright browser; document the report move. ([6c108b7b](https://github.com/Bdaya-Dev/patrol/commit/6c108b7be24d8dc7ec57cb55d247804411759213))
+ - **FIX**(patrol_plus): report the Dart error when a test fails outside FlutterError.onError. ([be64df8a](https://github.com/Bdaya-Dev/patrol/commit/be64df8ae1f49654c3c2f9b6d14ae6c79e9e5fbc))
+ - **FIX**(patrol_plus): correct the SwiftPM product comment and log the fix. ([28c2a5fa](https://github.com/Bdaya-Dev/patrol/commit/28c2a5fa1d7d9c6a103df0f4704bfefab10fcc23))
+ - **FIX**(patrol_plus): make desktop findElements return elements on Windows. ([29d41854](https://github.com/Bdaya-Dev/patrol/commit/29d4185439d2bafc201b8bb63fbe88eb015adcea))
+ - **FIX**: build the e2e app with Flutter 3.50 on iOS, macOS and Windows. ([e7a488a8](https://github.com/Bdaya-Dev/patrol/commit/e7a488a8c037f83f5d0c2ff9faae4663032b92c7))
+ - **FIX**: adapt fork code to the upstream sync. ([03a236ff](https://github.com/Bdaya-Dev/patrol/commit/03a236ff1adad0a22cd086b5febc30dd2f478ebf))
+ - **FIX**(patrol_plus): redact the deployed-URL smoke path, extend trace warning. ([d83894b3](https://github.com/Bdaya-Dev/patrol/commit/d83894b3742fa0f94c859d409cee009fbc561fc7))
+ - **FIX**(patrol_plus): fail closed per-selector, narrow trace redaction claims. ([cfb5e403](https://github.com/Bdaya-Dev/patrol/commit/cfb5e403f77b2b10dbcf3139928759e65fcc664d))
+ - **FIX**(patrol_cli_plus,patrol_plus): results/report dirs resolve to the caller's cwd, json/junit reporters no longer collide with html, skip redundant npm/playwright installs. ([952d8fb8](https://github.com/Bdaya-Dev/patrol/commit/952d8fb8476bb131c43be5e163e5bb3df568c56f))
+ - **FIX**(patrol_plus,patrol_cli_plus): derive web test summary from real per-test results ([#61](https://github.com/Bdaya-Dev/patrol/issues/61)). ([31079adc](https://github.com/Bdaya-Dev/patrol/commit/31079adc874c24a11229a95c699df31f2a996216))
+ - **FEAT**(patrol_plus,patrol_cli_plus): on-by-default artifact secret redaction. ([c56de2f2](https://github.com/Bdaya-Dev/patrol/commit/c56de2f2582dda0a23e943cf8076b208c6b54aca))
+ - **DOCS**(patrol_plus): changelog for the boot test timeout of 0. ([e4b4fe01](https://github.com/Bdaya-Dev/patrol/commit/e4b4fe01abac386da147081ae6fcef7bf0e3df0c))
+ - **DOCS**(patrol_plus): changelog for the web semantics and coverage directory fixes. ([3cd4ada0](https://github.com/Bdaya-Dev/patrol/commit/3cd4ada05db28cc018d63a1613397eb5fda6c330))
+
+- Also ships the upstream Patrol changes listed under 4.10.0, 4.11.0 and 4.12.0 below. They reach patrol_plus for the first time in this release.
+- **FIX**(patrol_plus): a web auth flow with `timeoutMs: 0` and a `bootTestName` failed at once
+  with "did not resolve within 0ms". 0 now means no timeout, as it does for the rest of the flow.
+- **FEAT**(patrol_plus): on-by-default artifact secret redaction. Every
+  `input[type="password"]` plus any selector added via
+  `--web-redact-selector` is covered by a live, position-tracking DOM
+  overlay for the whole page lifetime, so it is masked in every captured
+  PIXEL artifact — screenshot (automatic or manual) and video frames —
+  not just one-off `page.screenshot({ mask })` calls, which have no
+  equivalent for video and don't exist at all for the automatic
+  on-failure screenshot. Works even when the real pixels are painted
+  onto a `<canvas>` (Flutter's CanvasKit renderer) rather than styled
+  DOM, since the overlay is drawn on top using the matched element's own
+  `getBoundingClientRect()` rather than relying on that element's own
+  visual rendering. Also covers the deployed-URL smoke path
+  (`--web-base-url` / `smokeTest.spec.ts`), so a signed-in smoke flow
+  driven by `--web-smoke-flow-module` gets the same masking as the normal
+  instrumented flow. Does NOT reach a `--web-trace` — Playwright records
+  action arguments and DOM snapshots verbatim, so a typed password can
+  still appear there in plaintext; combining `--web-trace` with
+  `--web-auth-flow`/`--web-auth-flow-module`/`--web-smoke-flow-module` now
+  logs a warning for this reason. Also fixed: an invalid
+  `--web-redact-selector` entry now fails the run loudly instead of
+  silently disabling masking for every selector, including the default
+  password one. The `--web-auth-flow` prelude also fills the password
+  without putting it into a Playwright step title, which the html report
+  would otherwise show as `Fill "<password>"`; a custom
+  `--web-auth-flow-module` or `--web-smoke-flow-module` that calls
+  `.fill()` on a secret still puts it there. Verified with a real-screenshot, real-pixel test
+  (`sensitiveRedaction.browser.test.ts`) against a password input, a
+  displayed-text secret, and a canvas-painted secret. On by default;
+  disable with `--no-web-redact-artifacts`. New file:
+  `web_runner/tests/sensitiveRedaction.ts`. The overlay covers every page
+  of the test's browser context and their iframes, including pages and popups
+  the test opens and the attached Chrome of `patrol develop`, and `--web-redact-color` must
+  be fully opaque. Not covered: the browser's top layer (a modal `<dialog>`
+  or popover is drawn above the mask), elements inside shadow roots, and a
+  secret painted on a page's very first frame.
+- **FIX**(patrol_plus): a Dart test that failed outside `FlutterError.onError` (a timeout, an
+  error in `setUp`, an error reported after the test body completed) reached the native runner
+  with no details: Android printed `Dart test failed: <name>` followed by `null`, and iOS
+  printed `(null)`. Patrol now sends the errors the test recorded, with their stack traces,
+  capped at 64 KiB. When there are still no details, Android and iOS say the Dart error is in
+  the device log. An error whose `toString()` throws is reported by its type.
+  ([#77](https://github.com/Bdaya-Dev/patrol/issues/77))
+- **FIX**(patrol_plus): the web runner drops trailing `/` or `\` separators from the html
+  report folder before it derives the json and junit folder, so a report folder given as
+  `/ci/report/` no longer puts those reports inside the html folder, which gets cleared.
+- **FIX**(patrol_plus): the web runner no longer hangs for the full test timeout while
+  enabling Flutter web semantics. On Flutter 3.50 the engine removes
+  `<flt-semantics-placeholder>` as soon as semantics turn on by any other route (the
+  framework's first semantics update, `ensureSemantics()`, a screen reader). The runner waited
+  for the placeholder, then called `dispatchEvent("click")` without a timeout, which waits for
+  the element without bound; if the engine had removed it in between, the first test of a
+  worker sat in page setup until the 15 minute test timeout. The click now has the same
+  timeout as the wait, and the step first checks whether the semantics DOM is already
+  populated, which also stops the 15 s wait (and the misleading "Could not enable CanvasKit
+  semantics" warning) on pages where semantics are already on.
+- **FIX**(patrol_plus): `--coverage` on web no longer fails with `ENOENT` when it writes
+  `coverage-summary.json` (or appends zero-fill stanzas to `lcov.info`) after a run in which no
+  test produced coverage data. The coverage directory is created first.
+- **FIX**(patrol_plus): fix #61 — web test summary could report a failed run
+  as green. `playwright.config.ts` now always includes an internal,
+  always-on JSON reporter (independent of whatever `--web-reporter` the
+  caller chose) that gives `patrol_cli_plus` Playwright's own ground-truth
+  `stats.{expected,unexpected,flaky,skipped}` counts. A harness-level
+  failure (e.g. the F-B error gate throwing from fixture teardown AFTER the
+  Dart test body already logged a `PATROL_LOG` success entry) is now
+  correctly reported as a failure — confirmed live: a test whose body
+  completes (logging success) followed by a throwing `test.afterEach`
+  reports Playwright's `stats.unexpected: 1`, which a `PATROL_LOG`-only
+  reader would have missed entirely.
+- **FIX**(patrol_plus): apps that build with Swift Package Manager failed to resolve packages
+  with `product 'patrol-plus' required by package 'fluttergeneratedpluginswiftpackage' ... not
+  found in package 'patrol_plus'`, because Flutter links a plugin's SwiftPM product by its
+  hyphenated name. `Package.swift` now declares `patrol-plus` as well as `patrol_plus`. Affects
+  every released `patrol_plus` up to 5.8.0 on iOS and macOS with SwiftPM enabled; CocoaPods
+  builds were not affected.
+- **FIX**(patrol_plus): `$.platform.desktop.findElements()` returned an empty list on Windows,
+  and reading an element it returned threw a type error on Windows and Linux.
+- Replace `custom_lint` with `leancode_lint` 28, which runs as an analyzer plugin, and fix the new lint warnings. No behavior changes. (#3523)
+- Fix `patrol develop` never reporting the end of a run, so `patrol mcp` waited for it until the timeout,
+  when the file ends with skipped tests, a skipped group or a test that is not a `patrolTest`, or
+  skips every test. The last test that runs reports the end, and a test whose `setUp` throws or a
+  `setUpAll` that throws is reported as failed. (#3460)
+- Fix web test discovery failing with `page.goto: Timeout 30000ms exceeded` when a debug web build
+  takes longer than 30 s to load, for example on a small CI runner. The setup navigation now waits
+  up to 300 s, like the runner's other waits for the app. (#3389)
+- Agent skills: `patrol-write-test` now covers the state a restart of a running session keeps,
+  what a failed run leaves behind, what a new session resets, assertions that cannot fail, steps a test does not need, and
+  `settlePolicy` on screens with never-ending animations.
+- Fix web tests failing on Ubuntu 26.04 (now `ubuntu-latest` on GitHub Actions) with "Playwright does
+  not support chromium on ubuntu26.04-x64", by updating Playwright to 1.61.1, which also moves web
+  tests to Chromium 149. This also fixes `npx playwright install` hanging while extracting Chromium
+  on Node.js 26 and newer Node.js 24 releases. With `--web-reporter junit`, some failures are now
+  reported as `<error>` instead of `<failure>` in the XML.
+- `--full-isolation` deletes the app on iOS in seconds instead of minutes. Patrol no longer waits
+  for the home screen to stop animating after every step, and waits for each button of the deletion
+  instead. When it cannot delete the app, the test fails instead of running in the previous install.
+  (#3416)
+- Add native screenshots on iOS: `screenshot_on_failure: true` and `$.takeNativeScreenshot('tag')`
+  now work on simulators and physical devices. See the
+  [docs](https://patrol.leancode.co/cli-commands/test#on-ios). (#3271)
+
 ## 5.8.0
 
  - **FEAT**(patrol_plus,patrol_cli_plus): auto-enable CanvasKit semantics for every web test ([#64](https://github.com/Bdaya-Dev/patrol/issues/64)). ([74406bfe](https://github.com/Bdaya-Dev/patrol/commit/74406bfe46346395c08401bb732273c3e6f0e35a))
  - **FEAT**(patrol_plus,patrol_cli_plus): deployed-URL smoke mode (--web-base-url) ([#62](https://github.com/Bdaya-Dev/patrol/issues/62)). ([5fc9cf7d](https://github.com/Bdaya-Dev/patrol/commit/5fc9cf7db899d9f13aecf5288224483fceb63c59))
-
-## Unreleased
 
 - **FEAT**(patrol_plus): deployed-URL smoke mode (F-URL) — `--web-base-url`
   skips building and serving a local Flutter web app and instead runs web
@@ -116,12 +261,83 @@
 - Bump version to 5.0.0 to align with the patrol_plus ecosystem.
 - Depends on `patrol_finders_plus` and `patrol_log_plus`.
 
-## Unreleased
+## 4.12.0
 
-- Fix `pickImageFromGallery` on Android API 36: when the photo picker keeps the picker open after selecting a single image, tap the confirm button to finish. The tap is best-effort, so devices/emulators whose picker auto-confirms (no confirm button) keep working. The button label is resolved per device language (en/de/fr/pl/ja) so it works beyond English. (#3254)
-- Android: keep third-party `AccessibilityService`s running during the test session again. `AndroidAutomatorConfig.dontSuppressAccessibilityServices` now defaults to `true` (it was effectively `false` since 4.8.0) and is configurable, also via the `PATROL_ANDROID_DONT_SUPPRESS_ACCESSIBILITY_SERVICES` dart-define. (#3227)
-- Report uncaught exceptions (e.g. from `onPressed`) in `patrol develop` instead of silently passing. (#3200)
-- Add opt-in native failure screenshots on Android for device farms (e.g. BrowserStack, Firebase Test Lab): set `screenshot_on_failure: true` in the pubspec's `patrol` section to capture the failing screen from the Dart failure path (before teardown). The screenshot is written to the folder named after the running JUnit test (read from its `Description`), so it matches what the farm reports. Also adds `$.takeNativeScreenshot('tag')` for on-demand captures. Off by default; iOS is a no-op for now. (#3222)
+- Add Android code coverage for runs with the test orchestrator's `clearPackageData:true` on
+  Android 12+: each test's coverage is appended to the coverage file as the `shell` user, so it no
+  longer stops at the first test. `patrol coverage pull` needs `patrol_cli` 4.10.0 or newer to read
+  the per-test runs. See the
+  [docs](https://patrol.leancode.co/documentation/integrations/browserstack#dart-code-coverage-android).
+  (#3359)
+- Add `includeInvisibleNodes` to `$.platform.android.getNativeViews()` to keep the nodes some
+  WebViews report as invisible, and `AndroidNativeView.isVisibleToUser` to tell them apart. (#3287)
+- Add screenshots on web: `$.takeNativeScreenshot('tag')` and `screenshot_on_failure`. See the
+  [docs](https://patrol.leancode.co/cli-commands/test#on-web). (#3047)
+- Add R8 consumer rules to the Android plugin, so release-mode tests with minification enabled no
+  longer need app-side keep rules for Patrol and the test runners, including `AndroidJUnit4` for the
+  tests that build-time discovery generates. (#3334)
+- Remove the placeholder `GoogleService-Info.plist` and `google-services.json` from the example
+  app, so security scanners no longer flag the published package. (#3360)
+- Import `package:flutter/widgets.dart` instead of `package:flutter/material.dart`, which Flutter
+  3.47+ deprecates in favour of `package:material_ui`. (#3399)
+
+## 4.11.0
+
+- Add macOS platform automation via `$.platform.macos`: `tap` and `waitUntilVisible` for native
+  views, `isAlertVisible` and `tapAlertButton` for `NSAlert`, and `tapMenu` for the application
+  menu bar. See the
+  [docs](https://patrol.leancode.co/documentation/native/feature-parity#macos-specific-features).
+  (#3251)
+- Add experimental `$.platform.mobile.setFoldPosture`, which folds and unfolds a foldable device:
+    - on Android 12+, a foldable device or emulator; `$.platform.android.resetFoldPosture` gives
+      the posture back to the hinge.
+    - on iOS, a foldable simulator, also by angle with `$.platform.ios.setHingeAngle`. It works only
+      on simulators run by `patrol test` or `patrol develop`. Requires `patrol_cli` 4.9.0 or newer.
+      (#3336)
+- Add Dart code coverage for BrowserStack and other Android device farms (emulator.wtf, Firebase
+  Test Lab). Build with `--dart-define=PATROL_BS_COVERAGE=true` and
+  `--dart-define=PATROL_BS_COVERAGE_PACKAGES=^package:my_app/`, and the Android test runner merges
+  Dart line coverage into the JaCoCo `.ec` file the farm collects, counting never-executed lines
+  the way `flutter test --coverage` does. `patrol coverage pull` (`patrol_cli` 4.9.0 or newer)
+  splits it into `jacoco.exec` and `patrol_lcov.info`. See the
+  [docs](https://patrol.leancode.co/documentation/integrations/browserstack#dart-code-coverage-android).
+  (#3066)
+- Bundle the Patrol [agent skills](https://github.com/leancodepl/patrol/tree/master/skills) with
+  the package. Install them with
+  `dart run skills@ get --agent claude -p patrol -s patrol-setup -s patrol-write-test` (or
+  `--agent cursor`, …) on Dart 3.12+; see the catalog for the other skills and older SDKs. (#3299)
+- Add the `patrol-migrate-from-maestro` agent skill: migrates Maestro UI flows to Patrol tests,
+  with a Maestro-to-Patrol command mapping. (#3317)
+- Allow `equatable` 3.x by widening the constraint to `>=2.1.0 <4.0.0`, and require `patrol_log`
+  ^0.10.2, which allows it too. Apps still on `equatable` 2.x keep resolving. (#3322)
+- Fix failure messages of tests run in profile or release mode showing
+  `Instance of 'FlutterErrorDetails'` instead of the actual error. (#3325)
+- Fix `web_runner` ignoring its 60 s / 120 s / 300 s waits for the app to initialise, report its
+  tests and expose `__patrol__runTest`: Playwright's 30 s default applied instead, so slow first
+  loads failed. (#3307)
+- Fix the web runner ignoring `--web-ignore-https-errors` while it reads the list of tests, which
+  ended a run against an https web server with `Total: 0`. (#3314)
+
+## 4.10.0
+
+- Build-time test discovery (experimental): replace the `STATIC_BEGIN`/`_END` pair in
+  `RunnerUITests.m` with `PATROL_INTEGRATION_TEST_IOS_RUNNER_STATIC_BASE(RunnerUITests)`. Requires
+  `patrol_cli` 4.8.0 or newer. See the
+  [docs](https://patrol.leancode.co/documentation/ci/build-time-test-discovery).
+- Add `patrolTargetPlatform`, for deciding whether a test is registered. (#3241)
+- Add opt-in native failure screenshots and `$.takeNativeScreenshot('tag')` on Android. Requires
+  `patrol_cli` 4.8.0 or newer. See the
+  [docs](https://patrol.leancode.co/cli-commands/test#screenshots). (#3222)
+- Add Korean (ko) language support for native OS interactions. (#2303)
+- Fix third-party `AccessibilityService`s being suppressed during the test session, which regressed
+  in 4.8.0. Configurable with `AndroidAutomatorConfig.dontSuppressAccessibilityServices`. (#3227)
+- Fix every test running twice under tools that instrument the APK directly (Firebase Test Lab,
+  saucectl, emulator.wtf, Marathon) with build-time test discovery on Android.
+- Fix a test name containing `/` crashing Android Test Orchestrator. (#3259)
+- Fix a run hanging on a test the app skips or doesn't have. (#3241)
+- Fix `Failure.details` being `null` for exceptions thrown after the test body. (#3252)
+- Fix `pickImageFromGallery` on Android API 36. (#3254)
+- Fix uncaught exceptions passing silently in `patrol develop`. (#3200)
 
 ## 4.9.0
 

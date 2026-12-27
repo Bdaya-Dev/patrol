@@ -10,11 +10,11 @@ import { DartTestEntry, PatrolTestEntry } from "./types"
 async function setup(config: FullConfig) {
   // `locale` is the pinned value resolveLocale() produced in playwright.config.ts
   // (en-US unless --web-locale / PATROL_WEB_LOCALE overrides it).
-  const { baseURL, channel, launchOptions, locale } = config.projects[0].use
+  const { baseURL, channel, launchOptions, locale, ignoreHTTPSErrors } = config.projects[0].use
 
   const browser = await chromium.launch({ ...launchOptions, channel })
 
-  const page = await browser.newPage({ locale })
+  const page = await browser.newPage({ locale, ignoreHTTPSErrors })
 
   if (!baseURL) {
     throw new Error("baseURL is not set")
@@ -52,7 +52,7 @@ async function setup(config: FullConfig) {
 
   // We want to initialize the platform handler and things *before* we potentially miss the boat
   // during load.
-  await page.goto(baseURL, { waitUntil: "domcontentloaded" })
+  await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 300000 })
 
   // Inject a small script to guarantee the variable is set *right now* in case domcontentloaded
   // already cleared the context or something.
@@ -79,13 +79,10 @@ async function setup(config: FullConfig) {
     const serialised = JSON.stringify(patrolTests)
 
     // Hand the discovered test list off to test.spec.ts via TWO channels:
-    //   1. process.env.PATROL_TESTS — back-compat only. This mutation lives in
-    //      the MAIN process; Playwright forks worker child processes that do NOT
-    //      observe runtime env mutations from globalSetup, so a worker
-    //      re-importing test.spec.ts would read an empty list.
-    //   2. A deterministic file on disk — crosses the main->worker process
-    //      boundary reliably. This is the root fix for the flaky empty-shard
-    //      "Total: 0": every process (main + each worker) sees the same list.
+    //   1. process.env.PATROL_TESTS — back-compat only. Playwright starts its
+    //      workers after globalSetup, with this process's environment.
+    //   2. A file on disk, which test.spec.ts reads first: every process (main
+    //      + each worker) sees the same list.
     process.env.PATROL_TESTS = serialised
     const testsFile = path.resolve(process.cwd(), ".patrol_tests.json")
     try {
@@ -142,6 +139,7 @@ async function discoverTestTree(
 
             return count(response.group) > 0 ? response : false
           },
+          undefined,
           { timeout: initTimeout },
         )
         .then(v => v.jsonValue()),

@@ -29,6 +29,15 @@ import { logger } from "./logger.ts"
  * at most once per worker.
  */
 export async function enableCanvasKitSemantics(page: Page, timeoutMs = 15000): Promise<boolean> {
+  // The engine removes the placeholder as soon as semantics turn on by any other
+  // route (the framework's first semantics update, `ensureSemantics()`, a
+  // screen reader). That can happen between the `waitFor` and the click below,
+  // or before this function runs at all, so look at the result rather than at
+  // the placeholder: already on means done, with no wait for an element that
+  // will never come.
+  if (await semanticsAreOn(page)) {
+    return true
+  }
   try {
     const placeholder = page.locator("flt-semantics-placeholder")
     await placeholder.waitFor({ state: "attached", timeout: timeoutMs })
@@ -41,14 +50,38 @@ export async function enableCanvasKitSemantics(page: Page, timeoutMs = 15000): P
     // directly with no actionability checks at all, which is correct here:
     // this element exists ONLY to catch a synthetic "a11y intent" click, not
     // to be a real, user-visible target.
-    await placeholder.dispatchEvent("click")
+    //
+    // The explicit timeout matters: without one, `dispatchEvent` waits for the
+    // locator with no bound of its own and only the test timeout (15 minutes in
+    // the patrol web runner) ends it. That is what happened on Flutter 3.50,
+    // where the engine removes the placeholder once semantics enable
+    // themselves.
+    await placeholder.dispatchEvent("click", undefined, { timeout: timeoutMs })
     return true
   } catch (err) {
+    // The placeholder vanished because semantics turned on in the meantime.
+    if (await semanticsAreOn(page)) {
+      return true
+    }
     logger.warn(
       "[patrol] Could not enable CanvasKit semantics (flt-semantics-placeholder not found/clickable within %dms) — the page may be using the HTML renderer, or is not a Flutter web app: %s",
       timeoutMs,
       String(err),
     )
+    return false
+  }
+}
+
+/**
+ * Whether the engine's semantics DOM is already populated. The engine creates
+ * `<flt-semantics>` nodes under `<flt-semantics-host>` only once semantics are
+ * enabled, and removes the placeholder at the same time. Never throws: a page
+ * that cannot be queried (closed, navigating) counts as "not on".
+ */
+async function semanticsAreOn(page: Page): Promise<boolean> {
+  try {
+    return await page.evaluate(() => document.querySelector("flt-semantics-host flt-semantics") !== null)
+  } catch {
     return false
   }
 }

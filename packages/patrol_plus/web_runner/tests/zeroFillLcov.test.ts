@@ -158,6 +158,21 @@ function buildFakeProject(root: string, packages: Record<string, Record<string, 
   }
 }
 
+test("appendZeroFillLcov: creates the LCOV's directory when the run produced no coverage data", () => {
+  const root = makeTmpDir()
+  try {
+    buildFakeProject(root, { app: { "main.dart": "void main() {\n  print(1);\n}\n" } })
+    const lcovPath = path.join(root, "coverage", "lcov.info")
+    assert.equal(fs.existsSync(path.dirname(lcovPath)), false)
+
+    appendZeroFillLcov(root, lcovPath, null)
+
+    assert.match(fs.readFileSync(lcovPath, "utf8"), /SF:/)
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test("appendZeroFillLcov: with no existing LCOV, zero-fills every executable-line .dart file across every package (packageFilter=null)", () => {
   const root = makeTmpDir()
   try {

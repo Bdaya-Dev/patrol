@@ -228,15 +228,17 @@ abstract class PatrolCommand extends Command<int> {
     );
   }
 
-  /// Registers `--only`, which selects individual already-built tests by their
-  /// Dart name. Selection happens natively (the name is mapped to the generated
-  /// test method through the build-time manifest), so it needs no rebuild.
+  /// Registers `--only`, which selects already-built tests by their Dart name or
+  /// by test file. Selection happens natively (the entry is mapped to the
+  /// generated test method or class through the build-time manifest), so it needs
+  /// no rebuild.
   void usesOnlyOption() {
     argParser.addMultiOption(
       'only',
       help:
-          'Run only the test(s) with the given exact Dart name (as printed '
-          'during discovery). Repeatable; omit to run every built test.',
+          'Run only the given test(s): either the exact Dart name (as printed '
+          'during discovery) or the path of a test file, which runs that whole '
+          'file. Repeatable; omit to run every built test.',
       valueHelp: 'example_test logs in',
     );
   }
@@ -315,7 +317,10 @@ abstract class PatrolCommand extends Command<int> {
       )
       ..addOption(
         'web-report-dir',
-        help: 'Directory where test reports will be saved.',
+        help:
+            'Directory for the html report. The json and junit reports go to '
+            'a sibling directory, <report-dir>-machine-reports. A relative '
+            'path is resolved against the current directory.',
         valueHelp: 'playwright-report',
       )
       ..addOption(
@@ -487,6 +492,48 @@ abstract class PatrolCommand extends Command<int> {
             'is set.',
         valueHelp: 'is unimplemented,UNIMPLEMENTED',
       )
+      ..addFlag(
+        'web-redact-artifacts',
+        defaultsTo: true,
+        help:
+            'Redact sensitive elements out of captured PIXELS — '
+            'screenshot and video frames. Always covers every '
+            'input[type="password"]; add more with --web-redact-selector. '
+            'Does NOT scrub a --web-trace: Playwright records action '
+            'arguments (e.g. a typed password) and DOM snapshots verbatim, '
+            'so a value typed into a redacted field can still appear in '
+            'the trace in plaintext even though every screenshot/video '
+            'masks it. Combining --web-trace with --web-auth-flow(-module) '
+            'logs a warning for this reason. Covers every page of the test '
+            'browser context, including pages and popups the test opens and '
+            'their iframes. '
+            'Limits: a modal <dialog> or popover shown in the top layer is '
+            'drawn above the mask; elements inside shadow roots are not '
+            'matched; and the mask is placed on the next animation frame, so '
+            'a page that paints a secret on its very first frame can show '
+            'it in that one video frame. On by default; use '
+            '--no-web-redact-artifacts to disable.',
+      )
+      ..addMultiOption(
+        'web-redact-selector',
+        // Each value is a JSON array, whose selectors can contain commas.
+        splitCommas: false,
+        help:
+            'JSON array of additional CSS selectors to redact out of '
+            'captured artifacts, beyond the built-in '
+            'input[type="password"]. Repeatable: the arrays of every use are '
+            'combined. Has no effect unless --web-redact-artifacts is also '
+            'set (the default).',
+        valueHelp: '\'["[data-sensitive]", "input[type=\\"tel\\"]"]\'',
+      )
+      ..addOption(
+        'web-redact-color',
+        help:
+            'CSS color for the redaction overlay. Must be fully opaque; '
+            'a translucent colour fails the run. Defaults to #FF00FF, '
+            "matching Playwright's own page.screenshot({ mask }) default.",
+        valueHelp: '#FF00FF',
+      )
       ..addOption(
         'web-error-expect',
         help:
@@ -509,7 +556,8 @@ abstract class PatrolCommand extends Command<int> {
             'one continuous video. Required fields: loginUrlPattern, '
             'loginNameSelector, loginNameEnvVar, passwordSelector, '
             'passwordEnvVar, submitSelector, successUrlPattern. Optional: '
-            'triggerSelector, timeoutMs. Unset by default (no prelude runs — '
+            'triggerSelector, timeoutMs (per-step timeout in milliseconds, '
+            'default 30000; pass 0 to disable timeout). Unset by default (no prelude runs — '
             'the correct setting for mocked-mode runs against a fake auth '
             'service). Credential values are never placed in this spec — '
             'only the NAMES of environment variables that carry them.',
@@ -637,6 +685,14 @@ abstract class PatrolCommand extends Command<int> {
         defaultsTo: null,
       )
       ..addFlag(
+        'web-storage-partitioning',
+        help:
+            'Partition third-party storage as Chrome does, so a cross-site '
+            'iframe cannot reach first-party localStorage or BroadcastChannel. '
+            'Playwright turns this off by default.',
+        defaultsTo: null,
+      )
+      ..addFlag(
         'web-ignore-https-errors',
         help: 'Whether to ignore HTTPS errors when sending network requests.',
         defaultsTo: null,
@@ -691,14 +747,17 @@ abstract class PatrolCommand extends Command<int> {
       ..addFlag(
         'record-video',
         help:
-            'Record video of the test execution (Android emulators and iOS '
-            'simulators). May also work on physical Android devices, '
-            'depending on the vendor. iOS physical devices are not '
-            'supported.',
+            'Record a video of each test case. Android: emulators, and '
+            'physical devices depending on the vendor. iOS: simulators and '
+            'physical devices; `patrol test` takes the recordings from the '
+            '`.xcresult` after the run (Xcode 16 and iOS 17 or newer; otherwise '
+            'simulators only), `patrol develop` records simulators only.',
       )
       ..addOption(
         'video-output-dir',
-        help: 'Directory to save recorded videos.',
+        help:
+            'Directory to save recorded videos. Defaults to '
+            '<test-directory>/videos.',
         valueHelp: 'path/to/videos',
       )
       ..addOption(
@@ -714,9 +773,10 @@ abstract class PatrolCommand extends Command<int> {
       ..addOption(
         'screenshots-output-dir',
         help:
-            'Directory to save native screenshots pulled from the device '
-            'after an Android `patrol test` run. Defaults to '
-            '<test-directory>/screenshots.',
+            'Directory to save native screenshots collected after a `patrol '
+            'test` run: pulled from the device on Android, and exported from '
+            'the `.xcresult` bundle on iOS (requires Xcode 16 or newer). '
+            'Defaults to <test-directory>/screenshots.',
         valueHelp: 'path/to/screenshots',
       );
   }

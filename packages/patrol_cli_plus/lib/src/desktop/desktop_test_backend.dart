@@ -159,11 +159,11 @@ class DesktopTestBackend {
       } else {
         task.complete('Completed executing $subject');
       }
-    } catch (e) {
-      if (e is ToolExit || e is ToolInterrupted) {
+    } catch (err) {
+      if (err is ToolExit || err is ToolInterrupted) {
         rethrow;
       }
-      task.fail('Failed to execute tests of $subject ($e)');
+      task.fail('Failed to execute tests of $subject ($err)');
       rethrow;
     } finally {
       await closeVmConnectionController(_vmConnectionController);

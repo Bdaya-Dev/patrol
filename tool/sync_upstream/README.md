@@ -51,6 +51,13 @@ tool/sync_upstream/merge_upstream.sh start upstream/master
 tool/sync_upstream/merge_upstream.sh finish chore/sync-upstream-YYYY-MM-DD
 ```
 
+If the previous sync PR was squash-merged, git no longer sees the upstream
+commit it brought in as an ancestor, and `start` would fall back to the old
+fork point and re-merge everything since then. Pass the upstream commit the
+last sync merged as the second argument instead (the 2026-12-20 sync used
+`start upstream/master 4e19760bd`, because #53 had been squashed). Merge sync
+PRs with a merge commit so the next sync does not need this.
+
 `start` leaves you on `tmp/sync-work` mid-merge. Resolution guidelines that
 held for the 2026-08-31 sync:
 

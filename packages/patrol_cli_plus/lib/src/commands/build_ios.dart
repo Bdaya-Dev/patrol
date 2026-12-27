@@ -148,7 +148,6 @@ class BuildIOSCommand extends PatrolCommand {
     final noTreeShakeIcons = boolArg('no-tree-shake-icons');
 
     final customDartDefines = {
-      ..._dartDefinesReader.fromFile(),
       ..._dartDefinesReader.fromCli(args: stringsArg('dart-define')),
     };
     final internalDartDefines = {
@@ -157,6 +156,7 @@ class BuildIOSCommand extends PatrolCommand {
       'PATROL_IOS_APP_NAME': appName,
       'PATROL_TEST_LABEL_ENABLED': displayLabel.toString(),
       'PATROL_TEST_DIRECTORY': config.testDirectory,
+      'PATROL_SCREENSHOT_ON_FAILURE': config.screenshotOnFailure.toString(),
       'INTEGRATION_TEST_SHOULD_REPORT_RESULTS_TO_NATIVE': 'false',
       'PATROL_TEST_SERVER_PORT': super.testServerPort.toString(),
       'PATROL_APP_SERVER_PORT': super.appServerPort.toString(),
@@ -176,7 +176,13 @@ class BuildIOSCommand extends PatrolCommand {
       );
     }
 
-    final dartDefineFromFilePaths = stringsArg('dart-define-from-file');
+    // SECURITY: see test.dart's identical comment -- the implicit
+    // .patrol.env file is forwarded by PATH, never read+merged into
+    // customDartDefines.
+    final dartDefineFromFilePaths = [
+      ...stringsArg('dart-define-from-file'),
+      ?_dartDefinesReader.patrolEnvFilePathIfExists(),
+    ];
 
     final flutterOpts = FlutterAppOptions(
       command: flutterCommand,
@@ -200,6 +206,7 @@ class BuildIOSCommand extends PatrolCommand {
       testServerPort: super.testServerPort,
       fullIsolation: boolArg('full-isolation'),
       clearIOSPermissions: boolArg('clear-permissions'),
+      screenshotOnFailure: config.screenshotOnFailure,
       emitTestManifest:
           optionalBoolArg('emit-test-manifest') ?? config.emitTestManifest,
     );

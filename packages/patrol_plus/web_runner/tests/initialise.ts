@@ -84,12 +84,13 @@ export async function initialise(page: Page) {
       logger.info("Waiting for DDC module loading to complete...")
       await page.waitForFunction(
         () => typeof window.$dartRunMain === "function",
+        undefined,
         { timeout: ddcDetectTimeout },
       )
       detectedDDC = true
 
       // Give DWDS 2s to call $dartRunMain itself (avoids double-init race)
-      await page.waitForFunction(() => !!window.$dartMainExecuted, { timeout: 2000 }).catch(() => {
+      await page.waitForFunction(() => !!window.$dartMainExecuted, undefined, { timeout: 2000 }).catch(() => {
         // DWDS didn't call it within 2s — we need to do it manually
       })
 
@@ -127,6 +128,7 @@ export async function initialise(page: Page) {
 
         return true
       },
+      undefined,
       { timeout: initTimeout },
     )
     const elapsed = ((Date.now() - start) / 1000).toFixed(1)

@@ -6,7 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol_log_plus/patrol_log.dart';
 import 'package:patrol_plus/src/platform/web/patrol_app_service_web.dart';
 import 'package:patrol_plus/src/platform/web/upload_file_data.dart';
-import 'package:patrol_plus/src/platform/web/web_automator.dart' as web_automator;
+import 'package:patrol_plus/src/platform/web/web_automator.dart'
+    as web_automator;
 import 'package:patrol_plus/src/platform/web/web_automator_config.dart';
 import 'package:patrol_plus/src/platform/web/web_selector.dart';
 
@@ -378,5 +379,15 @@ class WebAutomator implements web_automator.WebAutomator {
       patrolLog: _patrolLog,
     );
     return result as String;
+  }
+
+  @override
+  Future<void> takeNativeScreenshot(String tag) async {
+    await callPlaywright(
+      'takeNativeScreenshot',
+      {'tag': tag},
+      logger: _config.logger,
+      patrolLog: _patrolLog,
+    );
   }
 }

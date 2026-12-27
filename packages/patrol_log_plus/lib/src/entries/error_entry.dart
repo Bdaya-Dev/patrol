@@ -1,4 +1,3 @@
-// Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 part of 'entry.dart';
 
 @JsonSerializable()
@@ -23,5 +22,5 @@ class ErrorEntry extends Entry {
   String toString() => 'ErrorEntry(${toJson()})';
 
   @override
-  List<Object?> get props => [message, timestamp, type];
+  List<Object?> get props => [message, ...super.props];
 }

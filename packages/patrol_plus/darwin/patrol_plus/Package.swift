@@ -31,7 +31,13 @@ let package = Package(
     .macOS("10.14"),
   ],
   products: [
-    .library(name: "patrol_plus", targets: ["patrol_plus"])
+    // Flutter's generated FlutterGeneratedPluginSwiftPackage depends on each
+    // plugin's product by the package name with underscores turned into
+    // hyphens, so it needs "patrol-plus". "patrol_plus" stays for Xcode
+    // projects that link the product directly (e.g. a RunnerUITests target).
+    // Both products point at the same target.
+    .library(name: "patrol-plus", targets: ["patrol_plus"]),
+    .library(name: "patrol_plus", targets: ["patrol_plus"]),
   ],
   dependencies: [
     // TODO: Add this when Patrol targets Flutter 3.41.0 or higher
@@ -67,6 +73,7 @@ let package = Package(
         .process("Resources/fr.lproj"),
         .process("Resources/pl.lproj"),
         .process("Resources/ja.lproj"),
+        .process("Resources/ko.lproj"),
       ],
       swiftSettings: patrolImplSwiftSettings,
       linkerSettings: patrolImplLinkerSettings

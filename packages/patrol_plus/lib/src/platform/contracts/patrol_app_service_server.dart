@@ -1,3 +1,4 @@
+// Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 //
 //  Generated code. Do not modify.
 //  source: schema.dart
@@ -7,9 +8,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:patrol_plus/src/platform/contracts/contracts.dart';
 import 'package:shelf/shelf.dart';
-
-import 'contracts.dart';
 
 abstract class PatrolAppServiceServer {
   FutureOr<Response> handle(Request request) async {

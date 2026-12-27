@@ -18,6 +18,7 @@ import { initialise } from "./initialise"
 import { logger } from "./logger"
 import { PageManager } from "./pageManager"
 import { exposePatrolPlatformHandler } from "./patrolPlatformHandler"
+import { DEFAULT_REDACT_COLOR, installSensitiveRedaction, parseRedactSelectors } from "./sensitiveRedaction"
 import { resolveSourceMaps } from "./sourceMapResolver"
 import { PatrolTestEntry } from "./types"
 import { appendZeroFillLcov } from "./zeroFillLcov"
@@ -25,12 +26,9 @@ import { appendZeroFillLcov } from "./zeroFillLcov"
 /**
  * Loads the full list of discovered patrol tests.
  *
- * Prefers the file persisted by globalSetup (tests/setup.ts), because it crosses
- * the main->worker process boundary reliably. Playwright forks worker child
- * processes that do NOT observe the `process.env.PATROL_TESTS` mutation made by
- * globalSetup in the main process, so reading the env alone made a worker
- * occasionally see an empty list and run 0 tests. Falls back to PATROL_TESTS for
- * back-compat (e.g. callers that set it directly without a discovery file).
+ * Prefers the file persisted by globalSetup (tests/setup.ts). Falls back to
+ * PATROL_TESTS for back-compat (e.g. callers that set it directly without a
+ * discovery file).
  */
 function loadDiscoveredTests(): PatrolTestEntry[] {
   const testsFile = path.resolve(process.cwd(), ".patrol_tests.json")
@@ -113,6 +111,17 @@ const errorGateConfig = {
 // Test-scoped expected errors (--web-error-expect / PATROL_WEB_ERROR_EXPECT):
 // test + endpoint + status, applied at teardown to the running test only.
 const expectedWebErrors = parseExpectedErrors(process.env.PATROL_WEB_ERROR_EXPECT)
+
+// Artifact secret redaction. On by default — PATROL_WEB_REDACT_ARTIFACTS is
+// always emitted as an explicit "true"/"false", same reasoning as the
+// error-gate flag above. Parsed once at module load, same fail-fast posture
+// as the error-gate allowlist: a malformed --web-redact-selector must break
+// the run loudly, not silently redact fewer elements than asked.
+const redactConfig = {
+  enabled: process.env.PATROL_WEB_REDACT_ARTIFACTS !== "false",
+  selectors: parseRedactSelectors(process.env.PATROL_WEB_REDACT_SELECTORS),
+  maskColor: process.env.PATROL_WEB_REDACT_COLOR || DEFAULT_REDACT_COLOR,
+}
 
 // Auto-enable CanvasKit semantics before every test body runs. On by default
 // — PATROL_WEB_AUTO_SEMANTICS is always emitted as an explicit "true"/"false"
@@ -228,6 +237,16 @@ async function setupPage(page: Page, canvasKitSemanticsCache: CanvasKitSemantics
   if (cachedSession) {
     logger.info("Auth flow: restoring cached session from %s (skipping login)", authStateFile)
     await restoreCachedSession(page, cachedSession)
+  }
+
+  // Registered BEFORE navigation (addInitScript re-runs on every
+  // navigation/reload, but must be registered at least once before the
+  // first page.goto below for that first load to be covered too).
+  if (redactConfig.enabled) {
+    await installSensitiveRedaction(page, {
+      selectors: redactConfig.selectors,
+      maskColor: redactConfig.maskColor,
+    })
   }
 
   await page.addInitScript(() => {
@@ -399,6 +418,15 @@ export const patrolTest = base.extend<
       const context = cdpBrowser.contexts()[0]
       page = context.pages()[0] ?? (await context.newPage())
 
+      // The attached Chrome already shows the app, so the overlay is put on
+      // this page right away as well as on the pages it opens later.
+      if (redactConfig.enabled) {
+        await installSensitiveRedaction(page, {
+          selectors: redactConfig.selectors,
+          maskColor: redactConfig.maskColor,
+        })
+      }
+
       const pageManager = await attachPageManager(context, page)
 
       page.on("console", message => {
@@ -497,7 +525,7 @@ if (tests.length === 0 && allTests.length > 0) {
     patrolTest(name, { tag: tags }, async ({ page }) => {
       patrolTest.skip(skip)
 
-      await page.waitForFunction(() => window.__patrol__runTest, {
+      await page.waitForFunction(() => window.__patrol__runTest, undefined, {
         timeout: 300000,
       })
 

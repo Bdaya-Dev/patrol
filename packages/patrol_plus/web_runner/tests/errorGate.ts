@@ -162,7 +162,12 @@ export function attachErrorGate(page: Page, config: ErrorGateConfig): ErrorGateH
  * throw fails that test (see the `page` fixture teardown in test.spec.ts).
  */
 export function assertNoViolations(violations: ErrorViolation[]): void {
-  assertNoViolationsImpl(violations)
+  if (violations.length === 0) return
+  const summary = violations.map(v => `  - ${v.kind}: ${v.detail}`).join("\n")
+  throw new Error(
+    `Web error gate: ${violations.length} unexpected browser error(s) detected:\n${summary}\n` +
+      "Allowlist expected errors via --web-error-allow / PATROL_WEB_ERROR_ALLOW.",
+  )
 }
 
 /**
@@ -244,13 +249,4 @@ export function removeExpected(
     if (j !== -1) consumed[j] = true
   })
   return violations.filter((_, i) => !consumed[i])
-}
-
-function assertNoViolationsImpl(violations: ErrorViolation[]): void {
-  if (violations.length === 0) return
-  const summary = violations.map(v => `  - ${v.kind}: ${v.detail}`).join("\n")
-  throw new Error(
-    `Web error gate: ${violations.length} unexpected browser error(s) detected:\n${summary}\n` +
-      "Allowlist expected errors via --web-error-allow / PATROL_WEB_ERROR_ALLOW.",
-  )
 }

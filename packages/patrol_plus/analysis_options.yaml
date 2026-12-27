@@ -1,9 +1,10 @@
 # Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 include: package:leancode_lint/analysis_options_package.yaml
 
+plugins:
+  leancode_lint: ^28.0.0
+
 analyzer:
-  plugins:
-    - custom_lint
   exclude:
     - lib/**/*.g.dart
     - build/**

@@ -144,6 +144,8 @@ export function appendZeroFillLcov(projectRoot: string, lcovPath: string, packag
     return
   }
 
+  // The reporter creates its output directory only when it has data.
+  fs.mkdirSync(path.dirname(lcovPath), { recursive: true })
   fs.appendFileSync(lcovPath, "\n" + stanzas.join("\n") + "\n")
   logger.info("Zero-fill: appended %d uncovered Dart file(s) to %s", stanzas.length, lcovPath)
 }

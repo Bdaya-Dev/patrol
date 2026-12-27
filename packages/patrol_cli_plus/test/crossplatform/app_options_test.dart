@@ -1,4 +1,6 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
+import 'dart:convert' show base64Decode, utf8;
+
 import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
 import 'package:patrol_cli_plus/src/devices.dart';
 import 'package:patrol_cli_plus/src/ios/ios_test_backend.dart';
@@ -25,6 +27,7 @@ void main() {
     test('runs only the explorer test and forwards the dart-defines', () {
       final invocation = flutterOptions.toFlutterTestDiscoveryInvocation(
         manifestOutputPath: '/tmp/manifest.json',
+        targetPlatform: TargetPlatform.iOS,
       );
 
       expect(
@@ -42,9 +45,34 @@ void main() {
           'PATROL_TEST_DISCOVERY=true',
           '--dart-define',
           'PATROL_MANIFEST_OUTPUT=/tmp/manifest.json',
+          // The run happens on the host, so the bundle is told which platform
+          // it's discovering for (this backs `patrolTargetPlatform`).
+          '--dart-define',
+          'PATROL_TEST_DISCOVERY_PLATFORM=ios',
           '--dart-define',
           'TARGET_ENV=staging',
         ]),
+      );
+    });
+
+    test('reports the platform each backend builds for', () {
+      String platformDefine(TargetPlatform targetPlatform) {
+        final invocation = flutterOptions.toFlutterTestDiscoveryInvocation(
+          manifestOutputPath: '/tmp/manifest.json',
+          targetPlatform: targetPlatform,
+        );
+        return invocation.firstWhere(
+          (arg) => arg.startsWith('PATROL_TEST_DISCOVERY_PLATFORM='),
+        );
+      }
+
+      expect(
+        platformDefine(TargetPlatform.android),
+        'PATROL_TEST_DISCOVERY_PLATFORM=android',
+      );
+      expect(
+        platformDefine(TargetPlatform.macOS),
+        'PATROL_TEST_DISCOVERY_PLATFORM=macos',
       );
     });
   });
@@ -124,6 +152,48 @@ void main() {
       });
     });
 
+    test('appends the androidTestUtil export when requested', () {
+      const flutterOpts = FlutterAppOptions(
+        command: flutterCommand,
+        target: '/app/patrol_test/app_test.dart',
+        buildMode: BuildMode.debug,
+        flavor: null,
+        buildName: null,
+        buildNumber: null,
+        dartDefines: {},
+        dartDefineFromFilePaths: [],
+      );
+      options = const AndroidAppOptions(
+        flutter: flutterOpts,
+        appServerPort: 1,
+        testServerPort: 2,
+        uninstall: true,
+      );
+
+      final invocation = options.toGradleAssembleTestInvocation(
+        isWindows: false,
+        testUtilExport: (
+          initScript: '/app/build/patrol/export.gradle',
+          outputDir: '/app/build/patrol/android_test_util',
+        ),
+      );
+      expect(
+        invocation,
+        equals([
+          './gradlew',
+          ':app:assembleDebugAndroidTest',
+          '-Ptarget=/app/patrol_test/app_test.dart',
+          '-Papp-server-port=1',
+          '-Ptest-server-port=2',
+          '-Ppatrol-enabled=true',
+          ':app:patrolExportAndroidTestUtil',
+          '--init-script',
+          '/app/build/patrol/export.gradle',
+          '-Ppatrol-test-util-dir=/app/build/patrol/android_test_util',
+        ]),
+      );
+    });
+
     group('correctly encodes customized invocation', () {
       const dartDefines = {
         'EMAIL': 'user@example.com',
@@ -158,11 +228,25 @@ void main() {
             r'.\gradlew.bat',
             ':app:assembleDevReleaseAndroidTest',
             r'-Ptarget=C:\Users\john\app\patrol_test\app_test.dart',
-            '-Pdart-defines=RU1BSUw9dXNlckBleGFtcGxlLmNvbQ==,UEFTU1dPUkQ9bnk0bmNhdA==,Zm9vPWJhcg==',
             '-Papp-server-port=1',
             '-Ptest-server-port=2',
             '-Ppatrol-enabled=true',
           ]),
+        );
+        // SECURITY: dart-defines must never appear on this process's own
+        // argv (readable via `ps`/Task Manager) -- see
+        // toGradleDartDefinesEnvironment's doc comment. The value still
+        // reaches Gradle, via the environment the caller must merge in.
+        expect(
+          invocation.any((arg) => arg.startsWith('-Pdart-defines=')),
+          isFalse,
+        );
+        expect(
+          options.toGradleDartDefinesEnvironment(),
+          equals({
+            dartDefinesGradleEnvVar:
+                'RU1BSUw9dXNlckBleGFtcGxlLmNvbQ==,UEFTU1dPUkQ9bnk0bmNhdA==,Zm9vPWJhcg==',
+          }),
         );
       });
 
@@ -193,11 +277,21 @@ void main() {
             './gradlew',
             ':app:assembleDevDebugAndroidTest',
             '-Ptarget=/Users/john/app/patrol_test/app_test.dart',
-            '-Pdart-defines=RU1BSUw9dXNlckBleGFtcGxlLmNvbQ==,UEFTU1dPUkQ9bnk0bmNhdA==,Zm9vPWJhcg==',
             '-Papp-server-port=1',
             '-Ptest-server-port=2',
             '-Ppatrol-enabled=true',
           ]),
+        );
+        expect(
+          invocation.any((arg) => arg.startsWith('-Pdart-defines=')),
+          isFalse,
+        );
+        expect(
+          options.toGradleDartDefinesEnvironment(),
+          equals({
+            dartDefinesGradleEnvVar:
+                'RU1BSUw9dXNlckBleGFtcGxlLmNvbQ==,UEFTU1dPUkQ9bnk0bmNhdA==,Zm9vPWJhcg==',
+          }),
         );
       });
 
@@ -228,12 +322,263 @@ void main() {
             './gradlew',
             ':app:connectedDevDebugAndroidTest',
             '-Ptarget=/Users/john/app/patrol_test/app_test.dart',
-            '-Pdart-defines=RU1BSUw9dXNlckBleGFtcGxlLmNvbQ==,UEFTU1dPUkQ9bnk0bmNhdA==,Zm9vPWJhcg==',
             '-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true',
             '-Papp-server-port=1',
             '-Ptest-server-port=2',
             '-Ppatrol-enabled=true',
           ]),
+        );
+        expect(
+          invocation.any((arg) => arg.startsWith('-Pdart-defines=')),
+          isFalse,
+        );
+        expect(
+          options.toGradleDartDefinesEnvironment(),
+          equals({
+            dartDefinesGradleEnvVar:
+                'RU1BSUw9dXNlckBleGFtcGxlLmNvbQ==,UEFTU1dPUkQ9bnk0bmNhdA==,Zm9vPWJhcg==',
+          }),
+        );
+      });
+
+      test('extraDartDefinesFromFile (the --dart-define-from-file content) is '
+          'folded into the environment, never into argv', () {
+        const flutterOpts = FlutterAppOptions(
+          command: flutterCommand,
+          target: '/Users/john/app/patrol_test/app_test.dart',
+          buildMode: BuildMode.debug,
+          flavor: null,
+          buildName: null,
+          buildNumber: null,
+          dartDefines: {'PATROL_WAIT': '0'},
+          dartDefineFromFilePaths: ['defines.json'],
+        );
+        options = const AndroidAppOptions(
+          flutter: flutterOpts,
+          appServerPort: 1,
+          testServerPort: 2,
+          uninstall: false,
+          extraDartDefinesFromFile: {'FILE_KEY': 'file_value'},
+        );
+
+        final invocation = options.toGradleAssembleTestInvocation(
+          isWindows: false,
+        );
+
+        // Reproduces the reviewer's own probe on PR #67 (NEEDS-CHANGES at
+        // 552768a): before this fix, neither the file's path nor its
+        // values reached any Gradle invocation -- Gradle's only define
+        // channel (`-Pdart-defines`) was built from flutter.dartDefines
+        // alone, which never included extraDartDefinesFromFile.
+        expect(
+          invocation.any((arg) => arg.startsWith('-Pdart-defines=')),
+          isFalse,
+        );
+        final env = options.toGradleDartDefinesEnvironment();
+        final decoded = env[dartDefinesGradleEnvVar]!
+            .split(',')
+            .map(base64Decode)
+            .map(utf8.decode)
+            .toList();
+        expect(decoded, containsAll(['PATROL_WAIT=0', 'FILE_KEY=file_value']));
+      });
+
+      test('a --dart-define/internal key wins over a file entry with the same '
+          "key, matching Flutter's own --dart-define-from-file precedence", () {
+        // Reproduces the reviewer's exact probe on PR #67 (NEEDS-CHANGES at
+        // 182aa42): a file entry must NOT override a same-keyed CLI/internal
+        // define -- Flutter's own flutter_command.dart documents "Entries
+        // from '--dart-define' with identical keys take precedence over
+        // entries from these files", so Android must behave the same way as
+        // every other platform.
+        const flutterOpts = FlutterAppOptions(
+          command: flutterCommand,
+          target: '/Users/john/app/patrol_test/app_test.dart',
+          buildMode: BuildMode.debug,
+          flavor: null,
+          buildName: null,
+          buildNumber: null,
+          dartDefines: {
+            'API_URL': 'from-cli',
+            'PATROL_APP_PACKAGE_NAME': 'com.example.app',
+          },
+          dartDefineFromFilePaths: ['defines.json'],
+        );
+        options = const AndroidAppOptions(
+          flutter: flutterOpts,
+          appServerPort: 1,
+          testServerPort: 2,
+          uninstall: false,
+          extraDartDefinesFromFile: {
+            'API_URL': 'from-file',
+            'PATROL_APP_PACKAGE_NAME': 'oops',
+          },
+        );
+
+        final env = options.toGradleDartDefinesEnvironment();
+        final decoded = env[dartDefinesGradleEnvVar]!
+            .split(',')
+            .map(base64Decode)
+            .map(utf8.decode)
+            .toList();
+        expect(
+          decoded,
+          containsAll([
+            'API_URL=from-cli',
+            'PATROL_APP_PACKAGE_NAME=com.example.app',
+          ]),
+        );
+        expect(decoded, isNot(contains('API_URL=from-file')));
+        expect(decoded, isNot(contains('PATROL_APP_PACKAGE_NAME=oops')));
+      });
+
+      test('toGradleDartDefinesEnvironment never returns a key with an invalid '
+          'shell/environment-variable identifier name', () {
+        // Cheap unit guard the reviewer suggested on PR #67's round-2
+        // review: ORG_GRADLE_PROJECT_dart-defines broke on dash precisely
+        // because its name wasn't a valid identifier. Assert the property
+        // holds for every key this method can ever emit, not just today's
+        // single dartDefinesGradleEnvVar literal.
+        const flutterOpts = FlutterAppOptions(
+          command: flutterCommand,
+          target: '/Users/john/app/patrol_test/app_test.dart',
+          buildMode: BuildMode.debug,
+          flavor: null,
+          buildName: null,
+          buildNumber: null,
+          dartDefines: {'PATROL_WAIT': '0'},
+          dartDefineFromFilePaths: [],
+        );
+        options = const AndroidAppOptions(
+          flutter: flutterOpts,
+          appServerPort: 1,
+          testServerPort: 2,
+          uninstall: false,
+        );
+
+        final env = options.toGradleDartDefinesEnvironment();
+        final validIdentifier = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
+        expect(env.keys, isNotEmpty);
+        for (final key in env.keys) {
+          expect(
+            validIdentifier.hasMatch(key),
+            isTrue,
+            reason: '"$key" is not a valid shell identifier',
+          );
+        }
+      });
+
+      test(
+        'toGradleAssembleInvocation/toGradleAssembleTestInvocation/'
+        'toGradleConnectedTestInvocation add --init-script when given a path',
+        () {
+          const flutterOpts = FlutterAppOptions(
+            command: flutterCommand,
+            target: '/Users/john/app/patrol_test/app_test.dart',
+            buildMode: BuildMode.debug,
+            flavor: null,
+            buildName: null,
+            buildNumber: null,
+            dartDefines: {},
+            dartDefineFromFilePaths: [],
+          );
+          options = const AndroidAppOptions(
+            flutter: flutterOpts,
+            appServerPort: 1,
+            testServerPort: 2,
+            uninstall: false,
+          );
+
+          const path = '/tmp/patrol_dart_defines.init.gradle';
+
+          expect(
+            options.toGradleAssembleInvocation(
+              isWindows: false,
+              dartDefinesGradleInitScriptPath: path,
+            ),
+            containsAllInOrder(['--init-script', path]),
+          );
+          expect(
+            options.toGradleAssembleTestInvocation(
+              isWindows: false,
+              dartDefinesGradleInitScriptPath: path,
+            ),
+            containsAllInOrder(['--init-script', path]),
+          );
+          expect(
+            options.toGradleConnectedTestInvocation(
+              isWindows: false,
+              dartDefinesGradleInitScriptPath: path,
+            ),
+            containsAllInOrder(['--init-script', path]),
+          );
+
+          // null (the default -- nothing to deliver) adds nothing.
+          expect(
+            options.toGradleAssembleInvocation(isWindows: false),
+            isNot(contains('--init-script')),
+          );
+        },
+      );
+
+      // A build with dart-defines and emit_test_manifest passes two init
+      // scripts to the same assembleAndroidTest call. Gradle needs each one
+      // after its own --init-script.
+      test('toGradleAssembleTestInvocation passes both init scripts', () {
+        const flutterOpts = FlutterAppOptions(
+          command: flutterCommand,
+          target: '/Users/john/app/patrol_test/app_test.dart',
+          buildMode: BuildMode.debug,
+          flavor: null,
+          buildName: null,
+          buildNumber: null,
+          dartDefines: {'KEY': 'value'},
+          dartDefineFromFilePaths: [],
+        );
+        options = const AndroidAppOptions(
+          flutter: flutterOpts,
+          appServerPort: 1,
+          testServerPort: 2,
+          uninstall: false,
+        );
+
+        final invocation = options.toGradleAssembleTestInvocation(
+          isWindows: false,
+          dartDefinesGradleInitScriptPath: '/tmp/dart_defines.init.gradle',
+          testUtilExport: (
+            initScript: '/app/build/patrol/export_android_test_util.gradle',
+            outputDir: '/app/build/patrol/android_test_util',
+          ),
+        );
+
+        expect(
+          invocation,
+          containsAllInOrder([
+            '--init-script',
+            '/tmp/dart_defines.init.gradle',
+          ]),
+        );
+        expect(
+          invocation,
+          containsAllInOrder([
+            '--init-script',
+            '/app/build/patrol/export_android_test_util.gradle',
+          ]),
+        );
+        expect(invocation.where((arg) => arg == '--init-script'), hasLength(2));
+        // Each script directly after its own --init-script.
+        for (final script in [
+          '/tmp/dart_defines.init.gradle',
+          '/app/build/patrol/export_android_test_util.gradle',
+        ]) {
+          expect(invocation[invocation.indexOf(script) - 1], '--init-script');
+        }
+        expect(
+          invocation,
+          contains(
+            '-P${AndroidAppOptions.androidTestUtilDirProperty}='
+            '/app/build/patrol/android_test_util',
+          ),
         );
       });
     });
@@ -301,7 +646,7 @@ void main() {
               ...['-derivedDataPath', '../build/ios_integ'],
               r'OTHER_SWIFT_FLAGS=$(inherited) -D PATROL_ENABLED',
               r'OTHER_LDFLAGS=$(inherited) -weak_framework XCTest -F$(PLATFORM_DIR)/Developer/Library/Frameworks -L$(PLATFORM_DIR)/Developer/usr/lib',
-              r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=0 -D CLEAR_PERMISSIONS=0',
+              r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=0 -D CLEAR_PERMISSIONS=0 -D PATROL_SCREENSHOT_ON_FAILURE=0',
             ]),
           );
         });
@@ -388,7 +733,7 @@ void main() {
               ...['-derivedDataPath', '../build/ios_integ'],
               r'OTHER_SWIFT_FLAGS=$(inherited) -D PATROL_ENABLED',
               r'OTHER_LDFLAGS=$(inherited) -weak_framework XCTest -F$(PLATFORM_DIR)/Developer/Library/Frameworks -L$(PLATFORM_DIR)/Developer/usr/lib',
-              r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=0 -D CLEAR_PERMISSIONS=0',
+              r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=0 -D CLEAR_PERMISSIONS=0 -D PATROL_SCREENSHOT_ON_FAILURE=0',
             ]),
           );
         });
@@ -444,6 +789,7 @@ void main() {
           testServerPort: 8081,
           appServerPort: 8082,
           fullIsolation: true,
+          screenshotOnFailure: true,
         );
       });
 
@@ -484,7 +830,7 @@ void main() {
             ...['-derivedDataPath', '../build/ios_integ'],
             r'OTHER_SWIFT_FLAGS=$(inherited) -D PATROL_ENABLED',
             r'OTHER_LDFLAGS=$(inherited) -weak_framework XCTest -F$(PLATFORM_DIR)/Developer/Library/Frameworks -L$(PLATFORM_DIR)/Developer/usr/lib',
-            r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=1 -D CLEAR_PERMISSIONS=0',
+            r'OTHER_CFLAGS=$(inherited) -D FULL_ISOLATION=1 -D CLEAR_PERMISSIONS=0 -D PATROL_SCREENSHOT_ON_FAILURE=1',
           ]),
         );
       });
@@ -614,7 +960,7 @@ void main() {
           iosSimulatorDevice,
           xcTestRunPath: 'some.xctestrun',
           resultBundlePath: '',
-          onlyTesting: ['testA', 'testB'],
+          onlyTesting: ['RunnerUITests/testA', 'RunnerUITests/testB'],
         );
 
         expect(
@@ -630,6 +976,49 @@ void main() {
           ]),
         );
       });
+    });
+
+    const realDevice = Device(
+      name: 'iPhone',
+      id: iosDeviceId,
+      targetPlatform: TargetPlatform.iOS,
+      real: true,
+    );
+
+    test('one -only-testing per selector, target-prefixed', () {
+      final invocation = options.testWithoutBuildingInvocation(
+        realDevice,
+        xcTestRunPath: 'run.xctestrun',
+        resultBundlePath: '',
+        onlyTesting: [
+          'PatrolGeneratedTests_example_test',
+          'PatrolGeneratedTests_app_test/test_taps',
+        ],
+        staticRunner: true,
+      );
+
+      expect(
+        invocation,
+        containsAllInOrder(<String>[
+          '-only-testing',
+          'RunnerUITests/PatrolGeneratedTests_example_test',
+          '-only-testing',
+          'RunnerUITests/PatrolGeneratedTests_app_test/test_taps',
+        ]),
+      );
+      // The base class holds no tests, so it must not be selected.
+      expect(invocation, isNot(contains('RunnerUITests/RunnerUITests')));
+    });
+
+    test('static runner with nothing selected leaves the run unrestricted', () {
+      final invocation = options.testWithoutBuildingInvocation(
+        realDevice,
+        xcTestRunPath: 'run.xctestrun',
+        resultBundlePath: '',
+        staticRunner: true,
+      );
+
+      expect(invocation, isNot(contains('-only-testing')));
     });
   });
 
@@ -1001,6 +1390,45 @@ void main() {
       });
     });
 
+    group(
+      'carries the artifact redaction config for the Playwright runner',
+      () {
+        const flutterOpts = FlutterAppOptions(
+          command: flutterCommand,
+          target: 'patrol_test/app_test.dart',
+          buildMode: BuildMode.profile,
+          flavor: null,
+          buildName: null,
+          buildNumber: null,
+          dartDefines: {},
+          dartDefineFromFilePaths: [],
+        );
+
+        test('redactArtifacts defaults to true; redactSelectors/redactColor '
+            'default to null (on by default, with the built-in password '
+            'selector only)', () {
+          options = const WebAppOptions(flutter: flutterOpts);
+          expect(options.redactArtifacts, isTrue);
+          expect(options.redactSelectors, isNull);
+          expect(options.redactColor, isNull);
+        });
+
+        test('redactArtifacts / redactSelectors / redactColor are carried '
+            'through (from --no-web-redact-artifacts / --web-redact-selector / '
+            '--web-redact-color)', () {
+          options = const WebAppOptions(
+            flutter: flutterOpts,
+            redactArtifacts: false,
+            redactSelectors: '["[data-sensitive]"]',
+            redactColor: '#000000',
+          );
+          expect(options.redactArtifacts, isFalse);
+          expect(options.redactSelectors, '["[data-sensitive]"]');
+          expect(options.redactColor, '#000000');
+        });
+      },
+    );
+
     group('carries the auto-semantics config for the Playwright runner', () {
       const flutterOpts = FlutterAppOptions(
         command: flutterCommand,
@@ -1162,6 +1590,7 @@ void main() {
           options.toEnvironmentVariables(),
           equals({
             'PATROL_WEB_ERROR_DETECTION': 'false',
+            'PATROL_WEB_REDACT_ARTIFACTS': 'true',
             'PATROL_WEB_AUTO_SEMANTICS': 'true',
           }),
         );
@@ -1182,6 +1611,7 @@ void main() {
             'PATROL_WEB_HEADLESS': 'true',
             'PATROL_WEB_CHANNEL': 'chrome',
             'PATROL_WEB_ERROR_DETECTION': 'false',
+            'PATROL_WEB_REDACT_ARTIFACTS': 'true',
             'PATROL_WEB_AUTO_SEMANTICS': 'true',
           }),
         );
@@ -1216,6 +1646,7 @@ void main() {
           browserTimeout: 5000,
           tracesDir: '/tmp/traces',
           bypassCsp: true,
+          storagePartitioning: true,
           ignoreHttpsErrors: true,
           offline: false,
           httpCredentials: '{"username":"user","password":"pass"}',
@@ -1230,6 +1661,9 @@ void main() {
           errorDetection: true,
           errorAllow: 'is unimplemented,UNIMPLEMENTED',
           errorExpect: '[{"test":"(1)","endpoint":"x","status":404}]',
+          redactArtifacts: false,
+          redactSelectors: '["[data-sensitive]"]',
+          redactColor: '#000000',
           autoSemantics: false,
           authFlow: '{"loginUrlPattern":"https://idp.example"}',
           authStateFile: '.patrol_auth_state.json',
@@ -1267,6 +1701,7 @@ void main() {
             'PATROL_WEB_BROWSER_TIMEOUT': '5000',
             'PATROL_WEB_TRACES_DIR': '/tmp/traces',
             'PATROL_WEB_BYPASS_CSP': 'true',
+            'PATROL_WEB_STORAGE_PARTITIONING': 'true',
             'PATROL_WEB_IGNORE_HTTPS_ERRORS': 'true',
             'PATROL_WEB_OFFLINE': 'false',
             'PATROL_WEB_HTTP_CREDENTIALS':
@@ -1283,6 +1718,9 @@ void main() {
             'PATROL_WEB_ERROR_ALLOW': 'is unimplemented,UNIMPLEMENTED',
             'PATROL_WEB_ERROR_EXPECT':
                 '[{"test":"(1)","endpoint":"x","status":404}]',
+            'PATROL_WEB_REDACT_ARTIFACTS': 'false',
+            'PATROL_WEB_REDACT_SELECTORS': '["[data-sensitive]"]',
+            'PATROL_WEB_REDACT_COLOR': '#000000',
             'PATROL_WEB_AUTO_SEMANTICS': 'false',
             'PATROL_WEB_AUTH_FLOW': '{"loginUrlPattern":"https://idp.example"}',
             'PATROL_WEB_AUTH_STATE_FILE': '.patrol_auth_state.json',

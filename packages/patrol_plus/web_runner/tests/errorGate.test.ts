@@ -68,7 +68,10 @@ function attach(page: FakePage, config: ErrorGateConfig) {
 // ---- parseAllowList -------------------------------------------------------
 
 test("parseAllowList: trims entries and drops empties", () => {
-  assert.deepEqual(parseAllowList(" is unimplemented , UNIMPLEMENTED ,,"), ["is unimplemented", "UNIMPLEMENTED"])
+  assert.deepEqual(parseAllowList(" is unimplemented , UNIMPLEMENTED ,,"), [
+    "is unimplemented",
+    "UNIMPLEMENTED",
+  ])
 })
 
 test("parseAllowList: undefined/empty yields an empty list", () => {
@@ -231,7 +234,10 @@ test("attachErrorGate: an allowlisted error is dropped instead of recorded", () 
   const page = new FakePage()
   const gate = attach(page, { enabled: true, allowlist: ["is unimplemented"] })
 
-  page.emit("console", fakeConsoleMessage("log", "[SEVERE][x] : Service is unimplemented right now"))
+  page.emit(
+    "console",
+    fakeConsoleMessage("log", "[SEVERE][x] : Service is unimplemented right now"),
+  )
 
   assert.deepEqual(gate.violations, [])
 })
@@ -379,4 +385,17 @@ test("parseExpectedErrors: rejects malformed entries", () => {
   assert.throws(() => parseExpectedErrors('[{"test":"a","endpoint":"","status":404}]'))
   assert.throws(() => parseExpectedErrors('[{"test":"a","endpoint":"x","status":200}]'))
   assert.throws(() => parseExpectedErrors('[{"test":"a","endpoint":"x"}]'))
+})
+
+test("removeExpected: works on what the allow list lets through", () => {
+  const page = new FakePage()
+  const gate = attach(page, { enabled: true, allowlist: ["is unimplemented"] })
+  page.emit("console", fakeConsoleMessage("log", "[SEVERE][x] : Service is unimplemented right now"))
+  page.emit("console", fakeConsoleMessage("error", "Failed to load resource: the server responded with a status of 404 ()"))
+  page.emit("console", fakeConsoleMessage("error", "boom"))
+  const violations = [resp(404, DL), ...gate.violations]
+
+  const left = removeExpected(violations, scoped, ["download a file (357)"])
+
+  assert.deepEqual(left, [{ kind: "console(console.error)", detail: "boom" }])
 })
