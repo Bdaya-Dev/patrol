@@ -357,6 +357,22 @@ void main() {
           '30 min passed';
       expect(warnings, [expected]);
     });
+
+    test('calls the extension on the isolate that registered it', () async {
+      final calledOn = <String>[];
+      expect(
+        await findCoverageMainIsolateId(
+          source,
+          callCoverageReady: (isolateId) async {
+            calledOn.add(isolateId);
+            return {'mainIsolateId': 'isolates/main'};
+          },
+          warn: warnings.add,
+        ),
+        'isolates/main',
+      );
+      expect(calledOn, ['isolates/1']);
+    });
   });
 }
 
