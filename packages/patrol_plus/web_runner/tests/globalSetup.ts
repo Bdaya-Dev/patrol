@@ -1,6 +1,7 @@
 // Added by Bdaya-Dev — not present in the original LeanCode Patrol source. See NOTICE.md.
 import type { FullConfig } from "@playwright/test"
 import setup from "./setup"
+import { enableStoragePartitioning } from "./storagePartitioning"
 
 /**
  * Dispatches Playwright's single, config-level `globalSetup` hook (it runs
@@ -48,6 +49,8 @@ import setup from "./setup"
  * in smoke mode is free.
  */
 async function globalSetup(config: FullConfig): Promise<void> {
+  // Before anything launches a browser, in smoke mode too.
+  await enableStoragePartitioning(config)
   if (process.env.PATROL_WEB_SMOKE_MODE === "true") {
     return
   }
