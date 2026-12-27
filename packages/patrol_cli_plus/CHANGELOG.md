@@ -6,6 +6,11 @@
   `patrol.test_results/1`), whether the run passed or not, so CI can read the outcome
   without parsing the printed summary. Supported on Android, iOS, web, Linux and Windows;
   not on macOS yet.
+- **FEAT**(patrol_cli_plus): add `--web-storage-partitioning` to `patrol_plus test` (off by
+  default). Playwright turns off Chromium's third-party storage partitioning, so in a web test a
+  cross-site iframe reaches first-party `localStorage` and `BroadcastChannel`, which Chrome
+  does not allow. With the flag the browser behaves like Chrome. Needs a `patrol_plus` that
+  supports it; the command fails otherwise.
 
 ## 6.0.0
 

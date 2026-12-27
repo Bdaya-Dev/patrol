@@ -8,6 +8,8 @@
   and in Playwright, and `⏩` in patrol's own summary, which counts it once (patrol_log_plus closes
   the started test with the skip). The reason given to `markTestSkipped()` is the skip message on
   every platform. A CI gate that fails on unexpected skips will now see these tests.
+- **FEAT**(patrol_plus): the web runner can keep Chromium's third-party storage partitioning on,
+  for `patrol_plus test --web-storage-partitioning`.
 
 ## 6.0.0
 
