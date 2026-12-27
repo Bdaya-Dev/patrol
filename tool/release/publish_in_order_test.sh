@@ -10,8 +10,9 @@
 #   or none, stops the run.
 # - A version pub.dev has but whose package listing doesn't show yet is waited
 #   for and never published again.
-# - Real mode (no --dry-run) runs in a throwaway git repository, and only after
-#   `gh`, `curl` and `sleep` are confirmed to be the stubs.
+# - A pub.dev request that keeps timing out ends in the script's own error.
+# - Nothing runs until `gh`, `curl` and `sleep` are confirmed to be the stubs.
+#   Real mode (no --dry-run) also runs in a throwaway git repository.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -30,6 +31,54 @@ export PATH="$stub_dir:$PATH"
 unset GH_TOKEN GITHUB_TOKEN
 export GH_CONFIG_DIR="$stub_dir/gh-config"
 
+# `curl` plays pub.dev. It answers the version endpoint (`-w '%{http_code}'`)
+# with $CURL_CODE and the package listing with $CURL_LISTING, after $CURL_STALE
+# empty (stale) listings.
+cat > "$stub_dir/curl" <<'STUB'
+#!/usr/bin/env bash
+# A request named in $CURL_HANG (version or listing) gets no answer. With
+# --max-time, curl gives up with exit 28. Without it, the stub answers as if
+# pub.dev had replied after all, so a missing limit fails the test.
+kind=listing
+for arg in "$@"; do [ "$arg" = "-w" ] && kind=version; done
+if [ "${CURL_HANG:-}" = "$kind" ]; then
+  case " $* " in
+    *" --max-time 30 "*)
+      if [ "$kind" = version ]; then printf '000'; fi
+      exit 28
+      ;;
+  esac
+fi
+for arg in "$@"; do
+  if [ "$arg" = "-w" ]; then
+    printf '%s' "$CURL_CODE"
+    [ "$CURL_CODE" = 000 ] && exit 7
+    exit 0
+  fi
+done
+echo >> "$LISTING_CALLS"
+[ "$(wc -l < "$LISTING_CALLS")" -le "${CURL_STALE:-0}" ] && exit 0
+printf '%s' "$CURL_LISTING"
+STUB
+chmod +x "$stub_dir/curl"
+export LISTING_CALLS="$stub_dir/listing_calls"
+
+cat > "$stub_dir/sleep" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >> "$SLEEP_CALLS"
+STUB
+chmod +x "$stub_dir/sleep"
+export SLEEP_CALLS="$stub_dir/sleep_calls"
+
+# The script may only ever reach the stubs. Ask a new bash, as the script gets.
+for cmd in gh curl sleep; do
+  found=$(bash -c "command -v $cmd") || found=""
+  if [ "$found" != "$stub_dir/$cmd" ]; then
+    echo "FAIL: $cmd resolves to '$found', not the stub; not running the script"
+    exit 1
+  fi
+done
+
 failures=0
 for args in "--dryrun" "--dry_run" "-n" "--dry-run extra" "publish"; do
   : > "$GH_CALLS"
@@ -46,26 +95,8 @@ for args in "--dryrun" "--dry_run" "-n" "--dry-run extra" "publish"; do
   fi
 done
 
-# pub.dev lookups: only a 404 means "not published". A stub curl answers the
-# version endpoint (`-w '%{http_code}'`) with $CURL_CODE and the package
-# listing with $CURL_LISTING, after $CURL_STALE empty (stale) listings. All of
-# these run with --dry-run, so none may call gh.
-cat > "$stub_dir/curl" <<'STUB'
-#!/usr/bin/env bash
-for arg in "$@"; do
-  if [ "$arg" = "-w" ]; then
-    printf '%s' "$CURL_CODE"
-    [ "$CURL_CODE" = 000 ] && exit 7
-    exit 0
-  fi
-done
-echo >> "$LISTING_CALLS"
-[ "$(wc -l < "$LISTING_CALLS")" -le "${CURL_STALE:-0}" ] && exit 0
-printf '%s' "$CURL_LISTING"
-STUB
-export LISTING_CALLS="$stub_dir/listing_calls"
-chmod +x "$stub_dir/curl"
-
+# pub.dev lookups: only a 404 means "not published". All of these run with
+# --dry-run, so none may call gh.
 repo="$(cd "$here/../.." && pwd)"
 all_versions=""
 for pubspec in "$repo"/packages/*/pubspec.yaml; do
@@ -108,21 +139,6 @@ fi
 
 # A stale listing, and real mode. These run in a copy of the pubspecs with its
 # own release tags, so they don't depend on the tags of this checkout.
-cat > "$stub_dir/sleep" <<'STUB'
-#!/usr/bin/env bash
-echo "$*" >> "$SLEEP_CALLS"
-STUB
-chmod +x "$stub_dir/sleep"
-export SLEEP_CALLS="$stub_dir/sleep_calls"
-
-# Real mode may only ever reach the stubs. Ask a new bash, as the script gets.
-for cmd in gh curl sleep; do
-  found=$(bash -c "command -v $cmd") || found=""
-  if [ "$found" != "$stub_dir/$cmd" ]; then
-    echo "FAIL: $cmd resolves to '$found', not the stub; not running real mode"
-    exit 1
-  fi
-done
 
 fixture="$stub_dir/repo"
 first_tag=""
@@ -177,5 +193,10 @@ check_publish "stale listing that never catches up: fails without publishing" \
   200 1000 nonzero "still not in pub.dev's package listing" "" 20
 check_publish "HTTP 404 in real mode dispatches publish.yml" \
   404 0 nonzero "Publishing $first_tag" "workflow run publish.yml --ref $first_tag " 0
+
+CURL_HANG=version check_publish "version request that keeps timing out: the script's error" \
+  200 0 nonzero "could not ask pub.dev" "" 0
+CURL_HANG=listing check_publish "listing request that keeps timing out: the script's error" \
+  200 0 nonzero "could not ask pub.dev" "" 0
 
 [ "$failures" -eq 0 ]

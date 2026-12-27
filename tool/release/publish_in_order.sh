@@ -64,14 +64,14 @@ done
 # listing doesn't have it yet. Only 1 may lead to a publish.
 on_pub_dev() {
   local name="$1" version="$2" code listing
-  code=$(curl -s --retry 3 --retry-delay 5 -o /dev/null -w '%{http_code}' \
+  code=$(curl -s --max-time 30 --retry 3 --retry-delay 5 -o /dev/null -w '%{http_code}' \
     "https://pub.dev/api/packages/${name}/versions/${version}") || code=000
   case "$code" in
     200) ;;
     404) return 1 ;;
     *) return 2 ;;
   esac
-  listing=$(curl -fs --retry 3 --retry-delay 5 "https://pub.dev/api/packages/${name}") || return 2
+  listing=$(curl -fs --max-time 30 --retry 3 --retry-delay 5 "https://pub.dev/api/packages/${name}") || return 2
   grep -qF "\"version\":\"${version}\"" <<<"$listing" || return 3
 }
 
