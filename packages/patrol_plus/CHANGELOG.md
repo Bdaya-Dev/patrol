@@ -1,9 +1,16 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
-- **FEAT**(patrol_plus): the web runner can ignore errors a single test expects
-  (`--web-error-expect`).
-- **FEAT**(patrol_plus): the web runner can keep Chromium's third-party storage partitioning on,
+- **FEAT**(patrol_plus): the web error check can expect an error that one test causes on
+  purpose (`--web-error-expect`): one response status from one endpoint. It does not allow that
+  status from another endpoint or in another test.
+- **FIX**(patrol_plus): a test that skipped itself while it ran, with `markTestSkipped()`, was
+  reported as passed on every platform: package:test counts a skip as passing, and that is what
+  Patrol reported. It is now reported as skipped: XCTSkip on iOS and macOS (the `.xcresult`
+  records it as Skipped), a failed assumption on Android, a skip in the desktop `Results:` line
+  and in Playwright, and `⏩` in patrol's own summary, which counts it once (patrol_log_plus closes
+  the started test with the skip). The reason given to `markTestSkipped()` is the skip message on
+  every platform. A CI gate that fails on unexpected skips will now see these tests.- **FEAT**(patrol_plus): the web runner can keep Chromium's third-party storage partitioning on,
   for `patrol_plus test --web-storage-partitioning`.
 
 ## 6.0.0

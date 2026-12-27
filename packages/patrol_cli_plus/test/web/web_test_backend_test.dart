@@ -59,8 +59,9 @@ void main() {
     });
 
     test('accepts a web_runner that implements it', () {
-      File('${webRunner.path}/tests/storagePartitioning.ts')
-          .createSync(recursive: true);
+      File(
+        '${webRunner.path}/tests/storagePartitioning.ts',
+      ).createSync(recursive: true);
 
       WebTestBackend.checkStoragePartitioningSupport(webRunner.path);
     });
@@ -215,8 +216,12 @@ void main() {
       return dir;
     }
 
-    Future<void> execute() => IOOverrides.runZoned(
-      () => webTestBackend.execute(_options, _webDevice),
+    Future<void> execute({String? resultsJsonPath}) => IOOverrides.runZoned(
+      () => webTestBackend.execute(
+        _options,
+        _webDevice,
+        resultsJsonPath: resultsJsonPath,
+      ),
       getCurrentDirectory: () => projectDir,
     );
 
@@ -281,6 +286,29 @@ void main() {
         ).called(1);
       },
     );
+
+    test('fails when the results JSON cannot be written', () async {
+      when(startPlaywright).thenAnswer((_) async => playwrightProcess);
+      // A directory where the file should go.
+      final execution = execute(resultsJsonPath: projectDir.path);
+      await untilCalled(() => playwrightProcess.exitCode);
+      final failed = expectLater(
+        execution.timeout(const Duration(seconds: 10)),
+        throwsA(
+          isA<ToolExit>().having(
+            (e) => e.message,
+            'message',
+            contains('--results-json'),
+          ),
+        ),
+      );
+
+      playwrightExitCode.complete(0);
+
+      await failed;
+      // The results are still printed.
+      verify(() => logger.info(any(that: contains('Total: ')))).called(1);
+    });
 
     test('kills Playwright when interrupted while it starts', () async {
       final playwrightStarted = Completer<Process>();

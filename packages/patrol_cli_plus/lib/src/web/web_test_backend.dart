@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:collection/collection.dart';
 import 'package:dispose_scope/dispose_scope.dart';
+import 'package:file/local.dart';
 import 'package:meta/meta.dart';
 import 'package:package_config/package_config.dart';
 import 'package:path/path.dart' as p;
@@ -16,6 +17,7 @@ import 'package:patrol_cli_plus/src/coverage/vm_connection_details.dart';
 import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
 import 'package:patrol_cli_plus/src/crossplatform/flutter_tool.dart';
 import 'package:patrol_cli_plus/src/devices.dart';
+import 'package:patrol_cli_plus/src/test_results_json.dart';
 import 'package:patrol_log_plus/patrol_log_reader.dart';
 import 'package:process/process.dart';
 
@@ -456,6 +458,7 @@ class WebTestBackend {
     bool clearTestSteps = false,
     bool coverageEnabled = false,
     String webIsolation = 'context',
+    String? resultsJsonPath,
   }) async {
     // F-URL — deployed-URL smoke mode (--web-base-url). There is no local
     // Flutter app to build or serve: the caller already deployed a site at
@@ -478,6 +481,7 @@ class WebTestBackend {
         webIsolation: webIsolation,
         specFile: playwrightSpecFileFor(options),
         smokeMode: true,
+        resultsJsonPath: resultsJsonPath,
       );
       return;
     }
@@ -519,6 +523,7 @@ class WebTestBackend {
         coverageDir: coverageEnabled
             ? '${Directory.current.path}/coverage'
             : null,
+        resultsJsonPath: resultsJsonPath,
       );
     } catch (_) {
       _throwIfInterrupted();
@@ -920,6 +925,7 @@ class WebTestBackend {
     String? coverageDir,
     String specFile = 'tests/test.spec.ts',
     bool smokeMode = false,
+    String? resultsJsonPath,
   }) async {
     _throwIfInterrupted();
 
@@ -1026,58 +1032,77 @@ class WebTestBackend {
             ..disposedBy(scope);
 
       // Check if process exits unexpectedly
-      playwrightProcess.exitCode.then((exitCode) {
-        if (!completer.isCompleted) {
-          stderrSubscription.cancel();
-          patrolLogReader.stopTimer();
-
-          // #61: prefer Playwright's own ground-truth result over
-          // PATROL_LOG-derived counts for BOTH the printed summary and the
-          // pass/fail decision (decidePlaywrightRun). Falls back to the
-          // PatrolLogReader-only behaviour only if the internal results file
-          // is missing or unreadable (Playwright crashed before any reporter
-          // could flush).
-          final internalResultsPath = '$testReportDir/$internalResultsFilename';
-          final realResult = readPlaywrightRunResult(internalResultsPath);
-          final verdict = decidePlaywrightRun(
-            realResult: realResult,
-            exitCode: exitCode,
-            patrolLogFailedCount: patrolLogReader.failedTestsCount,
-            smokeMode: smokeMode,
-          );
-
-          // TODO: Don't print the summary in develop
-          if (realResult != null) {
-            _logger.info(
-              formatPlaywrightRunSummary(
-                realResult,
+      playwrightProcess.exitCode
+          .then((exitCode) {
+            if (!completer.isCompleted) {
+              stderrSubscription.cancel();
+              patrolLogReader.stopTimer();
+              // #61: prefer Playwright's own ground-truth result over
+              // PATROL_LOG-derived counts for BOTH the printed summary and the
+              // pass/fail decision (decidePlaywrightRun). Falls back to the
+              // PatrolLogReader-only behaviour only if the internal results file
+              // is missing or unreadable (Playwright crashed before any reporter
+              // could flush).
+              final internalResultsPath =
+                  '$testReportDir/$internalResultsFilename';
+              final realResult = readPlaywrightRunResult(internalResultsPath);
+              final verdict = decidePlaywrightRun(
+                realResult: realResult,
                 exitCode: exitCode,
-                reportPath: testReportDir,
-                duration: runStopwatch.elapsed,
-              ),
-            );
-          } else {
-            _logger.detail(
-              'No Playwright results at $internalResultsPath; the summary '
-              'and the outcome come from PATROL_LOG and the exit code.',
-            );
-            // F-URL: smoke mode has no PATROL_LOG entries, so
-            // patrolLogReader.summary would always print a flatly-wrong
-            // "Total: 0 / Successful: 0 / Failed: 0". Playwright's own
-            // list-reporter output (surfaced because showFlutterLogs is
-            // forced on for this mode) is the summary there.
-            if (verdict.printPatrolLogSummary) {
-              _logger.info(patrolLogReader.summary);
-            }
-          }
+                patrolLogFailedCount: patrolLogReader.failedTestsCount,
+                smokeMode: smokeMode,
+              );
 
-          if (verdict.failure case final failure?) {
-            completer.completeError(failure);
-          } else {
-            completer.complete();
-          }
-        }
-      }).ignore();
+              // TODO: Don't print the summary in develop
+              if (realResult != null) {
+                _logger.info(
+                  formatPlaywrightRunSummary(
+                    realResult,
+                    exitCode: exitCode,
+                    reportPath: testReportDir,
+                    duration: runStopwatch.elapsed,
+                  ),
+                );
+              } else {
+                _logger.detail(
+                  'No Playwright results at $internalResultsPath; the summary '
+                  'and the outcome come from PATROL_LOG and the exit code.',
+                );
+                // F-URL: smoke mode has no PATROL_LOG entries, so
+                // patrolLogReader.summary would always print a flatly-wrong
+                // "Total: 0 / Successful: 0 / Failed: 0". Playwright's own
+                // list-reporter output (surfaced because showFlutterLogs is
+                // forced on for this mode) is the summary there.
+                if (verdict.printPatrolLogSummary) {
+                  _logger.info(patrolLogReader.summary);
+                }
+              }
+
+              // From PATROL_LOG, like the other platforms: each Dart test and
+              // its outcome. Playwright's own reports hold its view of the run.
+              if (resultsJsonPath != null) {
+                writeTestResultsJson(
+                  const LocalFileSystem(),
+                  resultsJsonPath,
+                  patrolLogReader.toResultsJson(),
+                );
+              }
+
+              if (verdict.failure case final failure?) {
+                completer.completeError(failure);
+              } else {
+                completer.complete();
+              }
+            }
+          })
+          .onError<Object>((err, st) {
+            // Such as a --results-json path that can't be written. Nothing else
+            // completes the run, so dropping the error would hang it.
+            if (!completer.isCompleted) {
+              completer.completeError(err, st);
+            }
+          })
+          .ignore();
     });
 
     return await completer.future;

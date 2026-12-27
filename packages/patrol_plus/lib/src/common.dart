@@ -184,6 +184,7 @@ void patrolTest(
           status: TestEntryStatus.start,
         ),
       );
+      global_state.recordSkipReason();
       final patrolTester = PatrolIntegrationTester(
         tester: widgetTester,
         config: config,

@@ -65,6 +65,25 @@ void main() {
       expect(response.result, RunDartTestResponseResult.skipped);
     });
 
+    // A test that calls markTestSkipped() at run time used to come back as a
+    // success: package:test counts a skip as passing (Result.isPassing).
+    test('reports a test that skipped itself at run time as skipped', () async {
+      final response = service.runDartTest(
+        const RunDartTestRequest(name: 'example_test runs here'),
+      );
+      await service.testExecutionRequested;
+      await service.markDartTestAsCompleted(
+        dartFileName: 'example_test runs here',
+        passed: true,
+        skipped: true,
+        details: 'needs a reachable endpoint',
+      );
+
+      final result = await response;
+      expect(result.result, RunDartTestResponseResult.skipped);
+      expect(result.details, 'needs a reachable endpoint');
+    });
+
     test('fails a test this app does not have', () async {
       final response = await service.runDartTest(
         const RunDartTestRequest(name: 'example_test gone missing'),

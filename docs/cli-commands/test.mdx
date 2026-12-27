@@ -342,6 +342,36 @@ before teardown; it was previously a no-op on web. On-demand captures use
 `await $.takeNativeScreenshot('tag')`. These captures are separate from
 Playwright's `--web-screenshot=only-on-failure` setting.
 
+### Results as JSON
+
+`--results-json <path>` writes the outcome of the run to a file, so a CI job
+can read it without parsing the printed summary. The file is written whether
+the tests passed or not:
+
+```json
+{
+  "schema": "patrol.test_results/1",
+  "total": 3,
+  "passed": 1,
+  "failed": 1,
+  "skipped": 1,
+  "unfinished": 0,
+  "tests": [
+    {"name": "app_test signs in", "status": "passed"},
+    {"name": "app_test signs out", "status": "failed"},
+    {"name": "app_test needs a camera", "status": "skipped"}
+  ]
+}
+```
+
+A test is `skipped` whether it was declared with `skip:` or called
+`markTestSkipped()` while it ran. `unfinished` means the test started, or on
+desktop was discovered, but never reported a result because the run stopped
+first.
+
+The flag works on Android, iOS, web, Linux and Windows. On macOS it is not
+supported yet; read the `.xcresult` bundle in `build/` instead.
+
 ### Web Platform
 
 Patrol supports running tests on Flutter web using Playwright. To run tests on web:

@@ -197,8 +197,10 @@ class PatrolBinding extends LiveTestWidgetsFlutterBinding {
           );
 
           final passed = global_state.isCurrentTestPassing;
+          // A skip counts as passing in package:test, so it is checked apart.
+          final skipped = global_state.isCurrentTestSkipped;
           logger(
-            'tearDown(): test "$testName" in group "$_currentDartTest", passed: $passed',
+            'tearDown(): test "$testName" in group "$_currentDartTest", passed: $passed, skipped: $skipped',
           );
 
           await BrowserStackCoverage.recordTestCompleted(
@@ -210,13 +212,17 @@ class PatrolBinding extends LiveTestWidgetsFlutterBinding {
           await patrolAppService.markDartTestAsCompleted(
             dartFileName: _currentDartTest!,
             passed: passed,
-            details: global_state.currentTestFailureDetails(
-              passed: passed,
-              gathered: switch (_testResults[_currentDartTest!]) {
-                Failure(:final details) => details,
-                _ => null,
-              },
-            ),
+            skipped: skipped,
+            details: skipped
+                ? global_state.currentTestSkipReason ??
+                      'Skipped while running (markTestSkipped)'
+                : global_state.currentTestFailureDetails(
+                    passed: passed,
+                    gathered: switch (_testResults[_currentDartTest!]) {
+                      Failure(:final details) => details,
+                      _ => null,
+                    },
+                  ),
           );
         } else {
           logger(
