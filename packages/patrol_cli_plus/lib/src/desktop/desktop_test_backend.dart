@@ -173,14 +173,18 @@ class DesktopTestBackend {
     } finally {
       // Also when a launch or a test failed part-way: the tests not reached
       // are listed as unfinished.
-      if (resultsJsonPath != null && testNames.isNotEmpty) {
-        writeTestResultsJson(
-          const LocalFileSystem(),
-          resultsJsonPath,
-          desktopTestResults(testNames, results),
-        );
+      try {
+        if (resultsJsonPath != null && testNames.isNotEmpty) {
+          writeTestResultsJson(
+            const LocalFileSystem(),
+            resultsJsonPath,
+            desktopTestResults(testNames, results),
+          );
+        }
+      } finally {
+        // Even when the write fails: coverage waits for this stream to end.
+        await closeVmConnectionController(_vmConnectionController);
       }
-      await closeVmConnectionController(_vmConnectionController);
     }
   }
 
