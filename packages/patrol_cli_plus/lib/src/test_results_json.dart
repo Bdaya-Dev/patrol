@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:file/file.dart';
+import 'package:patrol_cli_plus/src/base/exceptions.dart';
 import 'package:patrol_log_plus/patrol_log.dart';
 
 /// The `--results-json` document for a desktop run: [testNames] in run
@@ -29,7 +30,14 @@ void writeTestResultsJson(
   String path,
   Map<String, Object?> json,
 ) {
-  fs.file(path)
-    ..parent.createSync(recursive: true)
-    ..writeAsStringSync(const JsonEncoder.withIndent('  ').convert(json));
+  try {
+    fs.file(path)
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(const JsonEncoder.withIndent('  ').convert(json));
+  } on FileSystemException catch (err) {
+    throwToolExit(
+      'Could not write the --results-json file $path: '
+      '${err.osError?.message ?? err.message}',
+    );
+  }
 }

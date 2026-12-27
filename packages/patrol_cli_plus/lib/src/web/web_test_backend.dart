@@ -1037,16 +1037,6 @@ class WebTestBackend {
             if (!completer.isCompleted) {
               stderrSubscription.cancel();
               patrolLogReader.stopTimer();
-              // From PATROL_LOG, like the other platforms: each Dart test and
-              // its outcome. Playwright's own reports hold its view of the run.
-              if (resultsJsonPath != null) {
-                writeTestResultsJson(
-                  const LocalFileSystem(),
-                  resultsJsonPath,
-                  patrolLogReader.toResultsJson(),
-                );
-              }
-
               // #61: prefer Playwright's own ground-truth result over
               // PATROL_LOG-derived counts for BOTH the printed summary and the
               // pass/fail decision (decidePlaywrightRun). Falls back to the
@@ -1086,6 +1076,16 @@ class WebTestBackend {
                 if (verdict.printPatrolLogSummary) {
                   _logger.info(patrolLogReader.summary);
                 }
+              }
+
+              // From PATROL_LOG, like the other platforms: each Dart test and
+              // its outcome. Playwright's own reports hold its view of the run.
+              if (resultsJsonPath != null) {
+                writeTestResultsJson(
+                  const LocalFileSystem(),
+                  resultsJsonPath,
+                  patrolLogReader.toResultsJson(),
+                );
               }
 
               if (verdict.failure case final failure?) {

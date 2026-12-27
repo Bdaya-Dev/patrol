@@ -692,15 +692,6 @@ allprojects { project ->
         await pullDeviceScreenshots(device, screenshotsOutputDir);
       }
 
-      // Before the exit-code checks below, so a failed run has it too.
-      if (resultsJsonPath != null) {
-        writeTestResultsJson(
-          _rootDirectory.fileSystem,
-          resultsJsonPath,
-          patrolLogReader.toResultsJson(),
-        );
-      }
-
       // Don't print the summary in develop
       if (!interruptible) {
         _logger.info(patrolLogReader.summary);
@@ -708,6 +699,16 @@ allprojects { project ->
         if (recordingSummary != null) {
           _logger.info(recordingSummary);
         }
+      }
+
+      // After the summary, which a failed write must not swallow; before the
+      // exit-code checks below, so a failed run has it too.
+      if (resultsJsonPath != null) {
+        writeTestResultsJson(
+          _rootDirectory.fileSystem,
+          resultsJsonPath,
+          patrolLogReader.toResultsJson(),
+        );
       }
 
       // A run that executed nothing is a failure, not a success; see

@@ -294,12 +294,20 @@ void main() {
       await untilCalled(() => playwrightProcess.exitCode);
       final failed = expectLater(
         execution.timeout(const Duration(seconds: 10)),
-        throwsA(isA<FileSystemException>()),
+        throwsA(
+          isA<ToolExit>().having(
+            (e) => e.message,
+            'message',
+            contains('--results-json'),
+          ),
+        ),
       );
 
       playwrightExitCode.complete(0);
 
       await failed;
+      // The results are still printed.
+      verify(() => logger.info(any(that: contains('Total: ')))).called(1);
     });
 
     test('kills Playwright when interrupted while it starts', () async {

@@ -670,15 +670,6 @@ class IOSTestBackend {
         );
       }
 
-      // Before the exit-code checks below, so a failed run has it too.
-      if (resultsJsonPath != null) {
-        writeTestResultsJson(
-          _fs,
-          resultsJsonPath,
-          patrolLogReader.toResultsJson(),
-        );
-      }
-
       // Don't print the summary in develop
       if (!interruptible) {
         _logger.info(patrolLogReader.summary);
@@ -688,6 +679,16 @@ class IOSTestBackend {
         if (recordingSummary != null) {
           _logger.info(recordingSummary);
         }
+      }
+
+      // After the summary, which a failed write must not swallow; before the
+      // exit-code checks below, so a failed run has it too.
+      if (resultsJsonPath != null) {
+        writeTestResultsJson(
+          _fs,
+          resultsJsonPath,
+          patrolLogReader.toResultsJson(),
+        );
       }
 
       if (exitCode == 0) {

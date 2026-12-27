@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:dispose_scope/dispose_scope.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:patrol_cli_plus/src/base/exceptions.dart';
 import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
 import 'package:patrol_cli_plus/src/desktop/desktop_test_backend.dart';
 import 'package:patrol_cli_plus/src/devices.dart';
@@ -91,7 +92,16 @@ void main() {
       ),
     );
 
-    await expectLater(execution, throwsA(isA<FileSystemException>()));
+    await expectLater(
+      execution,
+      throwsA(
+        isA<ToolExit>().having(
+          (e) => e.message,
+          'message',
+          contains('--results-json'),
+        ),
+      ),
+    );
     await expectLater(
       streamEnded.timeout(const Duration(seconds: 10)),
       completes,
