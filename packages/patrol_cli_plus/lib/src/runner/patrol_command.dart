@@ -672,6 +672,14 @@ abstract class PatrolCommand extends Command<int> {
         defaultsTo: null,
       )
       ..addFlag(
+        'web-storage-partitioning',
+        help:
+            'Partition third-party storage as Chrome does, so a cross-site '
+            'iframe cannot reach first-party localStorage or BroadcastChannel. '
+            'Playwright turns this off by default.',
+        defaultsTo: null,
+      )
+      ..addFlag(
         'web-ignore-https-errors',
         help: 'Whether to ignore HTTPS errors when sending network requests.',
         defaultsTo: null,

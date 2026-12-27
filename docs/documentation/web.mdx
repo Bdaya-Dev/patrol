@@ -1,6 +1,7 @@
 ---
 title: Flutter Web Testing
 ---
+{/* Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. */}
 
 Patrol provides support for running integration tests on Flutter web applications using
 [Playwright](https://playwright.dev/), a powerful browser automation framework. This allows you to handle native web
@@ -48,6 +49,22 @@ patrol test \
   --target patrol_test/login_test.dart \
   --web-headless
 ```
+
+### Third-party storage partitioning
+
+A real Chrome partitions the storage of cross-site iframes: a frame of your
+app's origin embedded in another site cannot reach your app's `localStorage` or
+`BroadcastChannel`. Playwright turns that off by default. To test against a
+partitioned browser, add `--web-storage-partitioning`:
+
+```bash
+patrol test \
+  --device chrome \
+  --target patrol_test/login_test.dart \
+  --web-storage-partitioning
+```
+
+The flag applies to `patrol test`, not `patrol develop`.
 
 ### Supported Native Actions on Web
 

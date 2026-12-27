@@ -932,6 +932,10 @@ class WebTestBackend {
 
       final webRunnerPath = await _getWebRunnerPath();
 
+      if (options.storagePartitioning ?? false) {
+        checkStoragePartitioningSupport(webRunnerPath);
+      }
+
       // Install Node.js dependencies if needed
       await _ensureNodeDependencies(webRunnerPath);
 
@@ -1172,6 +1176,18 @@ class WebTestBackend {
       throw Exception(
         'Failed to locate patrol package: $err\n'
         'Please ensure your project dependencies are properly resolved by running "dart pub get".',
+      );
+    }
+  }
+
+  /// An older `patrol_plus` web_runner ignores the option, and a run that was
+  /// meant to have partitioning would pass without it.
+  @visibleForTesting
+  static void checkStoragePartitioningSupport(String webRunnerPath) {
+    if (!File('$webRunnerPath/tests/storagePartitioning.ts').existsSync()) {
+      throwToolExit(
+        '--web-storage-partitioning needs a newer patrol_plus than this '
+        'project resolves. Upgrade patrol_plus.',
       );
     }
   }
