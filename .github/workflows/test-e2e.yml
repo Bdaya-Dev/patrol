@@ -592,11 +592,13 @@ jobs:
           # The emulator's default software renderer crashes the whole emulator
           # once a Flutter 3.50 app starts drawing with Impeller (upstream
           # 54cd2e243, which landed in workflows this fork does not carry).
+          # -show-kernel puts the guest kernel log in that output, which does not go
+          # through adb, so it survives a dropped connection.
           # The options end in a pipe (the emulator's output, copied to a file for
           # the diagnostics), so the action must not append `-accel off` after
           # them. KVM is enabled above.
           disable-linux-hw-accel: false
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -logcat '*:V' -logcat-output /tmp/emulator-logcat.txt 2>&1 | tee /tmp/emulator.log >&2
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -show-kernel -logcat '*:V' -logcat-output /tmp/emulator-logcat.txt 2>&1 | tee /tmp/emulator.log >&2
           # logcat is streamed to a file for the whole run: when the emulator
           # drops off adb mid-run there is nothing left to dump afterwards.
           script: |
