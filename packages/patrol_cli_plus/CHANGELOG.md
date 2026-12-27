@@ -5,7 +5,8 @@
   printed for every failed test and for errors raised before any test ran, so a page-setup
   timeout or a failed test discovery no longer ends in a bare `Failed: 1` or `Total: 0`. When
   `flutter run` exits or times out before serving the app, the end of its output (usually the
-  compile error) is printed without `--verbose`.
+  compile error) is printed without `--verbose`, with the
+  values of Dart defines replaced by `***`.
 - **FEAT**(patrol_cli_plus): add `--web-storage-partitioning` to `patrol_plus test` (off by
   default). Playwright turns off Chromium's third-party storage partitioning, so in a web test a
   cross-site iframe reaches first-party `localStorage` and `BroadcastChannel`, which Chrome

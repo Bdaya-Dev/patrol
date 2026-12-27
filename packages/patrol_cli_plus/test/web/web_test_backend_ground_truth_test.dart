@@ -462,6 +462,26 @@ qa.a_test a passes
       ).called(1);
     });
 
+    test('still ends when the report disappears after the summary', () async {
+      playwrightWritesResults(
+        '{"expected":0,"unexpected":1}',
+        exitCode: 1,
+        extra: ',"suites":${jsonEncode([_failedSuite])}',
+      );
+      when(() => logger.info(any(that: contains('Failed: 1')))).thenAnswer((_) {
+        for (final file in projectDir.listSync(recursive: true)) {
+          if (file.path.endsWith(internalResultsFilename)) {
+            file.deleteSync();
+          }
+        }
+      });
+
+      await expectLater(
+        execute().timeout(const Duration(seconds: 10)),
+        throwsA('1 test(s) failed.'),
+      );
+    });
+
     test('prints why no test ran', () async {
       playwrightWritesResults(
         '{"expected":0,"unexpected":0}',

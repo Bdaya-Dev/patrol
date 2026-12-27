@@ -59,8 +59,9 @@ void main() {
     });
 
     test('accepts a web_runner that implements it', () {
-      File('${webRunner.path}/tests/storagePartitioning.ts')
-          .createSync(recursive: true);
+      File(
+        '${webRunner.path}/tests/storagePartitioning.ts',
+      ).createSync(recursive: true);
 
       WebTestBackend.checkStoragePartitioningSupport(webRunner.path);
     });
@@ -142,6 +143,46 @@ void main() {
       verify(
         () => logger.err(any(that: contains("Error: Expected ';'."))),
       ).called(1);
+    });
+
+    test('hides Dart define values in the printed Flutter output', () async {
+      // As `flutter run --verbose` prints a value with a space and a line
+      // break.
+      final output = [
+        '[   +8 ms] dartaotruntime -DFILE_KEY=first-secret one',
+        '           second-secret -DAPI_KEY=third-secret --output-dill a.dill',
+        "[ +258 ms] Error reading '-DFILE_KEY=first-secret%0Asecond-secret'",
+        '[   +1 ms] run --dart-define=API_KEY=third-secret',
+        '[   +1 ms] assemble -dDartDefines=dGhpcmQtc2VjcmV0',
+        "lib/main.dart:3:1: Error: Expected ';'.",
+      ];
+      when(
+        () => flutterProcess.stdout,
+      ).thenAnswer((_) => Stream.value(utf8.encode(output.join('\n'))));
+      final execution = webTestBackend.execute(_options, _webDevice);
+      final failure = expectLater(execution, throwsA(anything));
+      await untilCalled(() => processManager.start(any()));
+
+      flutterExitCode.complete(1);
+
+      await failure;
+      final printed =
+          verify(() => logger.err(captureAny())).captured.single as String;
+      expect(printed, isNot(contains('secret')));
+      expect(printed, isNot(contains('dGhpcmQtc2VjcmV0')));
+      expect(printed, contains('-DFILE_KEY=***'));
+      expect(printed, contains('--dart-define=API_KEY=***'));
+      expect(printed, contains("Error: Expected ';'."));
+    });
+
+    test('keeps output that only looks like a define', () {
+      final redact = flutterOutputRedactor();
+      const lines = [
+        'run --dart-define-from-file=defines.json',
+        'Built with non-Dart-Defined=1',
+        '    indented line of a stack trace',
+      ];
+      expect(lines.map(redact), lines);
     });
 
     test('fails when Flutter exits with code 0 before serving', () async {

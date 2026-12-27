@@ -291,15 +291,40 @@ PlaywrightRunResult? parsePlaywrightRunResult(String jsonContent) {
 /// PATROL_LOG fallback instead of leaving the run hanging on a throw.
 @visibleForTesting
 PlaywrightRunResult? readPlaywrightRunResult(String path) {
+  final content = _readReport(path);
+  return content == null ? null : parsePlaywrightRunResult(content);
+}
+
+String? _readReport(String path) {
   try {
     final file = File(path);
-    if (!file.existsSync()) {
-      return null;
-    }
-    return parsePlaywrightRunResult(file.readAsStringSync());
+    return file.existsSync() ? file.readAsStringSync() : null;
   } on FileSystemException {
     return null;
   }
+}
+
+final _defineValue = RegExp(
+  r'(--dart-define=[^=]*=|(?<![\w-])-D[^=\s]+=|DartDefines=).*',
+);
+
+/// Returns a filter for one of `flutter run`'s output streams that hides the
+/// values of Dart defines, which are often API keys or client secrets. With
+/// `--verbose` (used for coverage) Flutter prints them in its compiler command
+/// lines. The filter returns null for a line that must not be printed.
+///
+/// A value may contain spaces or line breaks, so everything after the first
+/// define on a line is hidden, and so are the indented lines that continue it.
+@visibleForTesting
+String? Function(String line) flutterOutputRedactor() {
+  var insideValue = false;
+  return (line) {
+    if (insideValue && (line.isEmpty || line.startsWith(' '))) {
+      return null;
+    }
+    insideValue = _defineValue.hasMatch(line);
+    return line.replaceFirstMapped(_defineValue, (match) => '${match[1]}***');
+  };
 }
 
 const _maxFailureMessageLines = 20;
@@ -738,7 +763,10 @@ class WebTestBackend {
     // Flutter's output is only logged with --verbose, so keep the end of it to
     // explain a server that never starts (usually a compile error).
     final recentOutput = ListQueue<String>();
-    void remember(String line) {
+    void remember(String? line) {
+      if (line == null) {
+        return;
+      }
       recentOutput.add(line);
       if (recentOutput.length > _maxFlutterOutputLines) {
         recentOutput.removeFirst();
@@ -751,12 +779,15 @@ class WebTestBackend {
       }
     }
 
+    final redactStdout = flutterOutputRedactor();
+    final redactStderr = flutterOutputRedactor();
+
     stdoutSubscription = flutterProcess.stdout
         .transform(const SystemEncoding().decoder)
         .transform(const LineSplitter())
         .listen((line) {
           _logger.detail('Flutter: $line');
-          remember(line);
+          remember(redactStdout(line));
 
           // [CHROME]: DevTools listening on ws://127.0.0.1:38861/devtools/browser/431953d3-ef67-428f-9321-9317256022d0
           final url = parseWebServerUrl(line);
@@ -796,7 +827,7 @@ class WebTestBackend {
         .transform(const LineSplitter())
         .listen((line) {
           _logger.detail('Flutter stderr: $line');
-          remember(line);
+          remember(redactStderr(line));
 
           // Check for critical errors that would prevent server startup
           if (line.contains('FATAL') ||
@@ -1134,7 +1165,11 @@ class WebTestBackend {
           // is missing or unreadable (Playwright crashed before any reporter
           // could flush).
           final internalResultsPath = '$testReportDir/$internalResultsFilename';
-          final realResult = readPlaywrightRunResult(internalResultsPath);
+          // Read once: a second read could fail and leave the run hanging.
+          final report = _readReport(internalResultsPath);
+          final realResult = report == null
+              ? null
+              : parsePlaywrightRunResult(report);
           final verdict = decidePlaywrightRun(
             realResult: realResult,
             exitCode: exitCode,
@@ -1168,10 +1203,8 @@ class WebTestBackend {
           }
 
           if (verdict.failure case final failure?) {
-            if (realResult != null) {
-              final messages = playwrightFailureMessages(
-                File(internalResultsPath).readAsStringSync(),
-              );
+            if (report != null && realResult != null) {
+              final messages = playwrightFailureMessages(report);
               if (messages.isNotEmpty) {
                 _logger.err('Failures:\n${messages.join('\n')}');
               }
