@@ -542,6 +542,42 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # adb can reach the guest over virtio-vsock. When a large allocation for a
+      # packet fails, adbd drops the connection ("write failed") and the run
+      # ends in "device offline". patrol-test.yml applies the same settings.
+      # The emulator action runs each script line in its own shell, hence a file.
+      - name: Write the guest memory tuning script
+        run: |
+          cat > "$RUNNER_TEMP/tune-guest-memory.sh" <<'EOF'
+          # usage: tune-guest-memory.sh apply|check
+          knob=/proc/sys/vm/compaction_proactiveness
+          read_back="cat $knob /proc/sys/vm/min_free_kbytes"
+          want="100 131072 "
+          guest() { timeout -k 2 20 adb shell "$1" < /dev/null | tr -d '\r' | tr '\n' ' '; }
+          if [ "$1" = check ]; then
+            got=$(guest "$read_back")
+            if [ "$got" = "$want" ]; then
+              echo "guest memory tuning held through the tests: $got"
+              exit 0
+            fi
+            echo "::error::guest memory tuning did not hold through the tests (read back '$got')"
+            exit 1
+          fi
+          # adbd restarts after this, so the loop below retries.
+          timeout -k 2 30 adb root < /dev/null
+          deadline=$((SECONDS + 90))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            got=$(guest "echo 100 > $knob && echo 131072 > /proc/sys/vm/min_free_kbytes && echo 1 > /proc/sys/vm/compact_memory && $read_back")
+            if [ "$got" = "$want" ]; then
+              echo "guest memory tuned: $got"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::could not tune guest memory within 90s (read back '$got')"
+          exit 1
+          EOF
+
       - name: Run patrol develop test
         # A step timeout fails the step, so the diagnostics are still collected;
         # the job timeout would cancel the job and skip them.
@@ -564,10 +600,12 @@ jobs:
           # logcat is streamed to a file for the whole run: when the emulator
           # drops off adb mid-run there is nothing left to dump afterwards.
           script: |
+            bash "$RUNNER_TEMP/tune-guest-memory.sh" apply
             mkdir -p "$RUNNER_TEMP/android-diagnostics"
             nohup sh -c 'adb logcat -v threadtime > "$RUNNER_TEMP/android-diagnostics/logcat.txt" 2>&1' > /dev/null 2>&1 &
-            nohup sh -c 'while true; do date -u +%FT%TZ; adb devices -l; free -m; sleep 5; done > "$RUNNER_TEMP/android-diagnostics/adb-devices.txt" 2>&1' > /dev/null 2>&1 &
+            nohup sh -c 'while true; do date -u +%FT%TZ; adb devices -l; free -m; timeout 5 adb shell "cat /proc/meminfo /proc/buddyinfo"; sleep 5; done > "$RUNNER_TEMP/android-diagnostics/adb-devices.txt" 2>&1' > /dev/null 2>&1 &
             cd dev/cli_tests && dart pub get && dart patrol_develop_test.dart
+            bash "$RUNNER_TEMP/tune-guest-memory.sh" check
 
       # The emulator is gone by now; the logcat and `adb devices` files were
       # written while it ran.
