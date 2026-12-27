@@ -3,7 +3,8 @@
 #
 # Checks publish_in_order.sh without publishing anything. `gh` is replaced by
 # a stub that records every call, later `curl` by a stub that plays pub.dev,
-# and `sleep` by one that only records, so nothing waits.
+# `sleep` by one that records and moves a fake clock forward, and `date +%s`
+# by one that reads that clock, so nothing waits.
 # - Any argument other than `--dry-run` exits 2 with a usage message before
 #   any gh command.
 # - Only an HTTP 404 from pub.dev counts as "not published". Any other answer,
@@ -11,7 +12,9 @@
 # - A version pub.dev has but whose package listing doesn't show yet is waited
 #   for and never published again.
 # - A pub.dev request that keeps timing out ends in the script's own error.
-# - Nothing runs until `gh`, `curl` and `sleep` are confirmed to be the stubs.
+# - Waiting for pub.dev ends after a time limit, with one line per try.
+# - Nothing runs until `gh`, `curl`, `sleep` and `date` are confirmed to be the
+#   stubs.
 #   Real mode (no --dry-run) also runs in a throwaway git repository.
 set -euo pipefail
 
@@ -33,17 +36,24 @@ export GH_CONFIG_DIR="$stub_dir/gh-config"
 
 # `curl` plays pub.dev. It answers the version endpoint (`-w '%{http_code}'`)
 # with $CURL_CODE and the package listing with $CURL_LISTING, after $CURL_STALE
-# empty (stale) listings.
+# empty (stale) listings. A request that times out moves the fake clock by the
+# time real curl would have spent on it, retries included.
 cat > "$stub_dir/curl" <<'STUB'
 #!/usr/bin/env bash
-# A request named in $CURL_HANG (version or listing) gets no answer. With
+# A request named in $CURL_HANG (version or listing) gets no answer, listing
+# requests only after the first $CURL_HANG_AFTER ones. With
 # --max-time, curl gives up with exit 28. Without it, the stub answers as if
 # pub.dev had replied after all, so a missing limit fails the test.
 kind=listing
 for arg in "$@"; do [ "$arg" = "-w" ] && kind=version; done
-if [ "${CURL_HANG:-}" = "$kind" ]; then
+if [ "$kind" = listing ]; then echo >> "$LISTING_CALLS"; fi
+if [ "${CURL_HANG:-}" = "$kind" ] \
+  && { [ "$kind" = version ] || [ "$(wc -l < "$LISTING_CALLS")" -gt "${CURL_HANG_AFTER:-0}" ]; }; then
   case " $* " in
     *" --max-time 30 "*)
+      spent=135
+      case " $* " in *" --retry 0 "*) spent=30 ;; esac
+      echo $(($(cat "$CLOCK") + spent)) > "$CLOCK"
       if [ "$kind" = version ]; then printf '000'; fi
       exit 28
       ;;
@@ -56,7 +66,6 @@ for arg in "$@"; do
     exit 0
   fi
 done
-echo >> "$LISTING_CALLS"
 [ "$(wc -l < "$LISTING_CALLS")" -le "${CURL_STALE:-0}" ] && exit 0
 printf '%s' "$CURL_LISTING"
 STUB
@@ -66,12 +75,25 @@ export LISTING_CALLS="$stub_dir/listing_calls"
 cat > "$stub_dir/sleep" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >> "$SLEEP_CALLS"
+echo $(($(cat "$CLOCK") + $1)) > "$CLOCK"
 STUB
 chmod +x "$stub_dir/sleep"
 export SLEEP_CALLS="$stub_dir/sleep_calls"
+export CLOCK="$stub_dir/clock"
+echo 1000 > "$CLOCK"
+
+cat > "$stub_dir/date" <<'STUB'
+#!/usr/bin/env bash
+if [ "$*" = "+%s" ]; then
+  cat "$CLOCK"
+  exit 0
+fi
+PATH="${PATH#*:}" exec date "$@"
+STUB
+chmod +x "$stub_dir/date"
 
 # The script may only ever reach the stubs. Ask a new bash, as the script gets.
-for cmd in gh curl sleep; do
+for cmd in gh curl sleep date; do
   found=$(bash -c "command -v $cmd") || found=""
   if [ "$found" != "$stub_dir/$cmd" ]; then
     echo "FAIL: $cmd resolves to '$found', not the stub; not running the script"
@@ -165,11 +187,13 @@ check_publish() {
   : > "$GH_CALLS"
   : > "$LISTING_CALLS"
   : > "$SLEEP_CALLS"
+  echo 1000 > "$CLOCK"
   set +e
   output=$(cd "$fixture" && CURL_CODE="$code" CURL_STALE="$stale" \
     CURL_LISTING="$all_versions" bash "$script" "$@" 2>&1)
   status=$?
   set -e
+  last_output="$output"
   gh_calls=$(cat "$GH_CALLS")
   sleeps=$(wc -l < "$SLEEP_CALLS")
   if { [ "$want_status" = nonzero ] && [ "$status" -eq 0 ]; } \
@@ -185,12 +209,40 @@ check_publish() {
   fi
 }
 
+# check_output label text: the last run also printed text.
+check_output() {
+  if grep -qF "$2" <<<"$last_output"; then
+    echo "ok: $1"
+  else
+    echo "FAIL: $1 -> $last_output"
+    failures=$((failures + 1))
+  fi
+}
+
 check_publish "stale listing, dry run: reported, no wait, no gh call" \
   200 1000 0 "not in the package listing yet; would wait" "" 0 --dry-run
 check_publish "stale listing that catches up: goes on without publishing" \
   200 3 0 "patrol_cli_plus" "" 2
 check_publish "stale listing that never catches up: fails without publishing" \
-  200 1000 nonzero "still not in pub.dev's package listing" "" 20
+  200 1000 nonzero "still not in pub.dev's package listing" "" 30
+check_output "that failure says the job can be run again" \
+  "Nothing was published twice; the job can be run again."
+check_publish "listing that appears just before the limit: goes on" \
+  200 30 0 "870s of 900s, last status: listed" "" 29
+check_output "one line per try, naming what it waits for" \
+  "waiting for ${first_tag%-v*} ${first_tag##*-v}: 0s of 900s, last status: uploaded, not in the package listing"
+if [ "$(grep -c "^waiting for " <<<"$last_output")" -eq 30 ]; then
+  echo "ok: 30 tries, 30 lines"
+else
+  echo "FAIL: 30 tries, but: $last_output"
+  failures=$((failures + 1))
+fi
+CURL_HANG=listing CURL_HANG_AFTER=1 check_publish "listing that always hangs while waiting: stops at the limit" \
+  200 1 nonzero "930s of 900s, last status: pub.dev could not be asked" "" 15
+PUB_WAIT_LIMIT=60 check_publish "PUB_WAIT_LIMIT sets the limit" \
+  200 1000 nonzero "60s of 60s" "" 2
+PUB_WAIT_LIMIT=15m check_publish "a PUB_WAIT_LIMIT that is not a number is refused" \
+  200 1000 nonzero "PUB_WAIT_LIMIT must be a number of seconds" "" 0
 check_publish "HTTP 404 in real mode dispatches publish.yml" \
   404 0 nonzero "Publishing $first_tag" "workflow run publish.yml --ref $first_tag " 0
 
