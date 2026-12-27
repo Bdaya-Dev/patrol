@@ -3,6 +3,33 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-27
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`patrol_cli_plus` - `v6.1.0`](#patrol_cli_plus---v610)
+ - [`patrol_plus` - `v6.1.0`](#patrol_plus---v610)
+
+---
+
+#### `patrol_cli_plus` - `v6.1.0`
+
+ - **FEAT**(patrol_cli_plus,patrol_plus): add --web-storage-partitioning for web tests. ([f8a07700](https://github.com/Bdaya-Dev/patrol/commit/f8a077001482429eb4dedd9de28c137d7c2513db))
+
+#### `patrol_plus` - `v6.1.0`
+
+ - **FIX**(patrol_plus): pass workers an empty argument list when nothing is disabled. ([d53adeb7](https://github.com/Bdaya-Dev/patrol/commit/d53adeb7a731fb376ef2ef1246240548d88403eb))
+ - **FEAT**(patrol_cli_plus,patrol_plus): add --web-storage-partitioning for web tests. ([f8a07700](https://github.com/Bdaya-Dev/patrol/commit/f8a077001482429eb4dedd9de28c137d7c2513db))
+
+
 ## 2026-12-25
 
 ### Changes
