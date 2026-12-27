@@ -48,7 +48,7 @@ void main() {
 
       // when
       final sent = await analytics.sendCommand(
-        FlutterVersion.test(),
+        FlutterVersion.test,
         'test command',
       );
 
@@ -62,7 +62,7 @@ void main() {
 
       // when
       final sent = await analytics.sendCommand(
-        FlutterVersion.test(),
+        FlutterVersion.test,
         'test command',
       );
 
@@ -107,7 +107,7 @@ void main() {
 
       // when
       final sent = await analytics.sendCommand(
-        FlutterVersion.test(),
+        FlutterVersion.test,
         'test command',
       );
 
@@ -121,7 +121,7 @@ void main() {
 
       // when
       final sent = await analytics.sendCommand(
-        FlutterVersion.test(),
+        FlutterVersion.test,
         'test command',
       );
 
@@ -166,7 +166,7 @@ void main() {
 
       // when
       final sent = await analytics.sendCommand(
-        FlutterVersion.test(),
+        FlutterVersion.test,
         'test command',
       );
 
@@ -180,7 +180,7 @@ void main() {
 
       // when
       final sent = await analytics.sendCommand(
-        FlutterVersion.test(),
+        FlutterVersion.test,
         'test command',
       );
 
@@ -224,7 +224,7 @@ void main() {
 
     // when
     final sent = await analytics.sendCommand(
-      FlutterVersion.test(),
+      FlutterVersion.test,
       'test command',
     );
 
@@ -266,7 +266,11 @@ void main() {
 
     test('never posts, even when the user opted in', () async {
       analytics.enabled = true;
-      final sent = await analytics.sendCommand(FlutterVersion.test(), 'test');
+      // Nor is Flutter asked for its version, which runs a process.
+      final sent = await analytics.sendCommand(
+        () => fail('the Flutter version was asked for'),
+        'test',
+      );
       expect(sent, isFalse);
       verifyNever(
         () => httpClient.post(
@@ -288,7 +292,7 @@ void main() {
         envAnalyticsEnabled: true,
         logger: MockLogger(),
       )..enabled = true;
-      expect(await forced.sendCommand(FlutterVersion.test(), 'test'), isFalse);
+      expect(await forced.sendCommand(FlutterVersion.test, 'test'), isFalse);
       verifyNever(
         () => httpClient.post(
           any(),
