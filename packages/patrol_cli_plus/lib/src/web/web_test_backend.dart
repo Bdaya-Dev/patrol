@@ -1298,6 +1298,7 @@ class WebTestBackend {
                   tests != null
                       ? buildTestResultsJson(tests)
                       : patrolLogReader.toResultsJson(),
+                  source: tests != null ? 'playwright' : 'patrol-log',
                 );
               }
 

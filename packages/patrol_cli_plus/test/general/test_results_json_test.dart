@@ -40,10 +40,12 @@ void main() {
   group('writeTestResultsJson', () {
     test('writes the JSON, creating the folder', () {
       final fs = MemoryFileSystem.test();
-      writeTestResultsJson(fs, '/out/reports/results.json', {'total': 0});
+      writeTestResultsJson(fs, '/out/reports/results.json', {
+        'total': 0,
+      }, source: 'device-log');
       expect(
         jsonDecode(fs.file('/out/reports/results.json').readAsStringSync()),
-        {'total': 0},
+        {'total': 0, 'source': 'device-log'},
       );
     });
   });

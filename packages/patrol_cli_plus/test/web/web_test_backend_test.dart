@@ -191,9 +191,7 @@ void main() {
 
       await expectLater(
         webTestBackend.execute(_options, _webDevice),
-        throwsA(
-          allOf(contains('API_KEY=***'), isNot(contains('secret'))),
-        ),
+        throwsA(allOf(contains('API_KEY=***'), isNot(contains('secret')))),
       );
       final logged = verify(
         () => logger.detail(captureAny()),
@@ -204,7 +202,8 @@ void main() {
 
     test('hides Dart define values when the web build fails', () async {
       when(() => processManager.run(any())).thenAnswer(
-        (_) async => ProcessResult(0, 1, '', 'bad --dart-define=API_KEY=secret'),
+        (_) async =>
+            ProcessResult(0, 1, '', 'bad --dart-define=API_KEY=secret'),
       );
 
       await expectLater(
@@ -468,6 +467,7 @@ void main() {
         {'name': 'app gate fails after pass', 'status': 'passed'},
         {'name': 'app flaky', 'status': 'passed'},
       ],
+      'source': 'patrol-log',
     };
 
     test(
@@ -493,6 +493,7 @@ void main() {
             {'name': 'app slow', 'status': 'unfinished'},
             {'name': 'app never reached', 'status': 'unfinished'},
           ],
+          'source': 'playwright',
         });
       },
     );

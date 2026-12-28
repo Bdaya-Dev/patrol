@@ -50,15 +50,21 @@ String prepareResultsJsonPath(
 }
 
 /// Writes [json] to [path], creating its folder.
+///
+/// [source] says where the outcomes come from, because the logs (`device-log`,
+/// `patrol-log`) can drop lines and the others can't.
 void writeTestResultsJson(
   FileSystem fs,
   String path,
-  Map<String, Object?> json,
-) {
+  Map<String, Object?> json, {
+  required String source,
+}) {
   try {
     fs.file(path)
       ..parent.createSync(recursive: true)
-      ..writeAsStringSync(const JsonEncoder.withIndent('  ').convert(json));
+      ..writeAsStringSync(
+        const JsonEncoder.withIndent('  ').convert({...json, 'source': source}),
+      );
   } on FileSystemException catch (err) {
     throwToolExit(
       'Could not write the --results-json file $path: '

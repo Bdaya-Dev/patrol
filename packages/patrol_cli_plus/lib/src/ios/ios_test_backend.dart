@@ -695,11 +695,12 @@ class IOSTestBackend {
       // After the summary, which a failed write must not swallow; before the
       // exit-code checks below, so a failed run has it too.
       if (resultsJsonPath != null) {
-        writeTestResultsJson(_fs, resultsJsonPath, {
-          ...xcresult?.toResultsJson() ?? patrolLogReader.toResultsJson(),
-          // The device log can drop lines, so a reader has to know.
-          'source': xcresult != null ? 'xcresult' : 'device-log',
-        });
+        writeTestResultsJson(
+          _fs,
+          resultsJsonPath,
+          xcresult?.toResultsJson() ?? patrolLogReader.toResultsJson(),
+          source: xcresult != null ? 'xcresult' : 'device-log',
+        );
       }
 
       if (exitCode == 0) {

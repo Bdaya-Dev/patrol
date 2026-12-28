@@ -157,7 +157,8 @@ Dart code passed is `failed` in all of them.
 
 On web, `--results-json` takes each test's outcome from Playwright. A test that passed on a retry
 is `passed`, and one that the run stopped before or during is `unfinished`. If Playwright stops
-without writing its report, the file holds what each Dart test logged.
+without writing its report, the file holds what each Dart test logged and has
+`"source": "patrol-log"` instead of `"playwright"`.
 
 ## Multi-page support
 
