@@ -41,7 +41,7 @@ void main() {
         ),
       ),
     );
-    registerFallbackValue(Device.bundledForTest('chrome')!);
+    registerFallbackValue(Device.bundledForTest('chrome'));
 
     when(
       pubspecReader.read,
