@@ -25,6 +25,73 @@ const _device = Device(
 void main() {
   setUpAll(() => registerFallbackValue(ProcessSignal.sigterm));
 
+  test('writes an empty results file when no test is discovered', () async {
+    final dir = Directory.systemTemp.createTempSync('patrol_desktop_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File('${dir.path}/app.exe').createSync();
+
+    final server = await HttpServer.bind('localhost', 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      await request.drain<void>();
+      request.response.write(
+        jsonEncode({
+          'group': {'name': '', 'type': 'group', 'entries': <Object>[]},
+        }),
+      );
+      await request.response.close();
+    });
+
+    final processManager = MockProcessManager();
+    when(
+      () => processManager.start(
+        any(),
+        workingDirectory: any(named: 'workingDirectory'),
+      ),
+    ).thenAnswer((_) async => _app());
+
+    final logger = MockLogger();
+    when(() => logger.task(any())).thenReturn(MockTask());
+    final backend = DesktopTestBackend(
+      processManager: processManager,
+      parentDisposeScope: DisposeScope(),
+      logger: logger,
+    );
+    final results = '${dir.path}/results.json';
+
+    await expectLater(
+      IOOverrides.runZoned(
+        () => backend.execute(
+          DesktopAppOptions(
+            flutter: const FlutterAppOptions(
+              command: FlutterCommand('flutter'),
+              target: 'patrol_test/app_test.dart',
+              buildMode: BuildMode.debug,
+              flavor: null,
+              buildName: null,
+              buildNumber: null,
+              dartDefines: {},
+              dartDefineFromFilePaths: [],
+            ),
+            appServerPort: server.port,
+            platform: TargetPlatform.windows,
+          ),
+          _device,
+          resultsJsonPath: results,
+        ),
+        createDirectory: (path) => Zone.root.run(
+          () => Directory(path.startsWith('build/') ? dir.path : path),
+        ),
+      ),
+      throwsA(isA<ToolExit>()),
+    );
+
+    expect(
+      jsonDecode(File(results).readAsStringSync()),
+      containsPair('total', 0),
+    );
+  });
+
   test('closes the VM connection stream and fails when the results JSON '
       'cannot be written', () async {
     final dir = Directory.systemTemp.createTempSync('patrol_desktop_');

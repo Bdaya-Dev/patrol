@@ -46,6 +46,8 @@ if ! [[ "$pub_wait_limit" =~ ^[0-9]+$ ]]; then
   echo "::error::PUB_WAIT_LIMIT must be a number of seconds, not '${pub_wait_limit}'"
   exit 2
 fi
+# Bash reads a leading zero as octal.
+pub_wait_limit=$((10#$pub_wait_limit))
 rerun_note="Nothing was published twice; the job can be run again."
 
 cd "$(git rev-parse --show-toplevel)"

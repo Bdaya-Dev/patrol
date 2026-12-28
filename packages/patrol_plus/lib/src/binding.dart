@@ -64,6 +64,10 @@ class PatrolBinding extends LiveTestWidgetsFlutterBinding {
   PatrolBinding(PlatformAutomator platform)
     : _serviceExtensions = DevtoolsServiceExtensions(platform) {
     setUp(() {
+      // Registered before any setUp of the tests, so a markTestSkipped() in one
+      // of those keeps its reason.
+      global_state.recordSkipReason();
+
       if (_isDevelopMode) {
         return;
       }

@@ -344,7 +344,7 @@ Playwright's `--web-screenshot=only-on-failure` setting.
 
 ### Results as JSON
 
-`--results-json <path>` writes the outcome of the run to a file, so a CI job
+`--results-json <path>` (relative to the project root) writes the outcome of the run to a file, so a CI job
 can read it without parsing the printed summary. The file is written whether
 the tests passed or not:
 
@@ -374,6 +374,9 @@ and has `"source": "xcresult"`. If the bundle can't be read (Xcode older than 16
 or no bundle), Patrol warns, uses the device log instead and writes
 `"source": "device-log"`. The log can drop lines, so a test can then be missing
 from the file or show as `unfinished`.
+
+A file left there by an earlier run is deleted first, so a run that stops before
+its tests (a build error, say) leaves no file.
 
 The flag works on Android, iOS, web, Linux and Windows. On macOS it is not
 supported yet; read the `.xcresult` bundle in `build/` instead.

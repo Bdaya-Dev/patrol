@@ -545,6 +545,8 @@ if (tests.length === 0 && allTests.length > 0) {
       }
       // The Dart test skipped itself while it ran (markTestSkipped).
       if (result?.result === "skipped") {
+        // skip() ends the test here, so close the page first.
+        if (!collectCoverage) await page.close()
         patrolTest.skip(true, result.details ?? `Test "${name}" skipped itself`)
       }
 

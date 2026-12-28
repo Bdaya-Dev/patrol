@@ -9,8 +9,10 @@
   Patrol reported. It is now reported as skipped: XCTSkip on iOS and macOS (the `.xcresult`
   records it as Skipped), a failed assumption on Android, a skip in the desktop `Results:` line
   and in Playwright, and `⏩` in patrol's own summary, which counts it once (patrol_log_plus closes
-  the started test with the skip). The reason given to `markTestSkipped()` is the skip message on
-  every platform. A CI gate that fails on unexpected skips will now see these tests.- **FEAT**(patrol_plus): the web runner can keep Chromium's third-party storage partitioning on,
+  the started test with the skip). The reason given to `markTestSkipped()`, also from a
+  `setUp`, is the skip message on Android, iOS, macOS and web; the desktop runner reports only
+  the count. A CI gate that fails on unexpected skips will now see these tests.
+- **FEAT**(patrol_plus): the web runner can keep Chromium's third-party storage partitioning on,
   for `patrol_plus test --web-storage-partitioning`.
 
 ## 6.0.0
