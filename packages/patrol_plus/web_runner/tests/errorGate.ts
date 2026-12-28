@@ -284,13 +284,25 @@ export function loadExpectedErrors(
   return expected
 }
 
+/**
+ * The annotation a test gets for each PATROL_WEB_ERROR_EXPECT entry that
+ * allowed a response in it, with the entry's index. errorExpectReporter.ts
+ * reads them to name the entries nothing in the run matched.
+ */
+export const EXPECTED_ERROR_USED = "patrol-error-expect-used"
+
 /** [assertNoViolations] on what [expected] does not allow for [test]. */
 export function assertNoUnexpectedViolations(
   violations: ErrorViolation[],
   expected: ExpectedWebError[],
-  test: TestIdentity,
+  test: TestIdentity & { annotations?: { type: string; description?: string }[] },
 ): void {
-  assertNoViolations(removeExpected(violations, expected, test))
+  const used = new Set<ExpectedWebError>()
+  const unexpected = removeExpected(violations, expected, test, used)
+  for (const entry of used) {
+    test.annotations?.push({ type: EXPECTED_ERROR_USED, description: String(expected.indexOf(entry)) })
+  }
+  assertNoViolations(unexpected)
 }
 
 const CONSOLE_MIRROR = /^Failed to load resource: the server responded with a status of (\d{3})\b/
@@ -299,12 +311,13 @@ const CONSOLE_MIRROR = /^Failed to load resource: the server responded with a st
  * Removes the violations [expected] allows for [test]. Each matching response
  * consumes one console mirror with the same URL and status. A mirror of any
  * other URL, a mirror with no consumed response, and every other violation,
- * is kept.
+ * is kept. The entries that consumed a response are added to [used].
  */
 export function removeExpected(
   violations: ErrorViolation[],
   expected: ExpectedWebError[],
   test: TestIdentity,
+  used?: Set<ExpectedWebError>,
 ): ErrorViolation[] {
   const rules = expected.filter(e => matchesTest(e, test))
   if (rules.length === 0) return violations
@@ -312,7 +325,9 @@ export function removeExpected(
   for (const response of violations) {
     const { kind, url, status } = response
     if (kind !== "response" || !url) continue
-    if (!rules.some(r => r.status === status && matchesEndpoint(url, r.endpoint))) continue
+    const matching = rules.filter(r => r.status === status && matchesEndpoint(url, r.endpoint))
+    if (matching.length === 0) continue
+    matching.forEach(r => used?.add(r))
     consumed.add(response)
     // The mirror may arrive on either side of its response.
     const mirror = violations.find(

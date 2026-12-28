@@ -114,7 +114,7 @@ export default defineConfig({
   // deployed-URL smoke mode (--web-base-url) — see its doc comment.
   globalSetup: require.resolve("./tests/globalSetup"),
   outputDir,
-  reporter: [...reporter, internalResultsReporter],
+  reporter: [...reporter, internalResultsReporter, [require.resolve("./tests/errorExpectReporter")]],
   retries,
   timeout,
   globalTimeout,
