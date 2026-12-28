@@ -71,7 +71,7 @@ class MockAnalytics extends Mock implements Analytics {
 
   @override
   Future<bool> sendCommand(
-    FlutterVersion flutterVersion,
+    FlutterVersion Function() flutterVersion,
     String name, {
     Map<String, Object?> eventData = const {},
   }) async {

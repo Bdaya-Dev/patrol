@@ -59,8 +59,9 @@ void main() {
     });
 
     test('accepts a web_runner that implements it', () {
-      File('${webRunner.path}/tests/storagePartitioning.ts')
-          .createSync(recursive: true);
+      File(
+        '${webRunner.path}/tests/storagePartitioning.ts',
+      ).createSync(recursive: true);
 
       WebTestBackend.checkStoragePartitioningSupport(webRunner.path);
     });
@@ -73,6 +74,7 @@ void main() {
     late MockProcessManager processManager;
     late MockProcess flutterProcess;
     late Completer<int> flutterExitCode;
+    late MockLogger logger;
     late WebTestBackend webTestBackend;
 
     setUp(() {
@@ -80,7 +82,7 @@ void main() {
       processManager = MockProcessManager();
       flutterExitCode = Completer<int>();
       flutterProcess = _killableProcess(flutterExitCode);
-      final logger = MockLogger();
+      logger = MockLogger();
       when(() => logger.info(any())).thenReturn(null);
       when(() => logger.detail(any())).thenReturn(null);
 
@@ -118,6 +120,69 @@ void main() {
         throwsA(isA<ToolInterrupted>()),
       );
       verifyNever(() => processManager.start(any()));
+    });
+
+    test('prints the Flutter output when the app does not compile', () async {
+      // The compiler output arrives after the exit code, as it can in a real
+      // process.
+      final stderr = StreamController<List<int>>();
+      when(() => flutterProcess.stderr).thenAnswer((_) => stderr.stream);
+      final execution = webTestBackend.execute(_options, _webDevice);
+      final failure = expectLater(
+        execution,
+        throwsA(contains('Flutter process exited unexpectedly with code 1')),
+      );
+      await untilCalled(() => processManager.start(any()));
+
+      flutterExitCode.complete(1);
+      await pumpEventQueue();
+      stderr.add(utf8.encode("lib/main.dart:3:1: Error: Expected ';'.\n"));
+      await stderr.close();
+
+      await failure;
+      verify(
+        () => logger.err(any(that: contains("Error: Expected ';'."))),
+      ).called(1);
+    });
+
+    test('hides Dart define values in the printed Flutter output', () async {
+      // As `flutter run --verbose` prints a value with a space and a line
+      // break.
+      final output = [
+        '[   +8 ms] dartaotruntime -DFILE_KEY=first-secret one',
+        '           second-secret -DAPI_KEY=third-secret --output-dill a.dill',
+        "[ +258 ms] Error reading '-DFILE_KEY=first-secret%0Asecond-secret'",
+        '[   +1 ms] run --dart-define=API_KEY=third-secret',
+        '[   +1 ms] assemble -dDartDefines=dGhpcmQtc2VjcmV0',
+        "lib/main.dart:3:1: Error: Expected ';'.",
+      ];
+      when(
+        () => flutterProcess.stdout,
+      ).thenAnswer((_) => Stream.value(utf8.encode(output.join('\n'))));
+      final execution = webTestBackend.execute(_options, _webDevice);
+      final failure = expectLater(execution, throwsA(anything));
+      await untilCalled(() => processManager.start(any()));
+
+      flutterExitCode.complete(1);
+
+      await failure;
+      final printed =
+          verify(() => logger.err(captureAny())).captured.single as String;
+      expect(printed, isNot(contains('secret')));
+      expect(printed, isNot(contains('dGhpcmQtc2VjcmV0')));
+      expect(printed, contains('-DFILE_KEY=***'));
+      expect(printed, contains('--dart-define=API_KEY=***'));
+      expect(printed, contains("Error: Expected ';'."));
+    });
+
+    test('keeps output that only looks like a define', () {
+      final redact = flutterOutputRedactor();
+      const lines = [
+        'run --dart-define-from-file=defines.json',
+        'Built with non-Dart-Defined=1',
+        '    indented line of a stack trace',
+      ];
+      expect(lines.map(redact), lines);
     });
 
     test('fails when Flutter exits with code 0 before serving', () async {
@@ -215,8 +280,12 @@ void main() {
       return dir;
     }
 
-    Future<void> execute() => IOOverrides.runZoned(
-      () => webTestBackend.execute(_options, _webDevice),
+    Future<void> execute({String? resultsJsonPath}) => IOOverrides.runZoned(
+      () => webTestBackend.execute(
+        _options,
+        _webDevice,
+        resultsJsonPath: resultsJsonPath,
+      ),
       getCurrentDirectory: () => projectDir,
     );
 
@@ -281,6 +350,29 @@ void main() {
         ).called(1);
       },
     );
+
+    test('fails when the results JSON cannot be written', () async {
+      when(startPlaywright).thenAnswer((_) async => playwrightProcess);
+      // A directory where the file should go.
+      final execution = execute(resultsJsonPath: projectDir.path);
+      await untilCalled(() => playwrightProcess.exitCode);
+      final failed = expectLater(
+        execution.timeout(const Duration(seconds: 10)),
+        throwsA(
+          isA<ToolExit>().having(
+            (e) => e.message,
+            'message',
+            contains('--results-json'),
+          ),
+        ),
+      );
+
+      playwrightExitCode.complete(0);
+
+      await failed;
+      // The results are still printed.
+      verify(() => logger.info(any(that: contains('Total: ')))).called(1);
+    });
 
     test('kills Playwright when interrupted while it starts', () async {
       final playwrightStarted = Completer<Process>();

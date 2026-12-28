@@ -81,6 +81,15 @@ class TestCommand extends PatrolCommand {
     usesIOSOptions();
     usesVideoRecordingOptions();
     usesEmitTestManifestOption();
+    argParser.addOption(
+      'results-json',
+      help:
+          'Write the outcome of the run to this file as JSON (schema '
+          'patrol.test_results/1): each test, whether it passed, failed or '
+          'was skipped, and the totals. Written whether the tests passed or '
+          'not. Not supported on macOS, whose .xcresult bundle holds this.',
+      valueHelp: 'path',
+    );
 
     usesWeb();
   }
@@ -110,7 +119,10 @@ class TestCommand extends PatrolCommand {
   @override
   Future<int> run() async {
     unawaited(
-      _analytics.sendCommand(FlutterVersion.fromCLI(flutterCommand), name),
+      _analytics.sendCommand(
+        () => FlutterVersion.fromCLI(flutterCommand),
+        name,
+      ),
     );
 
     final config = _pubspecReader.read();
@@ -203,6 +215,16 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
 
     final emitTestManifest =
         optionalBoolArg('emit-test-manifest') ?? config.emitTestManifest;
+
+    final resultsJsonPath = stringArg('results-json');
+    if (resultsJsonPath != null &&
+        device.targetPlatform == TargetPlatform.macOS) {
+      _logger.err(
+        '--results-json is not supported on macOS yet. The .xcresult bundle '
+        'in build/ holds each test and its outcome.',
+      );
+      return 1;
+    }
 
     // Validate that flavors are not used with web platform
     if (isWeb && stringArg('flavor') != null) {
@@ -620,6 +642,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
         bitRate: int.tryParse(stringArg('video-bit-rate') ?? ''),
       ),
       webIsolation: stringArg('web-isolation') ?? 'context',
+      resultsJsonPath: resultsJsonPath,
     );
 
     if (coverageFuture != null) {
@@ -717,6 +740,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
     required String screenshotsOutputDir,
     required VideoRecordingConfig videoConfig,
     required String webIsolation,
+    String? resultsJsonPath,
   }) async {
     Future<void> Function() action;
     Future<void> Function()? finalizer;
@@ -733,6 +757,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
           videoConfig: videoConfig,
           pullScreenshots: true,
           screenshotsOutputDir: screenshotsOutputDir,
+          resultsJsonPath: resultsJsonPath,
         );
         final package = android.packageName;
         if (package != null && uninstall) {
@@ -749,6 +774,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
           clearTestSteps: clearTestSteps,
           videoConfig: videoConfig,
           screenshotsOutputDir: screenshotsOutputDir,
+          resultsJsonPath: resultsJsonPath,
         );
         final bundleId = ios.bundleId;
         if (bundleId != null && uninstall) {
@@ -767,6 +793,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
           clearTestSteps: clearTestSteps,
           coverageEnabled: coverageEnabled,
           webIsolation: webIsolation,
+          resultsJsonPath: resultsJsonPath,
         );
       case TargetPlatform.linux:
       case TargetPlatform.windows:
@@ -776,6 +803,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
           showFlutterLogs: showFlutterLogs,
           hideTestSteps: hideTestSteps,
           clearTestSteps: clearTestSteps,
+          resultsJsonPath: resultsJsonPath,
         );
     }
 

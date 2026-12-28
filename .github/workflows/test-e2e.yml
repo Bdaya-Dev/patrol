@@ -95,6 +95,7 @@ jobs:
         dart pub global activate --source path packages/patrol_cli_plus
       coverage: true
       verbose: true
+      check-runtime-skip: true
 
   e2e-web:
     uses: ./.github/workflows/patrol-test.yml
@@ -108,6 +109,7 @@ jobs:
         dart pub global activate --source path packages/patrol_cli_plus
       coverage: true
       verbose: true
+      check-runtime-skip: true
 
   e2e-android:
     uses: ./.github/workflows/patrol-test.yml
@@ -121,6 +123,7 @@ jobs:
         dart pub global activate --source path packages/patrol_cli_plus
       coverage: true
       verbose: true
+      check-runtime-skip: true
 
   # Hosted by default. The self-hosted Mac (label bdaya-mac-patrol) is opt-in:
   # only a same-repo PR carrying `ci:self-hosted-mac` runs there. Fork PRs
@@ -143,15 +146,20 @@ jobs:
         dart pub global activate --source path packages/patrol_cli_plus
       coverage: true
       verbose: true
+      check-runtime-skip: true
 
   # Always hosted: the self-hosted Mac cannot run macOS UI tests unattended
   # (automation mode needs a password).
+  #
+  # `macos-26`, not an Intel runner: tried there, the app build took four times
+  # as long (786 s against 195 s) and launching the app timed out, failing tests.
   e2e-macos:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.apple != 'false' }}
     uses: ./.github/workflows/patrol-test.yml
     with:
       platforms: 'macos'
+      apple-runner: '"macos-26"'
       working-directory: 'dev/e2e_app'
       test-target: 'patrol_test/e2e/'
       patrol-cli-setup: >-
@@ -160,6 +168,7 @@ jobs:
         dart pub global activate --source path packages/patrol_cli_plus
       coverage: true
       verbose: true
+      check-runtime-skip: true
 
   verify-compatibility:
     runs-on: ubuntu-latest
@@ -254,6 +263,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
+
+      # Here so that a broken publish script fails on the PR, not in the middle
+      # of a release (release-tag.yml runs it again). It stubs gh, curl and
+      # sleep and needs no token.
+      - name: Test the publish script
+        run: tool/release/publish_in_order_test.sh
 
       - uses: subosito/flutter-action@v2
         with:
@@ -405,6 +420,9 @@ jobs:
       - name: Test the check
         run: python3 .github/scripts/check_test_coverage_test.py
 
+      - name: Test the runtime-skip probe check
+        run: python3 .github/scripts/check_runtime_skip_test.py
+
       - uses: actions/download-artifact@v8
         with:
           pattern: test-reports-*
@@ -542,6 +560,42 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # adb can reach the guest over virtio-vsock. When a large allocation for a
+      # packet fails, adbd drops the connection ("write failed") and the run
+      # ends in "device offline". patrol-test.yml applies the same settings.
+      # The emulator action runs each script line in its own shell, hence a file.
+      - name: Write the guest memory tuning script
+        run: |
+          cat > "$RUNNER_TEMP/tune-guest-memory.sh" <<'EOF'
+          # usage: tune-guest-memory.sh apply|check
+          knob=/proc/sys/vm/compaction_proactiveness
+          read_back="cat $knob /proc/sys/vm/min_free_kbytes"
+          want="100 131072 "
+          guest() { timeout -k 2 20 adb shell "$1" < /dev/null | tr -d '\r' | tr '\n' ' '; }
+          if [ "$1" = check ]; then
+            got=$(guest "$read_back")
+            if [ "$got" = "$want" ]; then
+              echo "guest memory tuning held through the tests: $got"
+              exit 0
+            fi
+            echo "::error::guest memory tuning did not hold through the tests (read back '$got')"
+            exit 1
+          fi
+          # adbd restarts after this, so the loop below retries.
+          timeout -k 2 30 adb root < /dev/null
+          deadline=$((SECONDS + 90))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            got=$(guest "echo 100 > $knob && echo 131072 > /proc/sys/vm/min_free_kbytes && echo 1 > /proc/sys/vm/compact_memory && $read_back")
+            if [ "$got" = "$want" ]; then
+              echo "guest memory tuned: $got"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::could not tune guest memory within 90s (read back '$got')"
+          exit 1
+          EOF
+
       - name: Run patrol develop test
         # A step timeout fails the step, so the diagnostics are still collected;
         # the job timeout would cancel the job and skip them.
@@ -556,18 +610,22 @@ jobs:
           # The emulator's default software renderer crashes the whole emulator
           # once a Flutter 3.50 app starts drawing with Impeller (upstream
           # 54cd2e243, which landed in workflows this fork does not carry).
+          # -show-kernel puts the guest kernel log in that output, which does not go
+          # through adb, so it survives a dropped connection.
           # The options end in a pipe (the emulator's output, copied to a file for
           # the diagnostics), so the action must not append `-accel off` after
           # them. KVM is enabled above.
           disable-linux-hw-accel: false
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -logcat '*:V' -logcat-output /tmp/emulator-logcat.txt 2>&1 | tee /tmp/emulator.log >&2
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -show-kernel -logcat '*:V' -logcat-output /tmp/emulator-logcat.txt 2>&1 | tee /tmp/emulator.log >&2
           # logcat is streamed to a file for the whole run: when the emulator
           # drops off adb mid-run there is nothing left to dump afterwards.
           script: |
+            bash "$RUNNER_TEMP/tune-guest-memory.sh" apply
             mkdir -p "$RUNNER_TEMP/android-diagnostics"
             nohup sh -c 'adb logcat -v threadtime > "$RUNNER_TEMP/android-diagnostics/logcat.txt" 2>&1' > /dev/null 2>&1 &
-            nohup sh -c 'while true; do date -u +%FT%TZ; adb devices -l; free -m; sleep 5; done > "$RUNNER_TEMP/android-diagnostics/adb-devices.txt" 2>&1' > /dev/null 2>&1 &
+            nohup sh -c 'while true; do date -u +%FT%TZ; adb devices -l; free -m; timeout 5 adb shell "cat /proc/meminfo /proc/buddyinfo"; sleep 5; done > "$RUNNER_TEMP/android-diagnostics/adb-devices.txt" 2>&1' > /dev/null 2>&1 &
             cd dev/cli_tests && dart pub get && dart patrol_develop_test.dart
+            bash "$RUNNER_TEMP/tune-guest-memory.sh" check
 
       # The emulator is gone by now; the logcat and `adb devices` files were
       # written while it ran.

@@ -6,10 +6,12 @@ import 'package:patrol_log_plus/patrol_log.dart';
 /// A single test entry is a collection of entries that belong to the same test.
 /// It starts with a [TestEntry] with status [TestEntryStatus.start] or
 /// [TestEntryStatus.skip].
-/// Entry with skip status contains only one entry.
+/// Entry with skip status contains only one entry (a test skipped before it
+/// ran).
 /// Entry with start status contains also [StepEntry] and [LogEntry] entries.
 /// The last entry in the collection is a test entry with status
-/// [TestEntryStatus.success] or [TestEntryStatus.failure].
+/// [TestEntryStatus.success], [TestEntryStatus.failure], or
+/// [TestEntryStatus.skip] for a test that skipped itself while running.
 class PatrolSingleTestEntry {
   PatrolSingleTestEntry(this.openingTestEntry);
 

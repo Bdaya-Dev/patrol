@@ -64,9 +64,12 @@ class Analytics {
 
   /// Sends an event to Google Analytics that command [name] run.
   ///
+  /// [flutterVersion] is only called when the event is going to be sent,
+  /// because finding the version runs Flutter.
+  ///
   /// Returns true if the event was sent, false otherwise.
   Future<bool> sendCommand(
-    FlutterVersion flutterVersion,
+    FlutterVersion Function() flutterVersion,
     String name, {
     Map<String, Object?> eventData = const {},
   }) async {
@@ -95,7 +98,7 @@ class Analytics {
           'Content-Type': 'application/json; charset=UTF-8',
         },
         body: _generateRequestBody(
-          flutterVersion: flutterVersion,
+          flutterVersion: flutterVersion(),
           clientId: uuid,
           eventName: name,
           additionalEventData: eventData,

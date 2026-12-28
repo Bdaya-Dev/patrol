@@ -1,11 +1,36 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FEAT**(patrol_cli_plus): add `--results-json <path>` to `patrol_plus test`. It writes
+  each test and whether it passed, failed or was skipped, plus the totals, as JSON (schema
+  `patrol.test_results/1`), whether the run passed or not, so CI can read the outcome
+  without parsing the printed summary. Supported on Android, iOS, web, Linux and Windows;
+  not on macOS yet. If the file can't be written, the command fails. On iOS it is read from
+  the `.xcresult` bundle; without it (before Xcode 16) it comes from the device log, which can
+  drop lines, and the file's `source` says which of the two it is.
+- **FIX**(patrol_cli_plus): a failed web run now prints why it failed. Playwright's message is
+  printed for every failed test and for errors raised before any test ran, so a page-setup
+  timeout or a failed test discovery no longer ends in a bare `Failed: 1` or `Total: 0`. When
+  `flutter run` exits or times out before serving the app, the end of its output (usually the
+  compile error) is printed without `--verbose`, with the
+  values of Dart defines replaced by `***`.
+- **FIX**(patrol_cli_plus): `--coverage` no longer logs a second, wrong "not registered" warning
+  when waiting for or calling `ext.patrol.coverageReady` failed, or when the answer had no
+  `mainIsolateId`.
+- **FIX**(patrol_cli_plus): don't run `flutter --version` for analytics that are not sent. A command
+  such as `patrol_plus build android` could fail with `FormatException: Unexpected character` when
+  that extra Flutter call printed nothing.
 - **FEAT**(patrol_cli_plus): add `--web-storage-partitioning` to `patrol_plus test` (off by
   default). Playwright turns off Chromium's third-party storage partitioning, so in a web test a
   cross-site iframe reaches first-party `localStorage` and `BroadcastChannel`, which Chrome
   does not allow. With the flag the browser behaves like Chrome. Needs a `patrol_plus` that
   supports it; the command fails otherwise.
+- **FIX**(patrol_cli_plus): the iOS test summary could count fewer tests than ran, for example
+  `Total: 15, Successful: 13` for 16 passed tests, because it was counted from the device log,
+  which drops lines. `patrol_plus test` and `test-without-building` now count the tests from the
+  `.xcresult` bundle (Xcode 16+), and list tests that have no result as `Incomplete`. When the
+  bundle can't be read, it warns and counts from the device log as before.
+  ([#72](https://github.com/Bdaya-Dev/patrol/issues/72))
 
 ## 6.0.0
 

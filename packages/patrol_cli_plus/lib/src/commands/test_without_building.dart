@@ -86,7 +86,7 @@ class TestWithoutBuildingCommand extends PatrolCommand {
   Future<int> run() async {
     unawaited(
       _analytics.sendCommand(
-        FlutterVersion.fromCLI(flutterCommand),
+        () => FlutterVersion.fromCLI(flutterCommand),
         'test_without_building',
       ),
     );
