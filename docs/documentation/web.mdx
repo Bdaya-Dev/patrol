@@ -140,6 +140,9 @@ There are two ways to let an expected error through:
     match `https://host/files/download?id=1`, but not `/files/download-all`. A full URL without
     a query works too.
   - `status` is one code from 400 to 599. Add another entry for another code.
+  - An entry that no test of the run needed gets one warning line that names it. The run doesn't
+    fail. This also happens when `--web-error-allow` covers the same response, and in a run that
+    doesn't include the entry's test (`--tags`, `--exclude-tags`, `--web-shard`).
 
 ```bash
 patrol_plus test --device chrome --web-error-detection \
@@ -157,7 +160,8 @@ Dart code passed is `failed` in all of them.
 
 On web, `--results-json` takes each test's outcome from Playwright. A test that passed on a retry
 is `passed`, and one that the run stopped before or during is `unfinished`. If Playwright stops
-without writing its report, the file holds what each Dart test logged.
+without writing its report, the file holds what each Dart test logged and has
+`"source": "patrol-log"` instead of `"playwright"`.
 
 ## Multi-page support
 

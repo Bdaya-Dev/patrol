@@ -88,7 +88,7 @@ void main() {
 
     expect(
       jsonDecode(File(results).readAsStringSync()),
-      containsPair('total', 0),
+      allOf(containsPair('total', 0), containsPair('source', 'app-service')),
     );
   });
 

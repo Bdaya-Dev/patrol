@@ -360,7 +360,8 @@ the tests passed or not:
     {"name": "app_test signs in", "status": "passed"},
     {"name": "app_test signs out", "status": "failed"},
     {"name": "app_test needs a camera", "status": "skipped"}
-  ]
+  ],
+  "source": "device-log"
 }
 ```
 
@@ -369,11 +370,20 @@ A test is `skipped` whether it was declared with `skip:` or called
 desktop and web was discovered, but never reported a result because the run stopped
 first.
 
-On iOS the file is read from the `.xcresult` bundle, like the printed summary,
-and has `"source": "xcresult"`. If the bundle can't be read (Xcode older than 16,
-or no bundle), Patrol warns, uses the device log instead and writes
-`"source": "device-log"`. The log can drop lines, so a test can then be missing
-from the file or show as `unfinished`.
+`source` says where the outcomes come from:
+
+| `source` | Platform | Can a test be missing? |
+| --- | --- | --- |
+| `xcresult` | iOS, read from the `.xcresult` bundle like the printed summary | No |
+| `playwright` | Web | No |
+| `app-service` | Linux and Windows | No |
+| `device-log` | Android, and iOS when the bundle can't be read (Xcode older than 16, or no bundle; Patrol warns) | Yes |
+| `patrol-log` | Web, when Playwright stops without writing its report | Yes |
+
+The logs can drop lines. A test whose last line is lost shows as `unfinished`, but one whose lines
+are all lost is not in the file, and Patrol doesn't know how many tests there should be. With
+`device-log` or `patrol-log`, compare `total` with the number of tests you expect before you rely
+on a passing file. The command's exit code doesn't depend on the log alone.
 
 A file left there by an earlier run is deleted first, so a run that stops before
 its tests (a build error, say) leaves no file.

@@ -43,16 +43,19 @@ class DartDefinesReader {
     }
 
     final configRaw = file.readAsStringSync();
-    final lines = configRaw
-        .split('\n')
-        .map((line) => line.trim())
-        .where((line) => line.isNotEmpty)
-        .where((line) => !line.startsWith('#')) // Remove comment lines.
-        .toList();
+    return _parseEnvFile(configRaw, filePath);
+  }
 
+  /// Errors name [path] and the line number. They never quote the line, which
+  /// may hold a secret.
+  Map<String, String> _parseEnvFile(String configRaw, String path) {
     final propertyMap = <String, String>{};
-    for (final line in lines) {
-      final property = _parseProperty(line);
+    for (final (index, raw) in configRaw.split('\n').indexed) {
+      final line = raw.trim();
+      if (line.isEmpty || line.startsWith('#')) {
+        continue;
+      }
+      final property = _parseProperty(line, '$path:${index + 1}');
       propertyMap[property.key] = property.value;
     }
 
@@ -70,7 +73,11 @@ class DartDefinesReader {
       final parts = arg.splitFirst('=');
       currentKey = parts.first;
       if (currentKey.contains(' ')) {
-        throw FormatException('key "$currentKey" contains whitespace');
+        // Not quoted: a value split at a comma lands here, secret and all.
+        throw const FormatException(
+          'a --dart-define key contains whitespace. A value with a comma is '
+          'split there; pass it with --dart-define-from-file instead',
+        );
       }
 
       final value = parts.elementAt(1);
@@ -129,7 +136,7 @@ class DartDefinesReader {
         configJsonRaw = configRaw;
       } else {
         // Convert env file to JSON.
-        configJsonRaw = convertEnvFileToJsonRaw(configRaw);
+        configJsonRaw = convertEnvFileToJsonRaw(configRaw, path: path);
       }
 
       try {
@@ -141,10 +148,13 @@ class DartDefinesReader {
           dartDefineConfigJsonMap[key] = value;
         });
       } on FormatException catch (err) {
+        final line = '\n'
+            .allMatches(configJsonRaw.substring(0, err.offset ?? 0))
+            .length;
         throw Exception(
           'Unable to parse the file at path "$path" due to a formatting error. '
           'Ensure that the file contains valid JSON.\n'
-          'Error details: $err',
+          'Error details: ${err.message} (line ${line + 1})',
         );
       }
     }
@@ -164,22 +174,10 @@ class DartDefinesReader {
   ///   }
   ///
   /// Multiline values are not supported.
-  String convertEnvFileToJsonRaw(String configRaw) {
-    final lines = configRaw
-        .split('\n')
-        .map((line) => line.trim())
-        .where((line) => line.isNotEmpty)
-        .where((line) => !line.startsWith('#')) // Remove comment lines.
-        .toList();
-
-    final propertyMap = <String, String>{};
-    for (final line in lines) {
-      final property = _parseProperty(line);
-      propertyMap[property.key] = property.value;
-    }
-
-    return jsonEncode(propertyMap);
-  }
+  String convertEnvFileToJsonRaw(
+    String configRaw, {
+    String path = '.env file',
+  }) => jsonEncode(_parseEnvFile(configRaw, path));
 
   /// Parse a property line from an env file.
   /// Supposed property structure should be:
@@ -189,9 +187,9 @@ class DartDefinesReader {
   /// Value can also contain '=' char.
   ///
   /// Returns a record of key and value as strings.
-  MapEntry<String, String> _parseProperty(String line) {
+  MapEntry<String, String> _parseProperty(String line, String location) {
     if (DotEnvRegex.multiLineBlock.hasMatch(line)) {
-      throw Exception('Multi-line value is not supported: $line');
+      throw Exception('Multi-line value is not supported: $location');
     }
 
     final Match? keyValueMatch = DotEnvRegex.keyValue.firstMatch(line);
@@ -199,7 +197,7 @@ class DartDefinesReader {
       throw Exception(
         'Unable to parse file provided for '
         '--dart-define-from-file.\n'
-        'Invalid property line: $line',
+        'Invalid property line: $location',
       );
     }
 

@@ -17,6 +17,7 @@ import 'package:patrol_cli_plus/src/base/constants.dart' as constants;
 import 'package:patrol_cli_plus/src/base/exceptions.dart';
 import 'package:patrol_cli_plus/src/base/logger.dart';
 import 'package:patrol_cli_plus/src/base/process.dart';
+import 'package:patrol_cli_plus/src/base/redact.dart';
 import 'package:patrol_cli_plus/src/commands/build.dart';
 import 'package:patrol_cli_plus/src/commands/coverage.dart';
 import 'package:patrol_cli_plus/src/commands/develop.dart';
@@ -388,7 +389,8 @@ To install a specific version of Patrol CLI, run:
         ..err('$st');
     } catch (err, st) {
       _logger
-        ..err('$err')
+        // A ProcessException prints the whole command line.
+        ..err(redactText('$err'))
         ..err('$st');
     }
 
