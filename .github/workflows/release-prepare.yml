@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Skip if this push is a release PR's own merge, or one is already open
+      - name: Skip if this push is a release PR's own merge, or a current one is already open
         id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

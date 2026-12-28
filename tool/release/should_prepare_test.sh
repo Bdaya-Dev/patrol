@@ -17,6 +17,8 @@ echo "$*" >> "$STUB_DIR/calls"
 case " $* " in
   *" --state merged "*) echo "[]" ;;
   *" api repos/o/r/commits/abc/pulls "*) cat "$STUB_DIR/merged.json" ;;
+  *" api repos/o/r/compare/def...abc "*) cat "$STUB_DIR/compare.json" ;;
+  *" pr close "*) ;;
   *" --state open "*) cat "$STUB_DIR/open.json" ;;
   *) exit 1 ;;
 esac
@@ -30,6 +32,7 @@ if [ "$(command -v gh)" != "$stub_dir/gh" ]; then
 fi
 
 failures=0
+echo '{"files":[]}' > "$stub_dir/compare.json"
 # check <name> <event> <open json> <PRs of the pushed commit> <expected output, or "error">
 check() {
   echo "$3" > "$stub_dir/open.json"
@@ -48,7 +51,7 @@ check() {
   failures=$((failures + 1))
 }
 
-release='{"headRefName":"release-1","isCrossRepository":false}'
+release='{"number":7,"headRefName":"release-1","headRefOid":"def","isCrossRepository":false}'
 feature='{"headRefName":"fix/release-notes","isCrossRepository":false}'
 fork='{"headRefName":"release-1","isCrossRepository":true}'
 
@@ -75,6 +78,27 @@ export GH_FAILS=1
 check "gh fails" workflow_dispatch "[]" "[]" error
 check "gh fails on a push" push "[]" "[]" error
 unset GH_FAILS
+
+# closed <name> <yes|no>: whether the last check closed release PR 7.
+closed() {
+  if grep -q '^pr close 7 ' "$stub_dir/calls"; then got=yes; else got=no; fi
+  if [ "$got" = "$2" ]; then echo "ok: $1"; return; fi
+  echo "FAIL: $1 -> calls: $(cat "$stub_dir/calls")"
+  failures=$((failures + 1))
+}
+
+echo '{"files":[{"filename":"packages/patrol_log_plus/lib/patrol_log.dart"}]}' > "$stub_dir/compare.json"
+check "a release PR that misses a package change is replaced (462)" push "[$release]" "[]" true
+closed "the replaced release PR is closed (462)" yes
+echo '{"files":[{"filename":"docs/index.mdx"},{"filename":"tool/release/x.sh"}]}' > "$stub_dir/compare.json"
+check "a release PR that misses no package change stays (462)" push "[$release]" "[]" false
+closed "the release PR that stays is not closed (462)" no
+jq -n '{files: [range(300) | {filename: "docs/\(.).md"}]}' > "$stub_dir/compare.json"
+check "a comparison cut off at 300 files counts as missing a change (462)" push "[$release]" "[]" true
+echo '<html>' > "$stub_dir/compare.json"
+check "the comparison is not JSON (462)" push "[$release]" "[]" error
+closed "nothing is closed on an unreadable comparison (462)" no
+echo '{"files":[]}' > "$stub_dir/compare.json"
 
 # `gh pr list --search` returned nothing in CI for an open release PR.
 : > "$stub_dir/calls"

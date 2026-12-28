@@ -32,11 +32,29 @@ if [ "$EVENT_NAME" = "push" ]; then
 fi
 
 open=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base master --limit 200 \
-  --json headRefName,isCrossRepository)
-open_count=$(jq -e "$releases | length" <<<"$open")
-if [ "$open_count" -gt 0 ]; then
-  echo "A release PR is already open; skipping." >&2
-  echo "should_run=false"
-else
-  echo "should_run=true"
-fi
+  --json number,headRefName,headRefOid,isCrossRepository)
+jq -e "$releases | length" <<<"$open" >/dev/null
+
+# An open release PR versions only what it was prepared from. One that lacks a
+# later change under packages/ can publish a package that does not build against
+# its own siblings, so it is closed (its branch stays) and prepared again.
+# The comparison lists at most 300 files; a full list counts as such a change.
+stale=""
+while read -r number head; do
+  [ -n "$number" ] || continue
+  compared=$(gh api "repos/$GITHUB_REPOSITORY/compare/$head...$PUSH_SHA")
+  missing=$(jq -e '(.files | length >= 300) or any(.files[]; .filename | startswith("packages/"))
+    | if . then 1 else 0 end' <<<"$compared")
+  if [ "$missing" = 0 ]; then
+    echo "Release PR #$number is already open; skipping." >&2
+    echo "should_run=false"
+    exit 0
+  fi
+  stale="$stale $number"
+done <<<"$(jq -r "$releases | .[] | \"\(.number) \(.headRefOid)\"" <<<"$open")"
+
+for number in $stale; do
+  gh pr close "$number" --repo "$GITHUB_REPOSITORY" --comment \
+    "Closing: master has package changes since this release PR was prepared ($PUSH_SHA). A new one is prepared from current master; this branch is kept." >&2
+done
+echo "should_run=true"
