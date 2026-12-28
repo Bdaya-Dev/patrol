@@ -1,7 +1,12 @@
 import 'dart:convert';
 
 import 'package:patrol_log_plus/patrol_log.dart'
-    show AnsiCodes, TestEntry, TestEntryStatus;
+    show
+        AnsiCodes,
+        TestEntry,
+        TestEntryStatus,
+        TestResultStatus,
+        buildTestResultsJson;
 
 /// Test results of an `.xcresult` bundle, read from the JSON of
 /// `xcrun xcresulttool get test-results tests` (Xcode 16+).
@@ -32,13 +37,28 @@ class XcresultTestSummary {
     return summary.total == 0 ? null : summary;
   }
 
-  int _successful = 0;
-  int _skipped = 0;
-  final _failed = <String>[];
-  final _incomplete = <String>[];
+  /// Every test case in the bundle, by its Dart name.
+  final _tests = <({String name, TestResultStatus status})>[];
 
   /// The number of test cases in the bundle.
-  int get total => _successful + _skipped + _failed.length + _incomplete.length;
+  int get total => _tests.length;
+
+  int _count(TestResultStatus status) =>
+      _tests.where((t) => t.status == status).length;
+
+  /// The tests that ended with [status], rendered like the device-log summary:
+  /// `signs in (dir/a_test.dart)`.
+  List<String> _names(TestResultStatus status) => [
+    for (final test in _tests)
+      if (test.status == status)
+        TestEntry(
+          name: test.name,
+          status: TestEntryStatus.failure,
+        ).nameWithPath,
+  ];
+
+  /// The same tests as `patrol_plus test --results-json` writes them.
+  Map<String, Object?> toResultsJson() => buildTestResultsJson(_tests);
 
   void _visit(Object? nodes, String Function(String testId) dartName) {
     if (nodes is! List) {
@@ -58,21 +78,15 @@ class XcresultTestSummary {
         RegExp(r'\(\)$'),
         '',
       );
-      // Rendered like the device-log summary: `signs in (dir/a_test.dart)`.
-      final name = TestEntry(
+      _tests.add((
         name: dartName(testId),
-        status: TestEntryStatus.failure,
-      ).nameWithPath;
-      switch (node['result']) {
-        case 'Passed' || 'Expected Failure':
-          _successful++;
-        case 'Skipped':
-          _skipped++;
-        case 'Failed':
-          _failed.add(name);
-        default:
-          _incomplete.add(name);
-      }
+        status: switch (node['result']) {
+          'Passed' || 'Expected Failure' => TestResultStatus.passed,
+          'Skipped' => TestResultStatus.skipped,
+          'Failed' => TestResultStatus.failed,
+          _ => TestResultStatus.unfinished,
+        },
+      ));
     }
   }
 
@@ -81,14 +95,16 @@ class XcresultTestSummary {
   String format({required String reportPath, required Duration duration}) {
     String list(List<String> names) =>
         names.map((name) => '  - $name\n').join();
+    final failed = _names(TestResultStatus.failed);
+    final incomplete = _names(TestResultStatus.unfinished);
 
     return '\n${AnsiCodes.bold}Test summary:${AnsiCodes.reset}\n'
         '📝 Total: $total\n'
-        '✅ Successful: $_successful\n'
-        '❌ Failed: ${_failed.length}\n'
-        '${list(_failed)}'
-        '⏩ Skipped: $_skipped\n'
-        '${_incomplete.isEmpty ? '' : '❓ Incomplete: ${_incomplete.length}\n${list(_incomplete)}'}'
+        '✅ Successful: ${_count(TestResultStatus.passed)}\n'
+        '❌ Failed: ${failed.length}\n'
+        '${list(failed)}'
+        '⏩ Skipped: ${_count(TestResultStatus.skipped)}\n'
+        '${incomplete.isEmpty ? '' : '❓ Incomplete: ${incomplete.length}\n${list(incomplete)}'}'
         '📊 Report: ${reportPath.replaceAll(' ', '%20')}\n'
         '⏱️  Duration: ${_formatDuration(duration)}\n';
   }

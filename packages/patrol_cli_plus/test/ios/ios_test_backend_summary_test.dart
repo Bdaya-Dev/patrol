@@ -80,6 +80,7 @@ void main() {
     Future<String> run({
       required List<String> logLines,
       required ProcessResult results,
+      String? resultsJsonPath,
     }) async {
       final logProcess = MockProcess();
       when(() => logProcess.stdout).thenAnswer(
@@ -171,6 +172,7 @@ void main() {
         showFlutterLogs: false,
         hideTestSteps: true,
         clearTestSteps: false,
+        resultsJsonPath: resultsJsonPath,
       );
 
       return printed.singleWhere((m) => m.contains('Test summary:'));
@@ -249,6 +251,69 @@ void main() {
       expect(summary, contains('/example_test.dart)'));
       expect(summary, contains('  - adds 1+1 '));
     });
+
+    /// The `--results-json` file of a run, its tests as name -> status.
+    Map<String, dynamic> resultsFile() {
+      final json =
+          jsonDecode(fs.file('results.json').readAsStringSync())
+              as Map<String, dynamic>;
+      return {
+        ...json,
+        'tests': {
+          for (final t in json['tests'] as List)
+            (t as Map)['name']: t['status'],
+        },
+      };
+    }
+
+    test('writes --results-json from the .xcresult too', () async {
+      await run(
+        logLines: lossyLog,
+        results: ProcessResult(
+          0,
+          0,
+          _results([
+            _testCase('app_test first', 'Passed'),
+            _testCase('app_test second', 'Failed'),
+            _testCase('app_test third', 'Skipped'),
+            _testCase('app_test fourth', 'unknown'),
+          ]),
+          '',
+        ),
+        resultsJsonPath: 'results.json',
+      );
+
+      expect(resultsFile(), {
+        'schema': 'patrol.test_results/1',
+        'total': 4,
+        'passed': 1,
+        'failed': 1,
+        'skipped': 1,
+        'unfinished': 1,
+        'tests': {
+          'app_test first': 'passed',
+          'app_test second': 'failed',
+          'app_test third': 'skipped',
+          'app_test fourth': 'unfinished',
+        },
+      });
+    });
+
+    test(
+      'writes --results-json from the device log without a bundle',
+      () async {
+        await run(
+          logLines: lossyLog,
+          results: ProcessResult(0, 64, '', 'unknown command'),
+          resultsJsonPath: 'results.json',
+        );
+
+        expect(resultsFile()['tests'], {
+          'app_test second': 'unfinished',
+          'app_test third': 'passed',
+        });
+      },
+    );
 
     for (final (description, results) in [
       ('xcresulttool fails', ProcessResult(0, 64, '', 'unknown command')),

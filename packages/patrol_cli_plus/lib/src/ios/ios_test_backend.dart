@@ -674,13 +674,15 @@ class IOSTestBackend {
       }
 
       // Don't print the summary in develop
+      XcresultTestSummary? xcresult;
       if (!interruptible) {
+        xcresult = await _readXcresult(reportPath);
         _logger.info(
-          await _testSummary(
-            patrolLogReader,
-            xcresultPath: reportPath,
-            duration: stopwatch.elapsed,
-          ),
+          xcresult?.format(
+                reportPath: reportPath,
+                duration: stopwatch.elapsed,
+              ) ??
+              patrolLogReader.summary,
         );
         final recordingSummary =
             videoRecordingManager?.recordingSummary ??
@@ -696,7 +698,7 @@ class IOSTestBackend {
         writeTestResultsJson(
           _fs,
           resultsJsonPath,
-          patrolLogReader.toResultsJson(),
+          xcresult?.toResultsJson() ?? patrolLogReader.toResultsJson(),
         );
       }
 
@@ -716,14 +718,10 @@ class IOSTestBackend {
     });
   }
 
-  /// The test summary of a run, counted from its [xcresultPath] bundle. Falls
-  /// back to what [patrolLogReader] saw in the device log, with a warning, when
-  /// the bundle can't be read (xcresulttool older than Xcode 16, or no bundle).
-  Future<String> _testSummary(
-    PatrolLogReader patrolLogReader, {
-    required String xcresultPath,
-    required Duration duration,
-  }) async {
+  /// The tests of a run as its [xcresultPath] bundle has them. Null, with a
+  /// warning, when the bundle can't be read (xcresulttool older than Xcode 16,
+  /// or no bundle): the caller then uses what it saw in the device log.
+  Future<XcresultTestSummary?> _readXcresult(String xcresultPath) async {
     String reason;
     try {
       final result = await _processManager.run([
@@ -742,7 +740,7 @@ class IOSTestBackend {
           dartName: (testId) => _dartTestName(testId, dartNamesBySelector),
         );
         if (summary != null) {
-          return summary.format(reportPath: xcresultPath, duration: duration);
+          return summary;
         }
         reason = 'xcresulttool listed no test';
       } else {
@@ -756,7 +754,7 @@ class IOSTestBackend {
       'Could not read the test results from the .xcresult bundle ($reason). '
       'The tests below are counted from the device log, which can drop lines.',
     );
-    return patrolLogReader.summary;
+    return null;
   }
 
   Future<IOSHostServer> _startHostServer(
