@@ -51,10 +51,10 @@ abstract class VideoRecordingManager {
         _operations = _operations.then((_) => startRecording(testEntry.name));
       case TestEntryStatus.success:
       case TestEntryStatus.failure:
-        _operations = _operations.then((_) => stopRecording());
+      // A test that skipped itself while running ends here too. A test skipped
+      // before it started has no recording, so stopping does nothing.
       case TestEntryStatus.skip:
-        // No recording needed for skipped tests
-        break;
+        _operations = _operations.then((_) => stopRecording());
     }
   }
 

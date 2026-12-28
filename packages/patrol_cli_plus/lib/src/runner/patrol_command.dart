@@ -535,6 +535,20 @@ abstract class PatrolCommand extends Command<int> {
         valueHelp: '#FF00FF',
       )
       ..addOption(
+        'web-error-expect',
+        help:
+            'JSON array of test-scoped expected web errors, each '
+            '{"test": <a whole tag or a part of the title that one test has>, '
+            '"endpoint": <whole trailing path segments, or the full URL '
+            'without its query>, "status": <one 4xx or 5xx code>}. While that '
+            'test runs, a response with that status from that endpoint and '
+            'its console message ("Failed to load resource: ... status of '
+            '<n>") are ignored; nothing else is. Has no effect unless '
+            '--web-error-detection is set.',
+        valueHelp:
+            '[{"test":"(357)","endpoint":"drive-download","status":404}]',
+      )
+      ..addOption(
         'web-auth-flow',
         help:
             'JSON spec for a cross-origin auth prelude, run once per test on '

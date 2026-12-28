@@ -1,0 +1,21 @@
+<!-- Added by Bdaya-Dev — not present in the original LeanCode Patrol source. See NOTICE.md. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Cookie banner</title>
+</head>
+<body>
+  <h1>A page with a cookie banner</h1>
+  <div id="banner">
+    <p>This site uses cookies.</p>
+    <button type="button" onclick="accept()">Accept All</button>
+  </div>
+  <script>
+    function accept() {
+      document.cookie = 'consent=accepted; path=/';
+      document.getElementById('banner').remove();
+    }
+  </script>
+</body>
+</html>

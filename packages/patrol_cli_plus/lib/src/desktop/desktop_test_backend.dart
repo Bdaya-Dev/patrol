@@ -93,6 +93,7 @@ class DesktopTestBackend {
 
     final testNames = <String>[];
     final results = <String, String>{};
+    var discovered = false;
     try {
       // Discovery pass: launch app, list tests, then kill (no test runs here)
       var passCount = 0;
@@ -106,6 +107,7 @@ class DesktopTestBackend {
 
           final tests = await _listDartTests(baseUri);
           testNames.addAll(tests);
+          discovered = true;
 
           if (testNames.isEmpty) {
             // A failure, not a warning: completing here would make a run that
@@ -174,7 +176,7 @@ class DesktopTestBackend {
       // Also when a launch or a test failed part-way: the tests not reached
       // are listed as unfinished.
       try {
-        if (resultsJsonPath != null && testNames.isNotEmpty) {
+        if (resultsJsonPath != null && discovered) {
           writeTestResultsJson(
             const LocalFileSystem(),
             resultsJsonPath,

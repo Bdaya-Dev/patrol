@@ -374,6 +374,125 @@ void main() {
       verify(() => logger.info(any(that: contains('Total: ')))).called(1);
     });
 
+    /// A PATROL_LOG line for [name], as the browser console prints it.
+    String testLog(String name, String status) =>
+        'PATROL_LOG ${jsonEncode({'type': 'test', 'name': name, 'status': status, 'timestamp': '2026-01-01T00:00:00.000'})}\n';
+
+    /// Runs Playwright: every test logs that it passed, and the report it
+    /// leaves is [report], if any. Returns the `--results-json` document.
+    Future<Object?> resultsJson({String? report, int exitCode = 1}) async {
+      const names = ['app passes', 'app gate fails after pass', 'app flaky'];
+      // One chunk per line, which is what the log reader expects.
+      when(() => playwrightProcess.stdout).thenAnswer(
+        (_) => Stream.fromIterable([
+          for (final name in names) ...[
+            utf8.encode(testLog(name, 'start')),
+            utf8.encode(testLog(name, 'success')),
+          ],
+        ]),
+      );
+      when(startPlaywright).thenAnswer((_) async {
+        if (report != null) {
+          File('${projectDir.path}/playwright-report/$internalResultsFilename')
+            ..createSync(recursive: true)
+            ..writeAsStringSync(report);
+        }
+        return playwrightProcess;
+      });
+      final path = '${projectDir.path}/results.json';
+
+      final execution = execute(resultsJsonPath: path);
+      await untilCalled(() => playwrightProcess.exitCode);
+      final done = execution.then<void>((_) {}, onError: (Object _) {});
+      // Let the log reader take in the output before Playwright exits.
+      await pumpEventQueue();
+      playwrightExitCode.complete(exitCode);
+      await done;
+
+      return jsonDecode(File(path).readAsStringSync());
+    }
+
+    Map<String, Object> passedInLog() => {
+      'schema': 'patrol.test_results/1',
+      'total': 3,
+      'passed': 3,
+      'failed': 0,
+      'skipped': 0,
+      'unfinished': 0,
+      'tests': [
+        {'name': 'app passes', 'status': 'passed'},
+        {'name': 'app gate fails after pass', 'status': 'passed'},
+        {'name': 'app flaky', 'status': 'passed'},
+      ],
+    };
+
+    test(
+      "writes Playwright's outcome of each test to the results JSON",
+      () async {
+        final report = File(
+          'test/web/fixtures/playwright_results.json',
+        ).readAsStringSync();
+
+        expect(await resultsJson(report: report), {
+          'schema': 'patrol.test_results/1',
+          'total': 7,
+          'passed': 2,
+          'failed': 1,
+          'skipped': 2,
+          'unfinished': 2,
+          'tests': [
+            {'name': 'app passes', 'status': 'passed'},
+            {'name': 'app gate fails after pass', 'status': 'failed'},
+            {'name': 'app flaky', 'status': 'passed'},
+            {'name': 'app static skip', 'status': 'skipped'},
+            {'name': 'app runtime skip', 'status': 'skipped'},
+            {'name': 'app slow', 'status': 'unfinished'},
+            {'name': 'app never reached', 'status': 'unfinished'},
+          ],
+        });
+      },
+    );
+
+    test(
+      'leaves the empty-shard placeholder out of the results JSON',
+      () async {
+        final report = jsonEncode({
+          'stats': {'expected': 1},
+          'suites': [
+            {
+              'specs': [
+                {
+                  'title': 'patrol: no tests assigned to this shard',
+                  'tests': [
+                    {'status': 'expected', 'expectedStatus': 'passed'},
+                  ],
+                },
+              ],
+            },
+          ],
+        });
+
+        expect(
+          await resultsJson(report: report, exitCode: 0),
+          containsPair('total', 0),
+        );
+      },
+    );
+
+    test('writes the logged outcomes when Playwright left no report', () async {
+      expect(await resultsJson(), passedInLog());
+    });
+
+    test('does not read the report of an earlier run', () async {
+      File('${projectDir.path}/playwright-report/$internalResultsFilename')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          File('test/web/fixtures/playwright_results.json').readAsStringSync(),
+        );
+
+      expect(await resultsJson(), passedInLog());
+    });
+
     test('kills Playwright when interrupted while it starts', () async {
       final playwrightStarted = Completer<Process>();
       when(startPlaywright).thenAnswer((_) => playwrightStarted.future);
@@ -530,6 +649,33 @@ void main() {
         expectCertificateRejected();
       },
     );
+  });
+
+  // A `group` in the spec file nests its tests one level down.
+  test('parsePlaywrightRunResult reads the tests of nested suites', () {
+    final result = parsePlaywrightRunResult(
+      jsonEncode({
+        'stats': {'expected': 1},
+        'suites': [
+          {
+            'suites': [
+              {
+                'specs': [
+                  {
+                    'title': 'a_test nested',
+                    'tests': [
+                      {'status': 'expected', 'expectedStatus': 'passed'},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(result!.tests!.single.name, 'a_test nested');
   });
 }
 

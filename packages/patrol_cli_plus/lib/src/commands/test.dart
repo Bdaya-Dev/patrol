@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' as io;
 
+import 'package:file/local.dart';
 import 'package:glob/glob.dart';
 import 'package:meta/meta.dart';
 import 'package:patrol_cli_plus/src/analytics/analytics.dart';
@@ -22,8 +23,11 @@ import 'package:patrol_cli_plus/src/ios/ios_test_backend.dart';
 import 'package:patrol_cli_plus/src/macos/macos_test_backend.dart';
 import 'package:patrol_cli_plus/src/pubspec_reader.dart';
 import 'package:patrol_cli_plus/src/runner/patrol_command.dart';
+import 'package:patrol_cli_plus/src/runner/patrol_command_runner.dart'
+    show findRootDirectory;
 import 'package:patrol_cli_plus/src/test_bundler.dart';
 import 'package:patrol_cli_plus/src/test_finder.dart';
+import 'package:patrol_cli_plus/src/test_results_json.dart';
 import 'package:patrol_cli_plus/src/web/web_test_backend.dart';
 
 class TestCommand extends PatrolCommand {
@@ -216,7 +220,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
     final emitTestManifest =
         optionalBoolArg('emit-test-manifest') ?? config.emitTestManifest;
 
-    final resultsJsonPath = stringArg('results-json');
+    var resultsJsonPath = stringArg('results-json');
     if (resultsJsonPath != null &&
         device.targetPlatform == TargetPlatform.macOS) {
       _logger.err(
@@ -224,6 +228,15 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
         'in build/ holds each test and its outcome.',
       );
       return 1;
+    }
+
+    if (resultsJsonPath != null) {
+      const fs = LocalFileSystem();
+      resultsJsonPath = prepareResultsJsonPath(
+        fs,
+        resultsJsonPath,
+        rootDirectory: findRootDirectory(fs) ?? fs.currentDirectory,
+      );
     }
 
     // Validate that flavors are not used with web platform
@@ -505,6 +518,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       // in web_runner + web_test_backend PATROL_WEB_ERROR_* env forwarding).
       errorDetection: boolArg('web-error-detection'),
       errorAllow: stringArg('web-error-allow'),
+      errorExpect: stringArg('web-error-expect'),
       redactArtifacts: boolArg('web-redact-artifacts'),
       redactSelectors: mergeRedactSelectorArgs(
         stringsArg('web-redact-selector'),

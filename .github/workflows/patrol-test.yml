@@ -341,10 +341,12 @@ jobs:
           if [ "${{ inputs.coverage }}" = "true" ]; then
             ARGS="$ARGS --coverage --coverage-package patrol_plus --coverage-package patrol_finders_plus"
           fi
+          # An array, so a space in $RUNNER_TEMP doesn't split the path.
+          CHECK_ARGS=()
           if [ "${{ inputs.check-runtime-skip }}" = "true" ]; then
-            ARGS="$ARGS --results-json $RUNNER_TEMP/patrol-results.json"
+            CHECK_ARGS=(--results-json "$RUNNER_TEMP/patrol-results.json")
           fi
-          patrol_plus test $ARGS
+          patrol_plus test $ARGS ${CHECK_ARGS[@]+"${CHECK_ARGS[@]}"}
 
       - name: Run macOS tests
         if: matrix.platform == 'macos'
@@ -438,10 +440,12 @@ jobs:
           if [ "${{ inputs.coverage }}" = "true" ]; then
             ARGS="$ARGS --coverage --coverage-package patrol_plus --coverage-package patrol_finders_plus"
           fi
+          # An array, so a space in $RUNNER_TEMP doesn't split the path.
+          CHECK_ARGS=()
           if [ "${{ inputs.check-runtime-skip }}" = "true" ]; then
-            ARGS="$ARGS --results-json $RUNNER_TEMP/patrol-results.json"
+            CHECK_ARGS=(--results-json "$RUNNER_TEMP/patrol-results.json")
           fi
-          dbus-run-session -- xvfb-run -a patrol_plus test $ARGS
+          dbus-run-session -- xvfb-run -a patrol_plus test $ARGS ${CHECK_ARGS[@]+"${CHECK_ARGS[@]}"}
 
       # On Windows, `patrol_plus` is pub's .bat binstub. The binstub that
       # pub 3.10 and older writes for a path-activated package ends with

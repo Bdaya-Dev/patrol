@@ -61,6 +61,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/gpx.gpx
+    - assets/cookie_banner.html
     - assets/iframe_content.html
     - assets/offscreen_content.html
 

@@ -24,6 +24,31 @@ Map<String, Object?> desktopTestResults(
     ),
 ]);
 
+/// The file `--results-json [path]` names: a relative path counts from
+/// [rootDirectory]. Deletes the file an earlier run left there, so a run that
+/// stops before writing doesn't leave that run's outcome.
+String prepareResultsJsonPath(
+  FileSystem fs,
+  String path, {
+  required Directory rootDirectory,
+}) {
+  final resolved = fs.path.isAbsolute(path)
+      ? path
+      : fs.path.join(rootDirectory.path, path);
+  try {
+    final file = fs.file(resolved);
+    if (file.existsSync()) {
+      file.deleteSync();
+    }
+  } on FileSystemException catch (err) {
+    throwToolExit(
+      'Could not replace the --results-json file $resolved: '
+      '${err.osError?.message ?? err.message}',
+    );
+  }
+  return resolved;
+}
+
 /// Writes [json] to [path], creating its folder.
 void writeTestResultsJson(
   FileSystem fs,

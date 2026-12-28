@@ -1,3 +1,4 @@
+// Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 import 'dart:collection';
 
 import '../common.dart';
@@ -39,27 +40,29 @@ void main() {
     await $.platform.web.closePage(pageId: newPageId);
   });
 
-  patrol('open leancode.co, accept cookies, and close tab', ($) async {
+  // The page is one the test run serves itself: an outside site changes its
+  // banner, or can't be reached, and the test then fails for no fault of ours.
+  patrol('accept cookies in a new tab and close it', ($) async {
     await $.pumpWidgetAndSettle(const WebExampleApp());
 
-    final newPageId = await $.platform.web.openNewPage(
-      url: 'https://leancode.co/',
-    );
+    final bannerUrl = '${Uri.base.origin}/assets/assets/cookie_banner.html';
+    final newPageId = await $.platform.web.openNewPage(url: bannerUrl);
     await $.pumpAndSettle();
-    await Future<void>.delayed(const Duration(seconds: 3));
 
     await $.platform.web.switchToPage(pageId: newPageId);
     await $.pumpAndSettle();
-    await Future<void>.delayed(const Duration(seconds: 2));
 
     await $.platform.web.tap(WebSelector(text: 'Accept All'));
-    await Future<void>.delayed(const Duration(seconds: 1));
+
+    final cookies = await $.platform.web.getCookies();
+    expect(cookies.map((c) => c['name']), contains('consent'));
 
     await $.platform.web.switchToInitialPage();
     await $.pumpAndSettle();
 
     expect($('This is the home page'), findsOneWidget);
 
+    await $.platform.web.clearCookies();
     await $.platform.web.closePage(pageId: newPageId);
   });
 

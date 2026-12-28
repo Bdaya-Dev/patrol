@@ -753,6 +753,7 @@ class WebAppOptions {
     this.grepInvert,
     this.errorDetection = false,
     this.errorAllow,
+    this.errorExpect,
     this.redactArtifacts = true,
     this.redactSelectors,
     this.redactColor,
@@ -869,6 +870,11 @@ class WebAppOptions {
   /// [errorDetection] whose text contains any of these (case-insensitively)
   /// is allowlisted rather than failing the test. Set by `--web-error-allow`.
   final String? errorAllow;
+
+  /// JSON array of test-scoped expected web errors (test + endpoint +
+  /// status); see the web runner's `parseExpectedErrors`. Set by
+  /// `--web-error-expect`.
+  final String? errorExpect;
 
   /// Whether to redact sensitive elements (every `input[type="password"]`
   /// plus any [redactSelectors]) out of captured PIXELS — screenshot and
@@ -1011,6 +1017,7 @@ class WebAppOptions {
       // "true"/"false" rather than treating absence as off.
       'PATROL_WEB_ERROR_DETECTION': errorDetection,
       'PATROL_WEB_ERROR_ALLOW': errorAllow,
+      'PATROL_WEB_ERROR_EXPECT': errorExpect,
       // Always emitted, same reasoning as PATROL_WEB_ERROR_DETECTION above.
       'PATROL_WEB_REDACT_ARTIFACTS': redactArtifacts,
       'PATROL_WEB_REDACT_SELECTORS': redactSelectors,

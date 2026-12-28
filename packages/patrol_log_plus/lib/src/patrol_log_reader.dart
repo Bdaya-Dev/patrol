@@ -46,7 +46,7 @@ class PatrolLogReader {
 
   /// Names of the tests skipped before they started, so a static skip the
   /// native side reports more than once counts once.
-  final List<String> _skippedTests = [];
+  final Set<String> _skippedTests = {};
 
   /// How many runs of each test (by normalized name) have started and not
   /// yet reported a result. A skip for one of them closes that run, so it is

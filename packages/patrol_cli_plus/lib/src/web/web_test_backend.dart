@@ -19,6 +19,7 @@ import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
 import 'package:patrol_cli_plus/src/crossplatform/flutter_tool.dart';
 import 'package:patrol_cli_plus/src/devices.dart';
 import 'package:patrol_cli_plus/src/test_results_json.dart';
+import 'package:patrol_log_plus/patrol_log.dart';
 import 'package:patrol_log_plus/patrol_log_reader.dart';
 import 'package:process/process.dart';
 
@@ -204,6 +205,10 @@ SecurityContext? webProbeSecurityContext(String? certPath) {
 @visibleForTesting
 const internalResultsFilename = 'patrol-internal-results.json';
 
+/// The placeholder `tests/test.spec.ts` registers for a shard that has no
+/// tests. It isn't a test of the app, so `--results-json` leaves it out.
+const _noTestsInShardTitle = 'patrol: no tests assigned to this shard';
+
 /// Ground-truth pass/fail/skip counts for one `npx playwright test` run,
 /// read from Playwright's own JSON reporter output (see
 /// `INTERNAL_RESULTS_FILENAME` / `internalResultsReporter` in
@@ -226,7 +231,13 @@ class PlaywrightRunResult {
     required this.unexpected,
     required this.flaky,
     required this.skipped,
+    this.tests,
   });
+
+  /// Each test and its outcome, for `--results-json`. The name is Playwright's
+  /// title of the test, which `tests/test.spec.ts` sets to the full Dart test
+  /// name. Null when the report doesn't list its tests in the expected shape.
+  final List<({String name, TestResultStatus status})>? tests;
 
   /// Tests that passed and were expected to (Playwright's `stats.expected`).
   final int expected;
@@ -282,10 +293,57 @@ PlaywrightRunResult? parsePlaywrightRunResult(String jsonContent) {
       unexpected: stats['unexpected'] as int? ?? 0,
       flaky: stats['flaky'] as int? ?? 0,
       skipped: stats['skipped'] as int? ?? 0,
+      tests: _parsePlaywrightTests(decoded['suites']),
     );
   } catch (_) {
     return null;
   }
+}
+
+/// The tests under the report's `suites`, or null when they are malformed.
+List<({String name, TestResultStatus status})>? _parsePlaywrightTests(
+  Object? suites,
+) {
+  final tests = <({String name, TestResultStatus status})>[];
+  void visit(Map<String, dynamic> suite) {
+    for (final spec in (suite['specs'] as List? ?? const [])) {
+      final {'title': String title, 'tests': List<dynamic> runs} =
+          spec as Map<String, dynamic>;
+      if (title == _noTestsInShardTitle) {
+        continue;
+      }
+      // One run per Playwright project, and the config declares none.
+      for (final run in runs) {
+        final {'status': String status, 'expectedStatus': String expected} =
+            run as Map<String, dynamic>;
+        tests.add((
+          name: title,
+          status: switch (status) {
+            // A flaky test passed on a retry.
+            'expected' || 'flaky' => TestResultStatus.passed,
+            'unexpected' => TestResultStatus.failed,
+            // Playwright also says `skipped` for a test that was interrupted or
+            // never run. Only a test that asked to be skipped expects it.
+            'skipped' when expected == 'skipped' => TestResultStatus.skipped,
+            'skipped' => TestResultStatus.unfinished,
+            _ => throw FormatException('Unknown test status: $status'),
+          },
+        ));
+      }
+    }
+    for (final child in (suite['suites'] as List? ?? const [])) {
+      visit(child as Map<String, dynamic>);
+    }
+  }
+
+  try {
+    for (final suite in suites! as List) {
+      visit(suite as Map<String, dynamic>);
+    }
+  } catch (_) {
+    return null;
+  }
+  return tests;
 }
 
 /// Reads and parses the internal results file at [path]. Null when it is
@@ -1079,6 +1137,14 @@ class WebTestBackend {
         ..detail('Test results will be saved to: $testResultsDir')
         ..detail('Test report will be saved to: $testReportDir');
 
+      // A report left by an earlier run must not be read as this run's, which
+      // it would be if Playwright stopped before writing its own.
+      final internalResultsPath = '$testReportDir/$internalResultsFilename';
+      final staleResults = File(internalResultsPath);
+      if (staleResults.existsSync()) {
+        staleResults.deleteSync();
+      }
+
       _throwIfInterrupted();
       final playwrightProcess = await _processManager.start(
         ['npx', 'playwright', 'test', specFile],
@@ -1171,8 +1237,6 @@ class WebTestBackend {
               // PatrolLogReader-only behaviour only if the internal results file
               // is missing or unreadable (Playwright crashed before any reporter
               // could flush).
-              final internalResultsPath =
-                  '$testReportDir/$internalResultsFilename';
               // Read once: a second read could fail and leave the run hanging.
               final report = _readReport(internalResultsPath);
               final realResult = report == null
@@ -1221,13 +1285,17 @@ class WebTestBackend {
                 }
               }
 
-              // From PATROL_LOG, like the other platforms: each Dart test and
-              // its outcome. Playwright's own reports hold its view of the run.
+              // Playwright's view of each test, like the summary and the
+              // verdict: it also fails a test whose Dart code passed. From
+              // PATROL_LOG when Playwright left no report.
               if (resultsJsonPath != null) {
+                final tests = realResult?.tests;
                 writeTestResultsJson(
                   const LocalFileSystem(),
                   resultsJsonPath,
-                  patrolLogReader.toResultsJson(),
+                  tests != null
+                      ? buildTestResultsJson(tests)
+                      : patrolLogReader.toResultsJson(),
                 );
               }
 

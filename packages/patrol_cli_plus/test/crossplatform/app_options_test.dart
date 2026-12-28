@@ -1660,6 +1660,7 @@ void main() {
           grepInvert: '@slow',
           errorDetection: true,
           errorAllow: 'is unimplemented,UNIMPLEMENTED',
+          errorExpect: '[{"test":"(1)","endpoint":"x","status":404}]',
           redactArtifacts: false,
           redactSelectors: '["[data-sensitive]"]',
           redactColor: '#000000',
@@ -1715,6 +1716,8 @@ void main() {
             'PATROL_WEB_GREP_INVERT': '@slow',
             'PATROL_WEB_ERROR_DETECTION': 'true',
             'PATROL_WEB_ERROR_ALLOW': 'is unimplemented,UNIMPLEMENTED',
+            'PATROL_WEB_ERROR_EXPECT':
+                '[{"test":"(1)","endpoint":"x","status":404}]',
             'PATROL_WEB_REDACT_ARTIFACTS': 'false',
             'PATROL_WEB_REDACT_SELECTORS': '["[data-sensitive]"]',
             'PATROL_WEB_REDACT_COLOR': '#000000',

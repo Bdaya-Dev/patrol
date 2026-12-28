@@ -12,7 +12,7 @@ import {
 } from "./canvasKitSemantics"
 import { isExcludedCoverageEntry } from "./coverageEntryFilter"
 import { writeCoverageSummary } from "./coverageSummary"
-import { assertNoViolations, attachErrorGate, parseAllowList } from "./errorGate"
+import { assertNoUnexpectedViolations, loadExpectedErrors, attachErrorGate, parseAllowList } from "./errorGate"
 import { filterByTags, parseTagList } from "./filterByTags"
 import { initialise } from "./initialise"
 import { logger } from "./logger"
@@ -108,6 +108,10 @@ const errorGateConfig = {
   enabled: process.env.PATROL_WEB_ERROR_DETECTION === "true",
   allowlist: parseAllowList(process.env.PATROL_WEB_ERROR_ALLOW),
 }
+// Test-scoped expected errors (--web-error-expect / PATROL_WEB_ERROR_EXPECT):
+// test + endpoint + status, applied at teardown to the running test only.
+const expectedWebErrors = loadExpectedErrors(process.env.PATROL_WEB_ERROR_EXPECT, allTests)
+// Against every discovered test, not just this shard's: an entry is for one test.
 
 // Artifact secret redaction. On by default — PATROL_WEB_REDACT_ARTIFACTS is
 // always emitted as an explicit "true"/"false", same reasoning as the
@@ -406,7 +410,7 @@ export const patrolTest = base.extend<
     { scope: "worker" },
   ],
 
-  page: async ({ page: defaultPage, sharedContext, coverageReporter, canvasKitSemanticsCache }, use) => {
+  page: async ({ page: defaultPage, sharedContext, coverageReporter, canvasKitSemanticsCache }, use, testInfo) => {
     let page: Page = defaultPage
 
     if (debuggerPort) {
@@ -494,7 +498,7 @@ export const patrolTest = base.extend<
     // attributes to the currently running test. Asserted last, after the
     // page-mode close above, so a violation never leaks the page into the
     // worker-shared context.
-    assertNoViolations(errorGate.violations)
+    assertNoUnexpectedViolations(errorGate.violations, expectedWebErrors, testInfo)
   },
 })
 
@@ -533,6 +537,8 @@ if (tests.length === 0 && allTests.length > 0) {
       }
       // The Dart test skipped itself while it ran (markTestSkipped).
       if (result?.result === "skipped") {
+        // skip() ends the test here, so close the page first.
+        if (!collectCoverage) await page.close()
         patrolTest.skip(true, result.details ?? `Test "${name}" skipped itself`)
       }
 

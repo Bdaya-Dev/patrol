@@ -1,13 +1,21 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_cli_plus): on web, `--results-json` now takes each test's outcome from
+  Playwright, like the summary and the exit code. A test failed by `--web-error-detection` after
+  its Dart code passed is no longer `passed` there.
+- **FEAT**(patrol_cli_plus): add `--web-error-expect` to `patrol_plus test`. While
+  `--web-error-detection` is on, one test can expect one response status from one endpoint, for
+  example a 404 it causes on purpose. Every other browser error still fails the test.
 - **FEAT**(patrol_cli_plus): add `--results-json <path>` to `patrol_plus test`. It writes
   each test and whether it passed, failed or was skipped, plus the totals, as JSON (schema
   `patrol.test_results/1`), whether the run passed or not, so CI can read the outcome
   without parsing the printed summary. Supported on Android, iOS, web, Linux and Windows;
   not on macOS yet. If the file can't be written, the command fails. On iOS it is read from
   the `.xcresult` bundle; without it (before Xcode 16) it comes from the device log, which can
-  drop lines, and the file's `source` says which of the two it is.
+  drop lines, and the file's `source` says which of the two it is. A relative path counts
+  from the project root, and an earlier run's file there is deleted first. With
+  `--record-video`, the video of a test that skips itself while running ends with it.
 - **FIX**(patrol_cli_plus): a failed web run now prints why it failed. Playwright's message is
   printed for every failed test and for errors raised before any test ran, so a page-setup
   timeout or a failed test discovery no longer ends in a bare `Failed: 1` or `Total: 0`. When

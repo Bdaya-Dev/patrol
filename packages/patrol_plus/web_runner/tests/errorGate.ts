@@ -37,6 +37,13 @@ export type ErrorViolation = {
   kind: string
   /** Human-readable detail text, truncated to keep failure messages readable. */
   detail: string
+  /**
+   * The URL of the response, or the resource a console message is about
+   * (the browser reports it beside the text). Not truncated like [detail].
+   */
+  url?: string
+  /** The response status; only set on `response` violations. */
+  status?: number
 }
 
 export type ErrorGateHandle = {
@@ -108,15 +115,17 @@ export function attachErrorGate(page: Page, config: ErrorGateConfig): ErrorGateH
     return { violations, dispose: () => {} }
   }
 
-  const record = (kind: string, rawDetail: string) => {
+  const record = (kind: string, rawDetail: string, source: Pick<ErrorViolation, "url" | "status"> = {}) => {
     const detail = rawDetail.replace(/\s+/g, " ").trim().slice(0, 600)
     if (isAllowlisted(detail, config.allowlist)) return
-    violations.push({ kind, detail })
+    violations.push({ kind, detail, ...source })
   }
 
   const onConsole = (message: ConsoleMessage) => {
     const tag = classifyConsole(message.type(), message.text())
-    if (tag) record(`console(${tag})`, message.text())
+    if (!tag) return
+    const { url } = message.location()
+    record(`console(${tag})`, message.text(), url ? { url } : {})
   }
 
   const onPageError = (error: Error) => {
@@ -138,7 +147,7 @@ export function attachErrorGate(page: Page, config: ErrorGateConfig): ErrorGateH
     // Source-map and favicon 404s on the static dev server are noise, not app
     // errors — the served bundle strips .map files and may lack a favicon.
     if (/\.map(\?|$)/.test(url) || /favicon\.ico(\?|$)/.test(url)) return
-    record("response", `${status} ${response.request().method()} ${url}`)
+    record("response", `${status} ${response.request().method()} ${url}`, { url, status })
   }
 
   page.on("console", onConsole)
@@ -168,4 +177,152 @@ export function assertNoViolations(violations: ErrorViolation[]): void {
     `Web error gate: ${violations.length} unexpected browser error(s) detected:\n${summary}\n` +
       "Allowlist expected errors via --web-error-allow / PATROL_WEB_ERROR_ALLOW.",
   )
+}
+
+/**
+ * An expected web error scoped to ONE test: a response with [status] from
+ * [endpoint], received while the test named by [test] runs. That response and
+ * the browser's console mirror of it ("Failed to load resource: the server
+ * responded with a status of <n> ...") are both consumed. Nothing else is
+ * allowed by the entry.
+ *
+ *   test     - a tag of the test, or a part of its title. A value starting
+ *              with "@" only matches a whole tag.
+ *   endpoint - the end of the URL path, in whole segments ("download",
+ *              "/fn/download"), or a full URL without its query. The query
+ *              string of a response never counts.
+ */
+export type ExpectedWebError = {
+  test: string
+  endpoint: string
+  status: number
+}
+
+/** The title and tags of one test. */
+export type TestIdentity = {
+  title: string
+  tags: readonly string[]
+}
+
+/**
+ * Parses PATROL_WEB_ERROR_EXPECT (--web-error-expect): a JSON array of
+ * `{ "test": string, "endpoint": string, "status": number }`.
+ * Throws on malformed input, so a typo never silently changes what is allowed.
+ */
+export function parseExpectedErrors(raw: string | undefined): ExpectedWebError[] {
+  if (!raw || raw.trim() === "") return []
+  const parsed: unknown = JSON.parse(raw)
+  if (!Array.isArray(parsed)) throw new Error("PATROL_WEB_ERROR_EXPECT must be a JSON array")
+  return parsed.map((e: unknown, i) => {
+    const { test, endpoint, status } = (e ?? {}) as { test?: unknown; endpoint?: unknown; status?: unknown }
+    if (
+      typeof test !== "string" ||
+      test.trim() === "" ||
+      typeof endpoint !== "string" ||
+      endpoint.replace(/\//g, "").trim() === "" ||
+      /[?#]/.test(endpoint) ||
+      typeof status !== "number" ||
+      !Number.isInteger(status) ||
+      status < 400 ||
+      status > 599
+    ) {
+      throw new Error(
+        `PATROL_WEB_ERROR_EXPECT entry ${i} needs a non-empty "test", an "endpoint" without "?" or "#" ` +
+          `and one 4xx/5xx "status" code`,
+      )
+    }
+    return { test, endpoint, status }
+  })
+}
+
+function matchesTest(expected: ExpectedWebError, { title, tags }: TestIdentity): boolean {
+  const wanted = expected.test.toLowerCase()
+  // Playwright also makes each "@tag" written in the title a tag of the test.
+  tags = [...tags, ...(title.match(/@\S+/g) ?? [])]
+  if (tags.some(tag => [wanted, `@${wanted}`].includes(tag.toLowerCase()))) return true
+  return !wanted.startsWith("@") && title.toLowerCase().includes(wanted)
+}
+
+function matchesEndpoint(url: string, endpoint: string): boolean {
+  const { origin, pathname } = new URL(url)
+  const target = `${origin}${pathname}`.toLowerCase().replace(/\/+$/, "")
+  const wanted = endpoint.toLowerCase().replace(/\/+$/, "")
+  return target === wanted || target.endsWith(`/${wanted.replace(/^\/+/, "")}`)
+}
+
+/**
+ * Throws when an entry names more than one of the discovered [tests]: an
+ * expectation is for one test, and a `test` value that several share would
+ * silently allow the error in all of them. An entry that names none is fine,
+ * since a tag filter may have left its test out of this run.
+ */
+export function assertOneTestPerExpectation(
+  expected: ExpectedWebError[],
+  tests: readonly { name: string; tags?: readonly string[] }[],
+): void {
+  for (const entry of expected) {
+    const named = tests.filter(t => matchesTest(entry, { title: t.name, tags: t.tags ?? [] }))
+    if (named.length > 1) {
+      throw new Error(
+        `PATROL_WEB_ERROR_EXPECT "test": ${JSON.stringify(entry.test)} matches ${named.length} tests ` +
+          `(${named.map(t => t.name).join(", ")}). Use a tag or a part of the title that only one test has.`,
+      )
+    }
+  }
+}
+
+/**
+ * The entries of PATROL_WEB_ERROR_EXPECT, refused when one of them names more
+ * than one of the discovered [tests].
+ */
+export function loadExpectedErrors(
+  raw: string | undefined,
+  tests: readonly { name: string; tags?: readonly string[] }[],
+): ExpectedWebError[] {
+  const expected = parseExpectedErrors(raw)
+  assertOneTestPerExpectation(expected, tests)
+  return expected
+}
+
+/** [assertNoViolations] on what [expected] does not allow for [test]. */
+export function assertNoUnexpectedViolations(
+  violations: ErrorViolation[],
+  expected: ExpectedWebError[],
+  test: TestIdentity,
+): void {
+  assertNoViolations(removeExpected(violations, expected, test))
+}
+
+const CONSOLE_MIRROR = /^Failed to load resource: the server responded with a status of (\d{3})\b/
+
+/**
+ * Removes the violations [expected] allows for [test]. Each matching response
+ * consumes one console mirror with the same URL and status. A mirror of any
+ * other URL, a mirror with no consumed response, and every other violation,
+ * is kept.
+ */
+export function removeExpected(
+  violations: ErrorViolation[],
+  expected: ExpectedWebError[],
+  test: TestIdentity,
+): ErrorViolation[] {
+  const rules = expected.filter(e => matchesTest(e, test))
+  if (rules.length === 0) return violations
+  const consumed = new Set<ErrorViolation>()
+  for (const response of violations) {
+    const { kind, url, status } = response
+    if (kind !== "response" || !url) continue
+    if (!rules.some(r => r.status === status && matchesEndpoint(url, r.endpoint))) continue
+    consumed.add(response)
+    // The mirror may arrive on either side of its response.
+    const mirror = violations.find(
+      v =>
+        !consumed.has(v) &&
+        v.kind.startsWith("console") &&
+        v.url === url &&
+        Number(CONSOLE_MIRROR.exec(v.detail)?.[1]) === status,
+    )
+    if (mirror) consumed.add(mirror)
+  }
+  return violations.filter(v => !consumed.has(v))
 }

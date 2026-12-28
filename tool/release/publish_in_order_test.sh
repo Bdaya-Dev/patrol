@@ -264,6 +264,8 @@ CURL_HANG=listing CURL_HANG_AFTER=1 check_publish "listing that always hangs whi
   200 1 nonzero "930s of 900s, last status: pub.dev could not be asked" "" 15
 PUB_WAIT_LIMIT=60 check_publish "PUB_WAIT_LIMIT sets the limit" \
   200 1000 nonzero "60s of 60s" "" 2
+PUB_WAIT_LIMIT=0060 check_publish "a PUB_WAIT_LIMIT with leading zeros is decimal" \
+  200 1000 nonzero "60s of 60s" "" 2
 PUB_WAIT_LIMIT=15m check_publish "a PUB_WAIT_LIMIT that is not a number is refused" \
   200 1000 nonzero "PUB_WAIT_LIMIT must be a number of seconds" "" 0
 check_publish "HTTP 404 in real mode dispatches publish.yml" \
