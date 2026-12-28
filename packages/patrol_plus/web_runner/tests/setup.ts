@@ -2,7 +2,7 @@
 import * as fs from "fs"
 import * as path from "path"
 import { chromium, type FullConfig, type Page } from "@playwright/test"
-import { initialise } from "./initialise"
+import { initialise, watchScripts } from "./initialise"
 import { PageManager } from "./pageManager"
 import { exposePatrolPlatformHandler } from "./patrolPlatformHandler"
 import { DartTestEntry, PatrolTestEntry } from "./types"
@@ -50,6 +50,8 @@ async function setup(config: FullConfig) {
   const context = page.context()
   await exposePatrolPlatformHandler(context, new PageManager(context, page))
 
+  const scripts = watchScripts(page)
+
   // We want to initialize the platform handler and things *before* we potentially miss the boat
   // during load.
   await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 300000 })
@@ -60,7 +62,7 @@ async function setup(config: FullConfig) {
     window.__patrol__isInitialised = true
   })
 
-  await initialise(page)
+  await initialise(page, scripts)
 
   // Discovery budget: how long we wait for the Flutter app to boot and register
   // its tests via window.__patrol__getTests(). Heavy apps (large WASM bundles) on
@@ -68,9 +70,7 @@ async function setup(config: FullConfig) {
   // --web-init-timeout (PATROL_WEB_INIT_TIMEOUT) here instead of hardcoding it —
   // otherwise the budget is stuck at 120s and a slow boot spuriously discovers 0
   // tests ("Total: 0").
-  const initTimeout = process.env.PATROL_WEB_INIT_TIMEOUT
-    ? parseInt(process.env.PATROL_WEB_INIT_TIMEOUT)
-    : 120000
+  const initTimeout = process.env.PATROL_WEB_INIT_TIMEOUT ? parseInt(process.env.PATROL_WEB_INIT_TIMEOUT) : 120000
 
   try {
     const testEntriesResponse = await discoverTestTree(page, setupPageErrorPromise, initTimeout)

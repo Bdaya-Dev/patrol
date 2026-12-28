@@ -1,5 +1,6 @@
+// Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 import { chromium } from "playwright"
-import { initialise } from "./initialise"
+import { initialise, watchScripts } from "./initialise"
 import { logger } from "./logger"
 import { PageManager } from "./pageManager"
 import { exposePatrolPlatformHandler } from "./patrolPlatformHandler"
@@ -21,7 +22,8 @@ async function develop() {
     const pageManager = new PageManager(context, page)
     await exposePatrolPlatformHandler(context, pageManager)
 
-    await initialise(page)
+    // The page belongs to `flutter run`, so it is not loaded again from here.
+    await initialise(page, watchScripts(page), { reload: false })
 
     setInterval(() => {}, 30000)
   } catch (error) {
