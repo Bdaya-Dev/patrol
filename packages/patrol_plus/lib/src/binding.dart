@@ -68,6 +68,14 @@ class PatrolBinding extends LiveTestWidgetsFlutterBinding {
       // of those keeps its reason.
       global_state.recordSkipReason();
 
+      // This callback is empty on purpose: when the platform turns semantics
+      // on, Flutter's own one takes a SemanticsHandle, and the test fails.
+      // It has to be replaced here, before Flutter counts the handles at the
+      // start of the test body.
+      //
+      // See https://github.com/leancodepl/patrol/issues/1474
+      platformDispatcher.onSemanticsEnabledChanged = () {};
+
       if (_isDevelopMode) {
         return;
       }
