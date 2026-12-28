@@ -90,6 +90,14 @@ class PatrolLogReader {
   int get skippedTests =>
       _singleEntries.where((e) => e.status == TestEntryStatus.skip).length;
 
+  /// The tests that started and never reported a result: a timeout, a crash or
+  /// a lost device ended them.
+  List<PatrolSingleTestEntry> get unfinishedTests =>
+      _singleEntries.where((e) => e.status == TestEntryStatus.start).toList();
+
+  /// Returns the number of tests that never finished.
+  int get unfinishedTestsCount => unfinishedTests.length;
+
   /// Returns `String` that have printed in bullet points name of failed tests
   /// with relative path to file that contains the test.
   String get failedTestsList =>
@@ -419,6 +427,7 @@ class PatrolLogReader {
       '${Emojis.failure} Failed: $failedTestsCount\n'
       '${failedTestsCount > 0 ? '$failedTestsList\n' : ''}'
       '${Emojis.skip} Skipped: $skippedTests\n'
+      '${unfinishedTestsCount > 0 ? '❓ Incomplete: $unfinishedTestsCount\n${unfinishedTests.map((e) => '  - ${e.name}\n').join()}' : ''}'
       '${Emojis.report} Report: ${reportPath.replaceAll(' ', '%20')}\n'
       '${Emojis.duration} Duration: ${_stopwatch.elapsed.toFormattedString()}\n';
 

@@ -264,7 +264,9 @@ abstract class PatrolCommand extends Command<int> {
   void usesShowFlutterLogs() {
     argParser.addFlag(
       'show-flutter-logs',
-      help: 'Show Flutter logs while running the tests.',
+      help:
+          "Show Flutter logs, including the app's own output, while running "
+          'the tests on Android, iOS or web. --verbose does not turn this on.',
     );
   }
 
