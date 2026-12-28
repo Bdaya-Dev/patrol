@@ -237,6 +237,8 @@ export function parseExpectedErrors(raw: string | undefined): ExpectedWebError[]
 
 function matchesTest(expected: ExpectedWebError, { title, tags }: TestIdentity): boolean {
   const wanted = expected.test.toLowerCase()
+  // Playwright also makes each "@tag" written in the title a tag of the test.
+  tags = [...tags, ...(title.match(/@\S+/g) ?? [])]
   if (tags.some(tag => [wanted, `@${wanted}`].includes(tag.toLowerCase()))) return true
   return !wanted.startsWith("@") && title.toLowerCase().includes(wanted)
 }
@@ -267,6 +269,28 @@ export function assertOneTestPerExpectation(
       )
     }
   }
+}
+
+/**
+ * The entries of PATROL_WEB_ERROR_EXPECT, refused when one of them names more
+ * than one of the discovered [tests].
+ */
+export function loadExpectedErrors(
+  raw: string | undefined,
+  tests: readonly { name: string; tags?: readonly string[] }[],
+): ExpectedWebError[] {
+  const expected = parseExpectedErrors(raw)
+  assertOneTestPerExpectation(expected, tests)
+  return expected
+}
+
+/** [assertNoViolations] on what [expected] does not allow for [test]. */
+export function assertNoUnexpectedViolations(
+  violations: ErrorViolation[],
+  expected: ExpectedWebError[],
+  test: TestIdentity,
+): void {
+  assertNoViolations(removeExpected(violations, expected, test))
 }
 
 const CONSOLE_MIRROR = /^Failed to load resource: the server responded with a status of (\d{3})\b/

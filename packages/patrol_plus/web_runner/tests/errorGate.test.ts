@@ -3,6 +3,8 @@ import { test } from "node:test"
 import {
   assertNoViolations,
   assertOneTestPerExpectation,
+  assertNoUnexpectedViolations,
+  loadExpectedErrors,
   attachErrorGate,
   classifyConsole,
   isAllowlisted,
@@ -73,10 +75,7 @@ function attach(page: FakePage, config: ErrorGateConfig) {
 // ---- parseAllowList -------------------------------------------------------
 
 test("parseAllowList: trims entries and drops empties", () => {
-  assert.deepEqual(parseAllowList(" is unimplemented , UNIMPLEMENTED ,,"), [
-    "is unimplemented",
-    "UNIMPLEMENTED",
-  ])
+  assert.deepEqual(parseAllowList(" is unimplemented , UNIMPLEMENTED ,,"), ["is unimplemented", "UNIMPLEMENTED"])
 })
 
 test("parseAllowList: undefined/empty yields an empty list", () => {
@@ -239,10 +238,7 @@ test("attachErrorGate: an allowlisted error is dropped instead of recorded", () 
   const page = new FakePage()
   const gate = attach(page, { enabled: true, allowlist: ["is unimplemented"] })
 
-  page.emit(
-    "console",
-    fakeConsoleMessage("log", "[SEVERE][x] : Service is unimplemented right now"),
-  )
+  page.emit("console", fakeConsoleMessage("log", "[SEVERE][x] : Service is unimplemented right now"))
 
   assert.deepEqual(gate.violations, [])
 })
@@ -454,7 +450,30 @@ test("removeExpected: works on what the gate records and the allow list lets thr
   page.emit("console", fakeConsoleMessage("error", mirror(404).detail, DL))
   page.emit("console", fakeConsoleMessage("error", "boom"))
 
-  assert.deepEqual(removeExpected(gate.violations, scoped, J357), [
-    { kind: "console(console.error)", detail: "boom" },
-  ])
+  assert.deepEqual(removeExpected(gate.violations, scoped, J357), [{ kind: "console(console.error)", detail: "boom" }])
+})
+
+// Playwright makes an "@tag" written in a title a tag of that test.
+test("loadExpectedErrors: an @ value written in two titles is refused", () => {
+  const raw = JSON.stringify([{ test: "@dup", endpoint: "x", status: 404 }])
+  const tests = [{ name: "a x @dup" }, { name: "a y @dup" }]
+  assert.throws(() => loadExpectedErrors(raw, tests), /matches 2 tests/)
+  assert.deepEqual(loadExpectedErrors(raw, tests.slice(1)), JSON.parse(raw))
+})
+
+test("assertNoUnexpectedViolations: only what the test's entries allow passes", () => {
+  assert.doesNotThrow(() => assertNoUnexpectedViolations([resp(404, DL), mirror(404)], scoped, J357))
+  assert.throws(() => assertNoUnexpectedViolations([resp(500, DL)], scoped, J357))
+})
+
+test("removeExpected: a mirror with another status still fails", () => {
+  assert.deepEqual(removeExpected([resp(404, DL), mirror(500)], scoped, J357), [mirror(500)])
+})
+
+test("removeExpected: a trailing slash of the URL does not count", () => {
+  assert.deepEqual(removeExpected([resp(404, `${DL}/`)], [{ ...scoped[0], endpoint: DL }], J357), [])
+})
+
+test("parseExpectedErrors: rejects a status above 599", () => {
+  assert.throws(() => parseExpectedErrors('[{"test":"(1)","endpoint":"x","status":600}]'))
 })

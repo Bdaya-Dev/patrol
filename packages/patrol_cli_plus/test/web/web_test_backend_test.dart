@@ -650,6 +650,33 @@ void main() {
       },
     );
   });
+
+  // A `group` in the spec file nests its tests one level down.
+  test('parsePlaywrightRunResult reads the tests of nested suites', () {
+    final result = parsePlaywrightRunResult(
+      jsonEncode({
+        'stats': {'expected': 1},
+        'suites': [
+          {
+            'suites': [
+              {
+                'specs': [
+                  {
+                    'title': 'a_test nested',
+                    'tests': [
+                      {'status': 'expected', 'expectedStatus': 'passed'},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(result!.tests!.single.name, 'a_test nested');
+  });
 }
 
 MockProcess _killableProcess(Completer<int> exitCode, {String? stdout}) {
