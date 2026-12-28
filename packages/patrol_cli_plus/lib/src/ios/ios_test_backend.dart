@@ -695,11 +695,11 @@ class IOSTestBackend {
       // After the summary, which a failed write must not swallow; before the
       // exit-code checks below, so a failed run has it too.
       if (resultsJsonPath != null) {
-        writeTestResultsJson(
-          _fs,
-          resultsJsonPath,
-          xcresult?.toResultsJson() ?? patrolLogReader.toResultsJson(),
-        );
+        writeTestResultsJson(_fs, resultsJsonPath, {
+          ...xcresult?.toResultsJson() ?? patrolLogReader.toResultsJson(),
+          // The device log can drop lines, so a reader has to know.
+          'source': xcresult != null ? 'xcresult' : 'device-log',
+        });
       }
 
       if (exitCode == 0) {
@@ -752,7 +752,7 @@ class IOSTestBackend {
     }
     _logger.warn(
       'Could not read the test results from the .xcresult bundle ($reason). '
-      'The tests below are counted from the device log, which can drop lines.',
+      'The tests are counted from the device log instead, which can drop lines.',
     );
     return null;
   }

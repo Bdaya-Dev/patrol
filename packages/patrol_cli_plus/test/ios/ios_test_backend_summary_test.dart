@@ -290,6 +290,7 @@ void main() {
         'failed': 1,
         'skipped': 1,
         'unfinished': 1,
+        'source': 'xcresult',
         'tests': {
           'app_test first': 'passed',
           'app_test second': 'failed',
@@ -308,6 +309,8 @@ void main() {
           resultsJsonPath: 'results.json',
         );
 
+        expect(resultsFile()['source'], 'device-log');
+        expect(warnings, contains(contains('counted from the device log')));
         expect(resultsFile()['tests'], {
           'app_test second': 'unfinished',
           'app_test third': 'passed',

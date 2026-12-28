@@ -7,7 +7,7 @@
   without parsing the printed summary. Supported on Android, iOS, web, Linux and Windows;
   not on macOS yet. If the file can't be written, the command fails. On iOS it is read from
   the `.xcresult` bundle; without it (before Xcode 16) it comes from the device log, which can
-  drop lines.
+  drop lines, and the file's `source` says which of the two it is.
 - **FIX**(patrol_cli_plus): a failed web run now prints why it failed. Playwright's message is
   printed for every failed test and for errors raised before any test ran, so a page-setup
   timeout or a failed test discovery no longer ends in a bare `Failed: 1` or `Total: 0`. When

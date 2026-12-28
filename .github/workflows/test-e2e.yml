@@ -150,12 +150,18 @@ jobs:
 
   # Always hosted: the self-hosted Mac cannot run macOS UI tests unattended
   # (automation mode needs a password).
+  #
+  # On an Intel runner for now: GitHub is short of arm64 Macs and gave this job
+  # up unstarted (actions/runner-images#15291). Go back to the default runner
+  # (drop `apple-runner` below) once arm64 is available again, expected early
+  # 2027, and at the latest before a Flutter or Xcode upgrade that drops Intel.
   e2e-macos:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.apple != 'false' }}
     uses: ./.github/workflows/patrol-test.yml
     with:
       platforms: 'macos'
+      apple-runner: '"macos-26-intel"'
       working-directory: 'dev/e2e_app'
       test-target: 'patrol_test/e2e/'
       patrol-cli-setup: >-
