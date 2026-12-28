@@ -12,6 +12,9 @@
   `flutter run` exits or times out before serving the app, the end of its output (usually the
   compile error) is printed without `--verbose`, with the
   values of Dart defines replaced by `***`.
+- **FIX**(patrol_cli_plus): `--coverage` no longer logs a second, wrong "not registered" warning
+  when waiting for or calling `ext.patrol.coverageReady` failed, or when the answer had no
+  `mainIsolateId`.
 - **FEAT**(patrol_cli_plus): add `--web-storage-partitioning` to `patrol_plus test` (off by
   default). Playwright turns off Chromium's third-party storage partitioning, so in a web test a
   cross-site iframe reaches first-party `localStorage` and `BroadcastChannel`, which Chrome
