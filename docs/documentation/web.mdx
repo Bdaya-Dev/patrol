@@ -151,10 +151,13 @@ The two work together: the allow list is applied first, then the expectations of
 test. `--web-error-expect` applies to Patrol tests only, not to smoke flows run with
 `--web-base-url`, where the response still fails the run.
 
-The browser error check is part of Playwright's verdict: the command's exit code, its summary and
-the HTML and JUnit reports show it. `--results-json` records what each Dart test reported, so a
-test that the browser error check fails after its Dart code passed is still `passed` there. Use
-the exit code to decide whether the run passed.
+The browser error check is part of Playwright's verdict: the command's exit code, its summary,
+the HTML and JUnit reports and `--results-json` show it. A test that the check fails after its
+Dart code passed is `failed` in all of them.
+
+On web, `--results-json` takes each test's outcome from Playwright. A test that passed on a retry
+is `passed`, and one that the run stopped before or during is `unfinished`. If Playwright stops
+without writing its report, the file holds what each Dart test logged.
 
 ## Multi-page support
 

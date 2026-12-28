@@ -1,0 +1,123 @@
+{
+  "suites": [
+    {
+      "title": "test.spec.ts",
+      "specs": [
+        {
+          "title": "app passes",
+          "tests": [
+            {
+              "expectedStatus": "passed",
+              "status": "expected",
+              "results": [
+                {
+                  "status": "passed",
+                  "retry": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "app gate fails after pass",
+          "tests": [
+            {
+              "expectedStatus": "passed",
+              "status": "unexpected",
+              "results": [
+                {
+                  "status": "failed",
+                  "retry": 0
+                },
+                {
+                  "status": "failed",
+                  "retry": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "app flaky",
+          "tests": [
+            {
+              "expectedStatus": "passed",
+              "status": "flaky",
+              "results": [
+                {
+                  "status": "failed",
+                  "retry": 0
+                },
+                {
+                  "status": "passed",
+                  "retry": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "app static skip",
+          "tests": [
+            {
+              "expectedStatus": "skipped",
+              "status": "skipped",
+              "results": [
+                {
+                  "status": "skipped",
+                  "retry": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "app runtime skip",
+          "tests": [
+            {
+              "expectedStatus": "skipped",
+              "status": "skipped",
+              "results": [
+                {
+                  "status": "skipped",
+                  "retry": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "app slow",
+          "tests": [
+            {
+              "expectedStatus": "passed",
+              "status": "skipped",
+              "results": [
+                {
+                  "status": "skipped",
+                  "retry": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "app never reached",
+          "tests": [
+            {
+              "expectedStatus": "passed",
+              "status": "skipped",
+              "results": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "stats": {
+    "expected": 1,
+    "skipped": 4,
+    "unexpected": 1,
+    "flaky": 1
+  }
+}

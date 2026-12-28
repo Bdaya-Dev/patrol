@@ -1,6 +1,9 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_cli_plus): on web, `--results-json` now takes each test's outcome from
+  Playwright, like the summary and the exit code. A test failed by `--web-error-detection` after
+  its Dart code passed is no longer `passed` there.
 - **FEAT**(patrol_cli_plus): add `--web-error-expect` to `patrol_plus test`. While
   `--web-error-detection` is on, one test can expect one response status from one endpoint, for
   example a 404 it causes on purpose. Every other browser error still fails the test.
@@ -8,7 +11,8 @@
   each test and whether it passed, failed or was skipped, plus the totals, as JSON (schema
   `patrol.test_results/1`), whether the run passed or not, so CI can read the outcome
   without parsing the printed summary. Supported on Android, iOS, web, Linux and Windows;
-  not on macOS yet. If the file can't be written, the command fails.- **FEAT**(patrol_cli_plus): add `--web-storage-partitioning` to `patrol_plus test` (off by
+  not on macOS yet. If the file can't be written, the command fails.
+- **FEAT**(patrol_cli_plus): add `--web-storage-partitioning` to `patrol_plus test` (off by
   default). Playwright turns off Chromium's third-party storage partitioning, so in a web test a
   cross-site iframe reaches first-party `localStorage` and `BroadcastChannel`, which Chrome
   does not allow. With the flag the browser behaves like Chrome. Needs a `patrol_plus` that
