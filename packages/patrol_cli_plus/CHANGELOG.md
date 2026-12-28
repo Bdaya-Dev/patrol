@@ -15,6 +15,9 @@
 - **FIX**(patrol_cli_plus): `--coverage` no longer logs a second, wrong "not registered" warning
   when waiting for or calling `ext.patrol.coverageReady` failed, or when the answer had no
   `mainIsolateId`.
+- **FIX**(patrol_cli_plus): don't run `flutter --version` for analytics that are not sent. A command
+  such as `patrol_plus build android` could fail with `FormatException: Unexpected character` when
+  that extra Flutter call printed nothing.
 - **FEAT**(patrol_cli_plus): add `--web-storage-partitioning` to `patrol_plus test` (off by
   default). Playwright turns off Chromium's third-party storage partitioning, so in a web test a
   cross-site iframe reaches first-party `localStorage` and `BroadcastChannel`, which Chrome

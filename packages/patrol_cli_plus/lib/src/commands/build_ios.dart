@@ -79,7 +79,7 @@ class BuildIOSCommand extends PatrolCommand {
   Future<int> run() async {
     unawaited(
       _analytics.sendCommand(
-        FlutterVersion.fromCLI(flutterCommand),
+        () => FlutterVersion.fromCLI(flutterCommand),
         'build_ios',
       ),
     );

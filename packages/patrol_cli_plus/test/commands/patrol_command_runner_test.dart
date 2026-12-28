@@ -52,7 +52,9 @@ void main() {
       when(() => logger.info(any())).thenReturn(null);
 
       commandRunner = PatrolCommandRunner(
-        platform: FakePlatform(environment: {}),
+        // Without this, running a command installs shell completion files into
+        // the real home directory: cli_completion reads the real environment.
+        platform: FakePlatform(environment: {'PATROL_NO_COMPLETION': 'true'}),
         processManager: FakeProcessManager(),
         pubUpdater: pubUpdater,
         fs: fs,

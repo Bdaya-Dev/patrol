@@ -128,15 +128,16 @@ void main() {
     });
 
     group('run', () {
-      Future<int> runCommand([List<String> args = const []]) async {
+      Future<int> runWith(List<String> args) async {
         runner = CommandRunner<int>('test', 'Test runner')
           ..argParser.addOption('flutter-command', defaultsTo: 'flutter')
           ..addCommand(command);
 
-        final result = await runner.run(['android', ...args]) ?? 0;
-
-        return result;
+        return await runner.run(args) ?? 0;
       }
+
+      Future<int> runCommand([List<String> args = const []]) =>
+          runWith(['android', ...args]);
 
       group('--develop', () {
         setUp(() {
@@ -485,6 +486,19 @@ void main() {
             patrolVersion: '2.0.0',
           ),
         ).called(1);
+      });
+
+      test('does not run Flutter for analytics that are not sent', () async {
+        // `flutter --version` can print nothing, for example while another
+        // process holds the SDK's startup lock. A command that does not need
+        // the answer must not ask.
+        final result = await runWith([
+          '--flutter-command',
+          'patrol-test-no-such-flutter',
+          'android',
+        ]);
+
+        expect(result, equals(0));
       });
 
       test('skips compatibility check when disabled', () async {
