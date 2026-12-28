@@ -15,8 +15,9 @@
 - **FEAT**(patrol_plus): the web runner can keep Chromium's third-party storage partitioning on,
   for `patrol_plus test --web-storage-partitioning`.
 - **FIX**(patrol_plus): a web page whose debug-build scripts never loaded could take a test's whole
-  time limit. The wait now has its own limit, logs the scripts that failed or did not answer, and
-  loads the page once more before any test code runs; the report notes the reload. The wait for the
+  time limit. A load that stops progressing now logs the scripts that failed or did not answer and
+  loads the page once more before any test code runs; the report notes the reload. A slow load that
+  keeps progressing may use up to 80% of the test's time. The wait for the
   app to initialise now ends at `--web-init-timeout` (120 seconds by default); raise it if your app
   starts more slowly.
 

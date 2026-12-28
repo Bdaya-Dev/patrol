@@ -7,13 +7,10 @@ import { logger } from "./logger.ts"
 // via PATROL_WEB_INIT_TIMEOUT (milliseconds). Defaults to 120 seconds.
 const initTimeout = process.env.PATROL_WEB_INIT_TIMEOUT ? parseInt(process.env.PATROL_WEB_INIT_TIMEOUT) : 120000
 
-// How long a page gets to show DDC modules. A profile, release or WASM build
-// loads none, and after this the wait for them ends.
-const ddcDetectTimeout = 60000
-
-// How long the DDC modules of a debug build get to load, unless
-// --web-init-timeout asks for more.
-const moduleLoadTimeout = 180000
+// How long the module wait goes on without one more script loading before the
+// load counts as stuck. A profile, release or WASM build shows no DDC modules,
+// and after this long the wait for them ends.
+const moduleStallTimeout = 60000
 
 const DDC_SCRIPT = /\/(ddc_module_loader|dart_sdk)\.js$/
 
@@ -48,17 +45,28 @@ export type InitialiseOptions = {
   /** Whether a page whose modules hang may be loaded again. */
   reload?: boolean
   onReload?: (description: string) => void
-  moduleLoadTimeout?: number
+  /** Instead of the limits [moduleLoadLimits] gives for [testTimeout]. */
+  limits?: ModuleLoadLimits
   log?: InitialiseLog
 }
 
+export type ModuleLoadLimits = {
+  /** Without one more script loading for this long, the load is stuck. */
+  stallMs: number
+  /** For both loads together, however steadily scripts arrive. */
+  totalMs: number
+}
+
 /**
- * The limit for one load of the DDC modules: at most a third of the test's time,
- * so that two loads leave time for the test.
+ * A load that keeps progressing may take most of the test's time; a stuck one is
+ * given up early enough to be tried again.
  */
-export function moduleLoadLimit(testTimeout = 0): number {
-  const limit = Math.max(moduleLoadTimeout, initTimeout)
-  return testTimeout > 0 ? Math.min(limit, Math.floor(testTimeout / 3)) : limit
+export function moduleLoadLimits(testTimeout = 0): ModuleLoadLimits {
+  if (testTimeout <= 0) return { stallMs: moduleStallTimeout, totalMs: Infinity }
+  return {
+    stallMs: Math.min(moduleStallTimeout, Math.floor(testTimeout / 4)),
+    totalMs: Math.floor(testTimeout * 0.8),
+  }
 }
 
 /** Follows the scripts [page] loads. Attach it before the page navigates. */
@@ -130,48 +138,71 @@ async function appIsStarting(page: Page, timeout: number): Promise<boolean> {
 }
 
 /**
- * Waits for the DDC modules of a debug build. A load that exceeds its limit is
+ * Waits for the DDC modules of a debug build. A load that stops progressing is
  * logged and tried once more. No Dart code has run at that point, so loading the
  * page again cannot hide a fault of the app.
  */
 async function loadModules(page: Page, scripts: ScriptWatch, options: InitialiseOptions) {
   const log: InitialiseLog = options.log ?? logger
-  const limit = options.moduleLoadTimeout ?? moduleLoadLimit(options.testTimeout)
-  const detect = Math.min(ddcDetectTimeout, limit)
+  const { stallMs, totalMs } = options.limits ?? moduleLoadLimits(options.testTimeout)
+  const deadline = Date.now() + totalMs
+  const slice = Math.min(1000, Math.ceil(stallMs / 4))
 
   for (let attempt = 1; ; attempt++) {
     log.info("Waiting for DDC module loading to complete...")
-    if (await appIsStarting(page, detect)) return
-    // The loader's global covers a page that loaded before it was watched.
-    if (!scripts.sawDdc() && !(await page.evaluate(() => "$dartLoader" in window))) {
-      log.info("No DDC modules requested (non-DDC build?) — continuing")
-      return
+    const start = Date.now()
+    let finished = scripts.finished()
+    let progressAt = start
+    let reason: "stall" | "deadline"
+
+    for (;;) {
+      if (await appIsStarting(page, Math.max(1, Math.min(slice, deadline - Date.now())))) return
+      if (scripts.finished() > finished) {
+        finished = scripts.finished()
+        progressAt = Date.now()
+      }
+      // The loader's global covers a page that loaded before it was watched.
+      const ddc = scripts.sawDdc() || (await page.evaluate(() => "$dartLoader" in window))
+      if (!ddc && Date.now() - start >= Math.min(stallMs, totalMs)) {
+        log.info("No DDC modules requested (non-DDC build?) — continuing")
+        return
+      }
+      if (Date.now() >= deadline) {
+        reason = "deadline"
+        break
+      }
+      if (ddc && Date.now() - progressAt >= stallMs) {
+        reason = "stall"
+        break
+      }
     }
-    if (limit > detect && (await appIsStarting(page, limit - detect))) return
 
     const unfinished = scripts.unfinished()
     const listed = unfinished.slice(0, LOGGED_SCRIPTS)
+    const why = reason === "stall" ? `no script loaded for ${stallMs} ms` : `still loading after ${totalMs} ms in all`
     const summary =
-      `DDC modules did not load within ${limit} ms: ${scripts.finished()} script(s) loaded, ` +
+      `DDC modules did not load (${why}): ${scripts.finished()} script(s) loaded, ` +
       `${unfinished.length} failed or unanswered` +
       listed.map(s => `\n  ${s.url} (${s.status}, ${s.ms} ms)`).join("")
     log.error(
       {
         event: "patrol-module-load-timeout",
         attempt,
-        limitMs: limit,
+        reason,
+        stallMs,
+        totalMs,
         finished: scripts.finished(),
         unfinished: unfinished.length,
         scripts: listed,
       },
-      "DDC modules did not load in time",
+      "DDC modules did not load",
     )
 
-    if (attempt === 2 || options.reload === false) throw new Error(summary)
+    if (reason === "deadline" || attempt === 2 || options.reload === false) throw new Error(summary)
 
     options.onReload?.(summary)
     log.info("Loading the page again, once")
-    await page.reload({ waitUntil: "domcontentloaded", timeout: limit })
+    await page.reload({ waitUntil: "domcontentloaded", timeout: stallMs })
     await page.evaluate(() => {
       window.__patrol__isInitialised = true
     })
