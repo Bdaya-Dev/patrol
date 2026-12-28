@@ -135,6 +135,13 @@ void main() {
       expect(printedBy((l) => l.success(url)), contains(url));
     });
 
+    test('hides a loopback URL that carries a secret', () {
+      const define = 'BACKEND=postgres://localhost/app?password=topsecret';
+      rememberDefines(['--dart-define=$define']);
+
+      expect(redactForLog('-D$define'), isNot(contains('topsecret')));
+    });
+
     test('hides a short value next to its key', () {
       rememberDefines(['--dart-define=TEST_PIN=12345']);
 

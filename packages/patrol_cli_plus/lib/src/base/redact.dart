@@ -46,7 +46,9 @@ void rememberDefine(String keyValue) {
     return;
   }
   final value = keyValue.substring(separator + 1);
-  final host = value.replaceFirst(RegExp(r'^\w+://'), '').split('/').first;
+  // Only a value that is nothing but the host: a path or query can hold a
+  // secret.
+  final host = RegExp(r'^(?:\w+://)?([^/]+)/?$').firstMatch(value)?.group(1);
   if (value.isEmpty || _loopbackHosts.contains(host)) {
     return;
   }
