@@ -12,7 +12,14 @@ import {
 } from "./canvasKitSemantics"
 import { isExcludedCoverageEntry } from "./coverageEntryFilter"
 import { writeCoverageSummary } from "./coverageSummary"
-import { assertNoViolations, attachErrorGate, parseAllowList, parseExpectedErrors, removeExpected } from "./errorGate"
+import {
+  assertNoViolations,
+  assertOneTestPerExpectation,
+  attachErrorGate,
+  parseAllowList,
+  parseExpectedErrors,
+  removeExpected,
+} from "./errorGate"
 import { filterByTags, parseTagList } from "./filterByTags"
 import { initialise } from "./initialise"
 import { logger } from "./logger"
@@ -111,6 +118,8 @@ const errorGateConfig = {
 // Test-scoped expected errors (--web-error-expect / PATROL_WEB_ERROR_EXPECT):
 // test + endpoint + status, applied at teardown to the running test only.
 const expectedWebErrors = parseExpectedErrors(process.env.PATROL_WEB_ERROR_EXPECT)
+// Against every discovered test, not just this shard's: an entry is for one test.
+assertOneTestPerExpectation(expectedWebErrors, allTests)
 
 // Artifact secret redaction. On by default — PATROL_WEB_REDACT_ARTIFACTS is
 // always emitted as an explicit "true"/"false", same reasoning as the
@@ -497,7 +506,7 @@ export const patrolTest = base.extend<
     // attributes to the currently running test. Asserted last, after the
     // page-mode close above, so a violation never leaks the page into the
     // worker-shared context.
-    assertNoViolations(removeExpected(errorGate.violations, expectedWebErrors, [testInfo.title, ...testInfo.tags]))
+    assertNoViolations(removeExpected(errorGate.violations, expectedWebErrors, testInfo))
   },
 })
 

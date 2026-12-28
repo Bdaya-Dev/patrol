@@ -130,10 +130,16 @@ There are two ways to let an expected error through:
 - `--web-error-allow` takes comma-separated substrings. An error whose text contains one of them
   (case-insensitively) is ignored in every test.
 - `--web-error-expect` takes a JSON array of
-  `{"test": "...", "endpoint": "...", "status": 404}` entries. While a test whose title or tags
-  contain `test` runs, a response with that status (a code or a list of codes) from a URL
-  containing `endpoint` is ignored, together with the browser's "Failed to load resource"
-  console message for it. The same response in another test still fails.
+  `{"test": "...", "endpoint": "...", "status": 404}` entries, one for each error a test causes
+  on purpose. While that test runs, a response with that status from that endpoint is ignored,
+  together with the browser's "Failed to load resource" console message for it. The same
+  response in another test, another status, or another endpoint still fails.
+  - `test` is a tag of the test or a part of its title. A value starting with `@` only matches a
+    whole tag. A value that matches more than one test fails the run.
+  - `endpoint` is the end of the URL path, in whole segments: `download` or `/files/download`
+    match `https://host/files/download?id=1`, but not `/files/download-all`. A full URL without
+    a query works too.
+  - `status` is one code from 400 to 599. Add another entry for another code.
 
 ```bash
 patrol_plus test --device chrome --web-error-detection \
@@ -144,6 +150,11 @@ patrol_plus test --device chrome --web-error-detection \
 The two work together: the allow list is applied first, then the expectations of the running
 test. `--web-error-expect` applies to Patrol tests only, not to smoke flows run with
 `--web-base-url`, where the response still fails the run.
+
+The browser error check is part of Playwright's verdict: the command's exit code, its summary and
+the HTML and JUnit reports show it. `--results-json` records what each Dart test reported, so a
+test that the browser error check fails after its Dart code passed is still `passed` there. Use
+the exit code to decide whether the run passed.
 
 ## Multi-page support
 
