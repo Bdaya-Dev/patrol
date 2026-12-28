@@ -436,7 +436,7 @@ static inline void PatrolWithoutQuiescenceWait(void (^block)(void)) {
         }                                                                                                           \
         XCUIApplication *springboard = [[XCUIApplication alloc] initWithBundleIdentifier:@"com.apple.springboard"]; \
         if (springboard.alerts.buttons[@"Allow"].exists) {                                                          \
-          [springboard.alerts.buttons[@"Allow"] tap];                                                               \
+          [springboard.alerts.buttons[@"Allow"].firstMatch tap];                                                               \
         }                                                                                                           \
         [__test_class launchPatrolAppWithServer:server];                                                            \
         NSLog(@"Patrol develop session: keeping XCTest alive for hot restart");                                     \
@@ -481,7 +481,7 @@ static inline void PatrolWithoutQuiescenceWait(void (^block)(void)) {
     XCUIApplication *springboard = [[XCUIApplication alloc] initWithBundleIdentifier:@"com.apple.springboard"];     \
     XCUIElementQuery *systemAlerts = springboard.alerts;                                                            \
     if (systemAlerts.buttons[@"Allow"].exists) {                                                                    \
-      [systemAlerts.buttons[@"Allow"] tap];                                                                         \
+      [systemAlerts.buttons[@"Allow"].firstMatch tap];                                                                         \
     }                                                                                                               \
                                                                                                                     \
     static NSArray<NSDictionary *> *allDartTests = nil;                                                             \
@@ -664,7 +664,7 @@ static inline void PatrolWithoutQuiescenceWait(void (^block)(void)) {
                                                                                                                        \
       XCUIApplication *springboard = [[XCUIApplication alloc] initWithBundleIdentifier:@"com.apple.springboard"];      \
       if (springboard.alerts.buttons[@"Allow"].exists) {                                                               \
-        [springboard.alerts.buttons[@"Allow"] tap];                                                                    \
+        [springboard.alerts.buttons[@"Allow"].firstMatch tap];                                                                    \
       }                                                                                                                \
     });                                                                                                                \
   }                                                                                                                    \
