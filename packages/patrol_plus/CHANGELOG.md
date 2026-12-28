@@ -1,5 +1,21 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
-## Unreleased
+## 6.1.0
+
+ - **FIX**(patrol_plus): warn about a --web-error-expect entry that matched nothing. ([bb03a826](https://github.com/Bdaya-Dev/patrol/commit/bb03a8264bafd332a0180d5dc5c51ef9adbf228c))
+ - **FIX**(patrol_plus): tests no longer fail on a Mac or iPhone with a system proxy set. ([4b2a7075](https://github.com/Bdaya-Dev/patrol/commit/4b2a70759617c4f9c072fadcc618c830fd8f1bcd))
+ - **FIX**(patrol_plus): the first test no longer fails with "A SemanticsHandle was active". ([f72f4759](https://github.com/Bdaya-Dev/patrol/commit/f72f47594f95e8dc81ff0f20d2ff791260cf9ab9))
+ - **FIX**(patrol_plus): tap permission dialog buttons on iOS 27.2 and newer. ([16bc60f2](https://github.com/Bdaya-Dev/patrol/commit/16bc60f2f2c3f30c9a09a2e00164df602a70d741))
+ - **FIX**(patrol_plus): give up on module loading only when it stops progressing. ([6ac1b0c5](https://github.com/Bdaya-Dev/patrol/commit/6ac1b0c5b2fd05eccd9fa53f02cc98c734034c48))
+ - **FIX**(patrol_plus): give a web page's module loading its own time limit. ([a13db81f](https://github.com/Bdaya-Dev/patrol/commit/a13db81fe4a63549d141521641fbff2c94a9908f))
+ - **FIX**: correct the --web-error-expect help and refuse a title @tag that two tests share. ([3474e701](https://github.com/Bdaya-Dev/patrol/commit/3474e701197b216fc806f62b7b59fbf0b8b24cd4))
+ - **FIX**: handle the review findings on --results-json and runtime skips. ([09ddd184](https://github.com/Bdaya-Dev/patrol/commit/09ddd184d5cd7aebbd7e56c3ca4eada71d9eb745))
+ - **FIX**(web): narrow --web-error-expect to one test, one endpoint and one status. ([e6114eb7](https://github.com/Bdaya-Dev/patrol/commit/e6114eb7bc117c606ecab37c7d7f22e863cd19e6))
+ - **FIX**(patrol_plus): pass workers an empty argument list when nothing is disabled. ([d53adeb7](https://github.com/Bdaya-Dev/patrol/commit/d53adeb7a731fb376ef2ef1246240548d88403eb))
+ - **FIX**(patrol_plus): let the web runner's test result type say skipped. ([2d3f1c60](https://github.com/Bdaya-Dev/patrol/commit/2d3f1c60cff6f5a4372c1aeccf157f2f3e281c05))
+ - **FIX**(patrol_plus): count a runtime skip once and carry its reason. ([09afd903](https://github.com/Bdaya-Dev/patrol/commit/09afd90327a14f27f559ca43f5e2270799f4738f))
+ - **FIX**(patrol_plus): report a test that called markTestSkipped() as skipped, not passed. ([960f3b3c](https://github.com/Bdaya-Dev/patrol/commit/960f3b3cf19c6a374c68426995b50f8ec0cf4ac1))
+ - **FEAT**(patrol_cli_plus,patrol_plus): add --web-storage-partitioning for web tests. ([f8a07700](https://github.com/Bdaya-Dev/patrol/commit/f8a077001482429eb4dedd9de28c137d7c2513db))
+ - **FEAT**(web): test-scoped expected web errors (--web-error-expect). ([d97cb61f](https://github.com/Bdaya-Dev/patrol/commit/d97cb61f9082dc8595af0f2b197f86c80df6a341))
 
 - **FEAT**(patrol_plus): the web error check can expect an error that one test causes on
   purpose (`--web-error-expect`): one response status from one endpoint. It does not allow that

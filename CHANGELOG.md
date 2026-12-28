@@ -3,6 +3,82 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-28
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`patrol_cli_plus` - `v6.1.0`](#patrol_cli_plus---v610)
+ - [`patrol_log_plus` - `v5.2.0`](#patrol_log_plus---v520)
+ - [`patrol_plus` - `v6.1.0`](#patrol_plus---v610)
+ - [`patrol_finders_plus` - `v5.2.1`](#patrol_finders_plus---v521)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `patrol_finders_plus` - `v5.2.1`
+
+---
+
+#### `patrol_cli_plus` - `v6.1.0`
+
+ - **FIX**(patrol_cli_plus): mask define values only where Patrol prints. ([ed7ce502](https://github.com/Bdaya-Dev/patrol/commit/ed7ce50283a18c0a5e5963e1ea6155e351de8356))
+ - **FIX**(patrol_cli_plus): hide define values in failed commands and in any build output. ([5bc4637e](https://github.com/Bdaya-Dev/patrol/commit/5bc4637e11b90eda11447c2532704659e383cd6b))
+ - **FIX**(patrol_cli_plus): --results-json says where its outcomes come from. ([2b996edf](https://github.com/Bdaya-Dev/patrol/commit/2b996edfce6ea4680999d0e5da5b05142bda0134))
+ - **FIX**(patrol_cli_plus): hide --dart-define values in --verbose and build output. ([4782822f](https://github.com/Bdaya-Dev/patrol/commit/4782822fca25b5a90a0b72f3e0d07bfe6cb104b2))
+ - **FIX**(patrol_cli_plus): limit the --verbose hint and summary notes to Android, iOS and web, and test the wiring. ([4a7837b3](https://github.com/Bdaya-Dev/patrol/commit/4a7837b3e7e89e6fee1b6d530b9decad8d7e5a36))
+ - **FIX**(patrol_cli_plus,patrol_log_plus): name unfinished tests and point --verbose to --show-flutter-logs. ([1d019bed](https://github.com/Bdaya-Dev/patrol/commit/1d019bed0f1e4c0e94deff04e4013d3e74f90b63))
+ - **FIX**: correct the --web-error-expect help and refuse a title @tag that two tests share. ([3474e701](https://github.com/Bdaya-Dev/patrol/commit/3474e701197b216fc806f62b7b59fbf0b8b24cd4))
+ - **FIX**: handle the review findings on --results-json and runtime skips. ([09ddd184](https://github.com/Bdaya-Dev/patrol/commit/09ddd184d5cd7aebbd7e56c3ca4eada71d9eb745))
+ - **FIX**(patrol_cli_plus): write the iOS --results-json file from the .xcresult. ([57bc6959](https://github.com/Bdaya-Dev/patrol/commit/57bc6959bd88b7b046eb2cc1b00ef859788395e0))
+ - **FIX**(patrol_cli_plus): take --results-json from Playwright's results on web. ([4e09c69a](https://github.com/Bdaya-Dev/patrol/commit/4e09c69add28f34e8bac43d35fe732bb5bfe158d))
+ - **FIX**(patrol_cli_plus): print the results even when the results JSON can't be written. ([8f0237c9](https://github.com/Bdaya-Dev/patrol/commit/8f0237c9a6c9748e41978b1b59662ab91bde0e15))
+ - **FIX**(patrol_cli_plus): fail instead of hanging when the results JSON can't be written. ([38def3c5](https://github.com/Bdaya-Dev/patrol/commit/38def3c56c2d33d7bfecf2aed496a999846b62c9))
+ - **FIX**(patrol_cli_plus): hide Dart define values in printed Flutter output. ([06c02f29](https://github.com/Bdaya-Dev/patrol/commit/06c02f296e0da6c84c7c1657efe074ead38eac68))
+ - **FIX**(patrol_cli_plus): don't run flutter for analytics that are not sent. ([d3e712db](https://github.com/Bdaya-Dev/patrol/commit/d3e712db6d045ed8986fc644157ee649e8902ec9))
+ - **FIX**(patrol_cli_plus): print why a web run failed. ([253aa1f0](https://github.com/Bdaya-Dev/patrol/commit/253aa1f097caeddc1c57b365d9ebec6c9044e2bb))
+ - **FIX**(patrol_cli_plus): --coverage logs one correct warning when it can't reach the app. ([f49e2094](https://github.com/Bdaya-Dev/patrol/commit/f49e2094342fbea25b7f27c97092039eac67d355))
+ - **FIX**(patrol_cli_plus): print Dart test names in the .xcresult summary. ([443039ae](https://github.com/Bdaya-Dev/patrol/commit/443039aee8510958ee48f5052ea59195e2ed7eca))
+ - **FIX**(patrol_cli_plus): count the iOS test summary from the .xcresult. ([30c5fd78](https://github.com/Bdaya-Dev/patrol/commit/30c5fd78277f123de53168109792193b081dd372))
+ - **FEAT**(patrol_cli_plus,patrol_plus): add --web-storage-partitioning for web tests. ([f8a07700](https://github.com/Bdaya-Dev/patrol/commit/f8a077001482429eb4dedd9de28c137d7c2513db))
+ - **FEAT**(patrol_cli_plus): write --results-json, and check the runtime-skip probe end to end. ([7b5b61d3](https://github.com/Bdaya-Dev/patrol/commit/7b5b61d3bb4f0b839c88f46c043d0c5c7c343b98))
+ - **FEAT**(web): test-scoped expected web errors (--web-error-expect). ([d97cb61f](https://github.com/Bdaya-Dev/patrol/commit/d97cb61f9082dc8595af0f2b197f86c80df6a341))
+
+#### `patrol_log_plus` - `v5.2.0`
+
+ - **FIX**(patrol_cli_plus,patrol_log_plus): name unfinished tests and point --verbose to --show-flutter-logs. ([1d019bed](https://github.com/Bdaya-Dev/patrol/commit/1d019bed0f1e4c0e94deff04e4013d3e74f90b63))
+ - **FIX**: handle the review findings on --results-json and runtime skips. ([09ddd184](https://github.com/Bdaya-Dev/patrol/commit/09ddd184d5cd7aebbd7e56c3ca4eada71d9eb745))
+ - **FIX**(patrol_log_plus): pair each skip with the run that started it. ([2bb9e7e9](https://github.com/Bdaya-Dev/patrol/commit/2bb9e7e929c584e5037b78f302569c8e43c8400f))
+ - **FIX**(patrol_plus): count a runtime skip once and carry its reason. ([09afd903](https://github.com/Bdaya-Dev/patrol/commit/09afd90327a14f27f559ca43f5e2270799f4738f))
+ - **FEAT**(patrol_cli_plus): write --results-json, and check the runtime-skip probe end to end. ([7b5b61d3](https://github.com/Bdaya-Dev/patrol/commit/7b5b61d3bb4f0b839c88f46c043d0c5c7c343b98))
+
+#### `patrol_plus` - `v6.1.0`
+
+ - **FIX**(patrol_plus): warn about a --web-error-expect entry that matched nothing. ([bb03a826](https://github.com/Bdaya-Dev/patrol/commit/bb03a8264bafd332a0180d5dc5c51ef9adbf228c))
+ - **FIX**(patrol_plus): tests no longer fail on a Mac or iPhone with a system proxy set. ([4b2a7075](https://github.com/Bdaya-Dev/patrol/commit/4b2a70759617c4f9c072fadcc618c830fd8f1bcd))
+ - **FIX**(patrol_plus): the first test no longer fails with "A SemanticsHandle was active". ([f72f4759](https://github.com/Bdaya-Dev/patrol/commit/f72f47594f95e8dc81ff0f20d2ff791260cf9ab9))
+ - **FIX**(patrol_plus): tap permission dialog buttons on iOS 27.2 and newer. ([16bc60f2](https://github.com/Bdaya-Dev/patrol/commit/16bc60f2f2c3f30c9a09a2e00164df602a70d741))
+ - **FIX**(patrol_plus): give up on module loading only when it stops progressing. ([6ac1b0c5](https://github.com/Bdaya-Dev/patrol/commit/6ac1b0c5b2fd05eccd9fa53f02cc98c734034c48))
+ - **FIX**(patrol_plus): give a web page's module loading its own time limit. ([a13db81f](https://github.com/Bdaya-Dev/patrol/commit/a13db81fe4a63549d141521641fbff2c94a9908f))
+ - **FIX**: correct the --web-error-expect help and refuse a title @tag that two tests share. ([3474e701](https://github.com/Bdaya-Dev/patrol/commit/3474e701197b216fc806f62b7b59fbf0b8b24cd4))
+ - **FIX**: handle the review findings on --results-json and runtime skips. ([09ddd184](https://github.com/Bdaya-Dev/patrol/commit/09ddd184d5cd7aebbd7e56c3ca4eada71d9eb745))
+ - **FIX**(web): narrow --web-error-expect to one test, one endpoint and one status. ([e6114eb7](https://github.com/Bdaya-Dev/patrol/commit/e6114eb7bc117c606ecab37c7d7f22e863cd19e6))
+ - **FIX**(patrol_plus): pass workers an empty argument list when nothing is disabled. ([d53adeb7](https://github.com/Bdaya-Dev/patrol/commit/d53adeb7a731fb376ef2ef1246240548d88403eb))
+ - **FIX**(patrol_plus): let the web runner's test result type say skipped. ([2d3f1c60](https://github.com/Bdaya-Dev/patrol/commit/2d3f1c60cff6f5a4372c1aeccf157f2f3e281c05))
+ - **FIX**(patrol_plus): count a runtime skip once and carry its reason. ([09afd903](https://github.com/Bdaya-Dev/patrol/commit/09afd90327a14f27f559ca43f5e2270799f4738f))
+ - **FIX**(patrol_plus): report a test that called markTestSkipped() as skipped, not passed. ([960f3b3c](https://github.com/Bdaya-Dev/patrol/commit/960f3b3cf19c6a374c68426995b50f8ec0cf4ac1))
+ - **FEAT**(patrol_cli_plus,patrol_plus): add --web-storage-partitioning for web tests. ([f8a07700](https://github.com/Bdaya-Dev/patrol/commit/f8a077001482429eb4dedd9de28c137d7c2513db))
+ - **FEAT**(web): test-scoped expected web errors (--web-error-expect). ([d97cb61f](https://github.com/Bdaya-Dev/patrol/commit/d97cb61f9082dc8595af0f2b197f86c80df6a341))
+
+
 ## 2026-12-25
 
 ### Changes
