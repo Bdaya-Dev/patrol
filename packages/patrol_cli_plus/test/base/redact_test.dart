@@ -1,9 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:file/local.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:patrol_cli_plus/src/base/logger.dart';
 import 'package:patrol_cli_plus/src/base/process.dart';
 import 'package:patrol_cli_plus/src/base/redact.dart';
+import 'package:patrol_cli_plus/src/commands/test.dart';
+import 'package:patrol_cli_plus/src/dart_defines_reader.dart';
 import 'package:test/test.dart';
 
 import '../src/mocks.dart';
@@ -97,6 +101,83 @@ void main() {
         redactEncodedDartDefines(lines[2]),
         'assemble -dDartDefines=*** debug',
       );
+    });
+  });
+
+  group('a value Patrol passed on', () {
+    late MockLogger logger;
+    late LoggingLocalProcessManager processManager;
+
+    setUp(() {
+      logger = MockLogger();
+      when(() => logger.level).thenReturn(Level.info);
+      when(() => logger.err(any())).thenReturn(null);
+      processManager = LoggingLocalProcessManager(logger: logger);
+    });
+
+    test('is not in the error of a process that can not start', () async {
+      await runThenUninstall(
+        () => processManager.start([
+          'patrol-no-such-executable',
+          '--dart-define=CERT=topsecret-one',
+          '--dart-define',
+          'KEY=line-one-secret\nline-two-secret',
+        ]),
+        uninstall: null,
+        logger: logger,
+        failureMessage: 'failed',
+      );
+
+      final logged = verify(() => logger.err(captureAny())).captured.join('\n');
+      expect(logged, contains('patrol-no-such-executable'));
+      expect(logged, isNot(contains('secret')));
+    });
+
+    test('is hidden in any form of build output', () {
+      final dir = Directory.systemTemp.createTempSync('patrol_redact_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      File('${dir.path}/defines.env').writeAsStringSync('A=secret-from-file');
+      rememberDefines(
+        [
+          '--dart-define=ONE=secret-argv',
+          '--dart-define-from-file',
+          '${dir.path}/defines.env',
+        ],
+        environment: {
+          'PATROL_GRADLE_DART_DEFINES': base64Encode(
+            utf8.encode('B=secret-gradle'),
+          ),
+        },
+        readDefineFile: (path) => DartDefinesReader(
+          projectRoot: const LocalFileSystem().directory(dir.path),
+        ).extractDartDefineConfigJsonMap([path]),
+      );
+
+      expect(
+        redactOutputLine(
+          'frontend_server -DONE=secret-argv -DA=secret-from-file '
+          '-DB=secret-gradle -DFOO=1 main.dart',
+        ),
+        'frontend_server -DONE=*** -DA=*** -DB=*** -DFOO=1 main.dart',
+      );
+      expect(
+        redactText('Target failed: -DONE=x\nsecret-argv'),
+        isNot(contains('secret')),
+      );
+    });
+
+    test('does not hide short values or the defines Patrol sets itself', () {
+      rememberDefines([
+        '--dart-define=FLAG=true',
+        '--dart-define=PATROL_ANDROID_APP_NAME=My Application',
+      ]);
+      const line = 'My Application: true';
+      expect(redactOutputLine(line), line);
+    });
+
+    test('leaves PATROL_LOG lines as they are', () {
+      const line = 'PATROL_LOG {"name":"app reads DART_DEFINES=x"}';
+      expect(redactOutputLine(line), line);
     });
   });
 }

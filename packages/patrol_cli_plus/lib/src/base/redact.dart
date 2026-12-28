@@ -1,6 +1,12 @@
 /// Keeps the values of Dart defines, which are often API keys or client
 /// secrets, out of everything Patrol logs.
+///
+/// Flutter and the build tools repeat the defines in forms no pattern covers,
+/// so [rememberDefines] records each value Patrol passes on, and every filter
+/// here hides those values wherever they appear.
 library;
+
+import 'dart:convert';
 
 final _defineValue = RegExp(
   r'(--dart-define[= ][^=]*=|(?<![\w-])-D[^=\s]+=|DartDefines=).*',
@@ -11,6 +17,78 @@ final _defineValue = RegExp(
 final _encodedDefines = RegExp(
   r'((?:DART_DEFINES\\?[ \t]*=|DartDefines=|dart-defines=)[ \t]*)\S+',
 );
+
+/// Shorter values, such as `true` or `dev`, would mask ordinary words, and are
+/// hidden only where a pattern finds them.
+const _minSecretLength = 6;
+
+/// Defines Patrol sets itself. They aren't secrets, and their values (app
+/// names, bundle ids) are worth reading in a log.
+final _ownDefine = RegExp(r'^(PATROL_|INTEGRATION_TEST_|COVERAGE_ENABLED$)');
+
+final _secrets = <String>{};
+
+/// Records the value of the define [keyValue] (`KEY=value`). Each line of a
+/// value with line breaks is recorded too.
+void rememberDefine(String keyValue) {
+  final separator = keyValue.indexOf('=');
+  if (separator < 0 || _ownDefine.hasMatch(keyValue)) {
+    return;
+  }
+  final value = keyValue.substring(separator + 1);
+  _secrets.addAll(
+    [
+      value,
+      ...const LineSplitter().convert(value).map((l) => l.trim()),
+    ].where((v) => v.length >= _minSecretLength),
+  );
+}
+
+/// Records the defines a process gets: `--dart-define` in [command], the
+/// `dart-defines` payload in [environment] (how they reach Gradle), and the
+/// files named by `--dart-define-from-file`, read with [readDefineFile].
+void rememberDefines(
+  List<Object> command, {
+  Map<String, String>? environment,
+  Map<String, Object?> Function(String path)? readDefineFile,
+}) {
+  const define = '--dart-define';
+  const fromFile = '--dart-define-from-file';
+  var previous = '';
+  for (final argument in command.map((e) => e.toString())) {
+    String? path;
+    if (previous == define) {
+      rememberDefine(argument);
+    } else if (argument.startsWith('$define=')) {
+      rememberDefine(argument.substring(define.length + 1));
+    } else if (previous == fromFile) {
+      path = argument;
+    } else if (argument.startsWith('$fromFile=')) {
+      path = argument.substring(fromFile.length + 1);
+    }
+    if (path != null && readDefineFile != null) {
+      try {
+        readDefineFile(path).forEach((k, v) => rememberDefine('$k=$v'));
+      } on Exception {
+        // Flutter reports a file it can't read.
+      }
+    }
+    previous = argument;
+  }
+
+  final encoded = environment?['PATROL_GRADLE_DART_DEFINES'];
+  for (final pair in encoded?.split(',') ?? const <String>[]) {
+    rememberDefine(utf8.decode(base64Decode(pair)));
+  }
+}
+
+/// [text] with every recorded define value hidden.
+String maskDefineValues(String text) {
+  // The longest first, so a value that contains another is hidden whole.
+  final secrets = _secrets.toList()
+    ..sort((a, b) => b.length.compareTo(a.length));
+  return secrets.fold(text, (result, v) => result.replaceAll(v, '***'));
+}
 
 /// Returns a filter for one of `flutter run`'s output streams that hides the
 /// values of Dart defines. With `--verbose` (used for coverage) Flutter prints
@@ -26,16 +104,19 @@ String? Function(String line) flutterOutputRedactor() {
       return null;
     }
     insideValue = _defineValue.hasMatch(line);
-    return line.replaceFirstMapped(_defineValue, (match) => '${match[1]}***');
+    return maskDefineValues(
+      line.replaceFirstMapped(_defineValue, (match) => '${match[1]}***'),
+    );
   };
 }
 
 /// [flutterOutputRedactor] applied to a whole block of text.
-String redactText(String text) =>
-    text.split('\n').map(flutterOutputRedactor()).nonNulls.join('\n');
+String redactText(String text) => maskDefineValues(
+  text,
+).split('\n').map(flutterOutputRedactor()).nonNulls.join('\n');
 
-/// [command] as one line for the log.
-String redactCommand(List<Object> command) {
+/// [command] with the values of its defines hidden.
+List<String> redactArguments(List<Object> command) {
   final arguments = <String>[];
   var previous = '';
   for (final argument in command.map((e) => e.toString())) {
@@ -49,8 +130,19 @@ String redactCommand(List<Object> command) {
     }
     previous = argument;
   }
-  return arguments.join(' ');
+  return arguments.map(maskDefineValues).toList();
 }
+
+/// [command] as one line for the log.
+String redactCommand(List<Object> command) =>
+    redactArguments(command).join(' ');
+
+/// A line of a build tool's or a device's output without define values.
+///
+/// `PATROL_LOG` lines are left alone: they are JSON that Patrol parses.
+String redactOutputLine(String line) => line.contains('PATROL_LOG')
+    ? line
+    : maskDefineValues(redactEncodedDartDefines(line));
 
 /// Hides base64 encoded Dart defines in a line of a build tool's output.
 String redactEncodedDartDefines(String line) =>

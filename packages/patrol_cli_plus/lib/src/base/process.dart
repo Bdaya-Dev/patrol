@@ -1,11 +1,19 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 import 'dart:async';
 import 'dart:convert' show Encoding, LineSplitter, Utf8Decoder;
-import 'dart:io' show Process, ProcessResult, ProcessStartMode, systemEncoding;
+import 'dart:io'
+    show
+        Process,
+        ProcessException,
+        ProcessResult,
+        ProcessStartMode,
+        systemEncoding;
 
 import 'package:dispose_scope/dispose_scope.dart';
+import 'package:file/local.dart';
 import 'package:patrol_cli_plus/src/base/logger.dart';
 import 'package:patrol_cli_plus/src/base/redact.dart';
+import 'package:patrol_cli_plus/src/dart_defines_reader.dart';
 import 'package:process/process.dart';
 
 class LoggingLocalProcessManager extends LocalProcessManager {
@@ -22,17 +30,17 @@ class LoggingLocalProcessManager extends LocalProcessManager {
     bool runInShell = false,
     ProcessStartMode mode = ProcessStartMode.normal,
   }) {
-    if (_logger.level == Level.verbose) {
-      final cmd = '\$ ${redactCommand(command)}';
-      _logger.detail(cyan.wrap(cmd));
-    }
-    return super.start(
+    _prepare(command, workingDirectory, environment);
+    return _redactingFailure(
       command,
-      workingDirectory: workingDirectory,
-      environment: environment,
-      includeParentEnvironment: includeParentEnvironment,
-      runInShell: runInShell,
-      mode: mode,
+      () => super.start(
+        command,
+        workingDirectory: workingDirectory,
+        environment: environment,
+        includeParentEnvironment: includeParentEnvironment,
+        runInShell: runInShell,
+        mode: mode,
+      ),
     );
   }
 
@@ -46,19 +54,63 @@ class LoggingLocalProcessManager extends LocalProcessManager {
     Encoding? stdoutEncoding = systemEncoding,
     Encoding? stderrEncoding = systemEncoding,
   }) {
-    if (_logger.level == Level.verbose) {
-      final cmd = '\$ ${redactCommand(command)}';
-      _logger.detail(cyan.wrap(cmd));
-    }
-    return super.run(
+    _prepare(command, workingDirectory, environment);
+    return _redactingFailure(
       command,
-      workingDirectory: workingDirectory,
-      environment: environment,
-      includeParentEnvironment: includeParentEnvironment,
-      runInShell: runInShell,
-      stdoutEncoding: stdoutEncoding,
-      stderrEncoding: stderrEncoding,
+      () => super.run(
+        command,
+        workingDirectory: workingDirectory,
+        environment: environment,
+        includeParentEnvironment: includeParentEnvironment,
+        runInShell: runInShell,
+        stdoutEncoding: stdoutEncoding,
+        stderrEncoding: stderrEncoding,
+      ),
     );
+  }
+
+  void _prepare(
+    List<Object> command,
+    String? workingDirectory,
+    Map<String, String>? environment,
+  ) {
+    rememberDefines(
+      command,
+      environment: environment,
+      readDefineFile: (path) {
+        const fs = LocalFileSystem();
+        final root = fs.directory(workingDirectory ?? fs.currentDirectory.path);
+        return DartDefinesReader(
+          projectRoot: root,
+        ).extractDartDefineConfigJsonMap([
+          if (fs.path.isAbsolute(path)) path else fs.path.join(root.path, path),
+        ]);
+      },
+    );
+    if (_logger.level == Level.verbose) {
+      _logger.detail(cyan.wrap('\$ ${redactCommand(command)}'));
+    }
+  }
+
+  /// A [ProcessException] prints the whole command line, and the commands log
+  /// it themselves, so it leaves here without the define values.
+  Future<T> _redactingFailure<T>(
+    List<Object> command,
+    Future<T> Function() body,
+  ) async {
+    try {
+      return await body();
+    } on ProcessException catch (err, st) {
+      Error.throwWithStackTrace(
+        ProcessException(
+          err.executable,
+          redactArguments(err.arguments),
+          redactText(err.message),
+          err.errorCode,
+        ),
+        st,
+      );
+    }
   }
 }
 
@@ -72,7 +124,7 @@ extension ProcessListeners on Process {
     return stdout
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
-        .map(redactEncodedDartDefines)
+        .map(redactOutputLine)
         .listen(
           onData,
           onError: onError,
@@ -90,7 +142,7 @@ extension ProcessListeners on Process {
     return stderr
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
-        .map(redactEncodedDartDefines)
+        .map(redactOutputLine)
         .listen(
           onData,
           onError: onError,
