@@ -453,6 +453,25 @@ void main() {
       },
     );
 
+    test('fails a run without a report when a test never finished, also with '
+        'exit code 0', () async {
+      when(() => playwrightProcess.stdout).thenAnswer(
+        (_) => Stream.value(utf8.encode(testLog('app cut off', 'start'))),
+      );
+      when(startPlaywright).thenAnswer((_) async => playwrightProcess);
+
+      final execution = execute();
+      await untilCalled(() => playwrightProcess.exitCode);
+      final failed = expectLater(
+        execution,
+        throwsA(predicate<Object>((e) => '$e'.contains('never finished'))),
+      );
+      await pumpEventQueue();
+      playwrightExitCode.complete(0);
+
+      await failed;
+    });
+
     test(
       'leaves the empty-shard placeholder out of the results JSON',
       () async {
