@@ -34,6 +34,7 @@ Fork point: 6c5bf17b8fd37ac96a44a8f796dbbfd218ca6e4c (upstream master, 2026-12-1
 - dev/e2e_app/patrol_test/native_tests/camera_features/camera_helpers.dart (notice in file)
 - dev/e2e_app/patrol_test/native_tests/common.dart (notice in file)
 - dev/e2e_app/patrol_test/native_tests/internal/group_test.dart (notice in file)
+- dev/e2e_app/patrol_test/web/web_example_multi_tab_test.dart (notice in file)
 - dev/e2e_app/pubspec.lock (cannot carry a comment — listed here)
 - dev/e2e_app/pubspec.yaml (notice in file)
 - dev/e2e_app/run_ios_testlab (cannot carry a comment — listed here)
