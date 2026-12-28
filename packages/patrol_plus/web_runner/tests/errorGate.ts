@@ -289,7 +289,7 @@ export function loadExpectedErrors(
  * allowed a response in it, with the entry's index. errorExpectReporter.ts
  * reads them to name the entries nothing in the run matched.
  */
-export const EXPECTED_ERROR_USED = "patrol-error-expect-used"
+export const EXPECTED_ERROR_USED = "_patrol-error-expect-used"
 
 /** [assertNoViolations] on what [expected] does not allow for [test]. */
 export function assertNoUnexpectedViolations(

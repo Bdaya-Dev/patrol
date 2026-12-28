@@ -32,7 +32,7 @@ function run(status: "passed" | "interrupted", detection = "true"): string[] {
 test("warns once, naming the entry that matched nothing", () => {
   const written = run("passed")
   assert.equal(written.length, 1)
-  assert.match(written[0], /"endpoint":"\/upload","status":500\} matched no response/)
+  assert.match(written[0], /"endpoint":"\/upload","status":500\} was not needed/)
 })
 
 test("says nothing about an interrupted run or with error detection off", () => {

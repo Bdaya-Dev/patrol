@@ -3,8 +3,9 @@ import type { FullResult, Reporter, TestCase } from "@playwright/test/reporter"
 import { EXPECTED_ERROR_USED, parseExpectedErrors } from "./errorGate.ts"
 
 /**
- * Warns about each PATROL_WEB_ERROR_EXPECT entry that no response matched in
- * the whole run, which would otherwise pass unnoticed. It never fails the run.
+ * Warns about each PATROL_WEB_ERROR_EXPECT entry that no test of the run
+ * needed, which would otherwise pass unnoticed. It never fails the run. A
+ * response --web-error-allow covers is dropped before the entries see it.
  */
 export default class ErrorExpectReporter implements Reporter {
   private readonly used = new Set<string>()
@@ -27,7 +28,7 @@ export default class ErrorExpectReporter implements Reporter {
       if (this.used.has(String(i))) return
       // stderr, which `patrol test` always prints.
       process.stderr.write(
-        `Warning: the --web-error-expect entry ${JSON.stringify(entry)} matched no response in this run.\n`,
+        `Warning: the --web-error-expect entry ${JSON.stringify(entry)} was not needed in this run.\n`,
       )
     })
   }
