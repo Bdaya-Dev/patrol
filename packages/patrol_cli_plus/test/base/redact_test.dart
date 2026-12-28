@@ -126,7 +126,10 @@ void main() {
     });
 
     test('keeps the URLs of a loopback define usable', () {
-      rememberDefines(['--dart-define=API_HOST=127.0.0.1']);
+      rememberDefines([
+        '--dart-define=API_HOST=127.0.0.1',
+        '--dart-define=API_URL=http://127.0.0.1',
+      ]);
       const url = 'http://127.0.0.1:9104/patrol_ext';
 
       expect(printedBy((l) => l.success(url)), contains(url));

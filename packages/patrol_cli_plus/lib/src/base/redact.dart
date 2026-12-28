@@ -46,7 +46,8 @@ void rememberDefine(String keyValue) {
     return;
   }
   final value = keyValue.substring(separator + 1);
-  if (value.isEmpty || _loopbackHosts.contains(value)) {
+  final host = value.replaceFirst(RegExp(r'^\w+://'), '').split('/').first;
+  if (value.isEmpty || _loopbackHosts.contains(host)) {
     return;
   }
   _secretPairs[keyValue] = '${keyValue.substring(0, separator)}=***';
