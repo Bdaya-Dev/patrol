@@ -347,8 +347,8 @@ To install a specific version of Patrol CLI, run:
             when command.options.contains('show-flutter-logs') &&
                 !command.flag('show-flutter-logs')) {
           _logger.info(
-            "--verbose doesn't show the app's own output. "
-            'Add --show-flutter-logs to see it.',
+            "On Android, iOS and web, --verbose doesn't show the app's own "
+            'output. Add --show-flutter-logs to see it.',
           );
         }
       }

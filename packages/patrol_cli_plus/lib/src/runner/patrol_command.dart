@@ -266,7 +266,7 @@ abstract class PatrolCommand extends Command<int> {
       'show-flutter-logs',
       help:
           "Show Flutter logs, including the app's own output, while running "
-          'the tests. --verbose does not turn this on.',
+          'the tests on Android, iOS or web. --verbose does not turn this on.',
     );
   }
 

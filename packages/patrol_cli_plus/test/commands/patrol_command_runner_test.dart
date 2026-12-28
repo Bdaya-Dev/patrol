@@ -289,8 +289,18 @@ packages:
 
     group('--verbose hint about the app output', () {
       const hint =
-          "--verbose doesn't show the app's own output. "
-          'Add --show-flutter-logs to see it.';
+          "On Android, iOS and web, --verbose doesn't show the app's own "
+          'output. Add --show-flutter-logs to see it.';
+
+      test('leaves a command without --show-flutter-logs alone', () async {
+        final result = await commandRunner.run([
+          'doctor',
+          '--verbose',
+          '--help',
+        ]);
+        expect(result, equals(0));
+        verifyNever(() => logger.info(hint));
+      });
 
       for (final command in ['test', 'test-without-building']) {
         test('is printed by $command without --show-flutter-logs', () async {
