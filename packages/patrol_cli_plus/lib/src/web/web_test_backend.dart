@@ -474,19 +474,23 @@ class PlaywrightRunVerdict {
 /// non-zero [exitCode]. Playwright counts an interrupted or never-run test as
 /// skipped, so a global timeout or Ctrl+C shows up as skipped tests plus a
 /// non-zero exit; the message says so instead of reporting a bare exit code.
-/// Without [realResult], the PATROL_LOG failure count and the exit code
-/// decide, as before #61.
+/// Without [realResult], the PATROL_LOG counts and the exit code decide: a
+/// failed test, or one that started and never finished, fails the run.
 @visibleForTesting
 PlaywrightRunVerdict decidePlaywrightRun({
   required PlaywrightRunResult? realResult,
   required int exitCode,
   required int patrolLogFailedCount,
   required bool smokeMode,
+  int patrolLogUnfinishedCount = 0,
 }) {
   if (realResult == null) {
     return PlaywrightRunVerdict(
       failure: patrolLogFailedCount > 0
           ? 'Some tests failed.'
+          : patrolLogUnfinishedCount > 0
+          ? '$patrolLogUnfinishedCount test(s) started and never finished.'
+                '${exitCode != 0 ? ' Playwright process exited with code $exitCode.' : ''}'
           : exitCode != 0
           ? 'Playwright process exited unexpectedly with code $exitCode'
           : null,
@@ -521,14 +525,22 @@ String formatPlaywrightRunSummary(
   required String reportPath,
   required Duration duration,
 }) {
-  final notRun = exitCode != 0 && result.skipped > 0;
+  // Playwright counts an interrupted or never-run test as skipped. When the
+  // report lists the tests, those are named apart from the skipped ones.
+  final unfinished = [
+    for (final (:name, :status) in result.tests ?? const [])
+      if (status == TestResultStatus.unfinished) name,
+  ];
+  final skipped = result.skipped - unfinished.length;
+  final notRun = exitCode != 0 && result.tests == null && skipped > 0;
   final minutes = duration.inMinutes;
   final seconds = duration.inSeconds % 60;
   return 'Test summary:\n'
       '📝 Total: ${result.total}\n'
       '✅ Successful: ${result.successful}\n'
       '❌ Failed: ${result.failed}\n'
-      '⏩ ${notRun ? 'Skipped or not run' : 'Skipped'}: ${result.skipped}\n'
+      '⏩ ${notRun ? 'Skipped or not run' : 'Skipped'}: $skipped\n'
+      '${unfinished.isNotEmpty ? '❓ Incomplete: ${unfinished.length}\n${unfinished.map((name) => '  - $name\n').join()}' : ''}'
       '📊 Report: ${reportPath.replaceAll(' ', '%20')}\n'
       '⏱️  Duration: ${minutes > 0 ? '${minutes}m ' : ''}${seconds}s';
 }
@@ -1246,6 +1258,7 @@ class WebTestBackend {
                 realResult: realResult,
                 exitCode: exitCode,
                 patrolLogFailedCount: patrolLogReader.failedTestsCount,
+                patrolLogUnfinishedCount: patrolLogReader.unfinishedTestsCount,
                 smokeMode: smokeMode,
               );
 

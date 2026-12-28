@@ -10,6 +10,7 @@ import 'package:patrol_cli_plus/src/devices.dart';
 import 'package:patrol_cli_plus/src/ios/ios_test_backend.dart';
 import 'package:patrol_cli_plus/src/runner/flutter_command.dart';
 import 'package:patrol_cli_plus/src/web/web_test_backend.dart';
+import 'package:patrol_log_plus/patrol_log.dart';
 import 'package:test/test.dart';
 
 import '../src/mocks.dart';
@@ -248,6 +249,57 @@ void main() {
         duration: Duration.zero,
       );
       expect(summary, contains('Skipped or not run: 4'));
+    });
+  });
+
+  group('tests that never finished', () {
+    test('are counted apart from the skipped ones and named', () {
+      final summary = formatPlaywrightRunSummary(
+        const PlaywrightRunResult(
+          expected: 1,
+          unexpected: 0,
+          flaky: 0,
+          skipped: 2,
+          tests: [
+            (name: 'app done', status: TestResultStatus.passed),
+            (name: 'app skipped', status: TestResultStatus.skipped),
+            (name: 'app cut off', status: TestResultStatus.unfinished),
+          ],
+        ),
+        exitCode: 1,
+        reportPath: '/r',
+        duration: Duration.zero,
+      );
+      expect(summary, contains('Total: 3\n'));
+      expect(summary, contains('Skipped: 1\n'));
+      expect(summary, contains('Incomplete: 1\n  - app cut off\n'));
+      expect(summary, isNot(contains('not run')));
+    });
+
+    test('fail the run without a report, also with exit code 0', () {
+      final verdict = decidePlaywrightRun(
+        realResult: null,
+        exitCode: 0,
+        patrolLogFailedCount: 0,
+        patrolLogUnfinishedCount: 2,
+        smokeMode: false,
+      );
+      expect(verdict.failure, '2 test(s) started and never finished.');
+    });
+
+    test('are named over a bare exit code without a report', () {
+      final verdict = decidePlaywrightRun(
+        realResult: null,
+        exitCode: 1,
+        patrolLogFailedCount: 0,
+        patrolLogUnfinishedCount: 1,
+        smokeMode: false,
+      );
+      expect(
+        verdict.failure,
+        '1 test(s) started and never finished. '
+        'Playwright process exited with code 1.',
+      );
     });
   });
 

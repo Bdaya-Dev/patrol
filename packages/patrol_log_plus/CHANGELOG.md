@@ -1,6 +1,9 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_log_plus): the test summary counted a test that started but never finished, for
+  example one ended by a timeout or a crash, in `Total` and nowhere else. It is now counted and
+  named under `Incomplete`.
 - **FEAT**(patrol_log_plus): add `PatrolLogReader.toResultsJson()` and
   `buildTestResultsJson`, the document `patrol_plus test --results-json` writes: each
   test with its outcome (`passed`, `failed`, `skipped` or `unfinished`) and the totals.

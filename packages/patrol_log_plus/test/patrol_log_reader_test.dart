@@ -593,6 +593,46 @@ void main() {
       });
     });
 
+    group('summary', () {
+      test(
+        'counts and names the tests that started and never finished',
+        () async {
+          final reader = _buildReader()
+            ..listen()
+            ..parse(
+              _patrolLogLine(_testEntryJson(name: 'test a', status: 'start')),
+            )
+            ..parse(
+              _patrolLogLine(_testEntryJson(name: 'test a', status: 'success')),
+            )
+            ..parse(
+              _patrolLogLine(_testEntryJson(name: 'test b', status: 'start')),
+            );
+
+          await pumpEventQueue();
+
+          expect(reader.unfinishedTestsCount, 1);
+          expect(reader.summary, contains('Total: 2\n'));
+          expect(reader.summary, contains('Incomplete: 1\n  - test b\n'));
+        },
+      );
+
+      test('has no Incomplete line when every test finished', () async {
+        final reader = _buildReader()
+          ..listen()
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test a', status: 'start')),
+          )
+          ..parse(
+            _patrolLogLine(_testEntryJson(name: 'test a', status: 'success')),
+          );
+
+        await pumpEventQueue();
+
+        expect(reader.summary, isNot(contains('Incomplete')));
+      });
+    });
+
     group('parse (showFlutterLogs verbose mode)', () {
       // Regression test for the F-A auth-prelude root cause: a raw
       // Node/Playwright exception thrown out of the Playwright test fixture

@@ -287,6 +287,44 @@ packages:
       });
     });
 
+    group('--verbose hint about the app output', () {
+      const hint =
+          "On Android, iOS and web, --verbose doesn't show the app's own "
+          'output. Add --show-flutter-logs to see it.';
+
+      test('leaves a command without --show-flutter-logs alone', () async {
+        final result = await commandRunner.run([
+          'doctor',
+          '--verbose',
+          '--help',
+        ]);
+        expect(result, equals(0));
+        verifyNever(() => logger.info(hint));
+      });
+
+      for (final command in ['test', 'test-without-building']) {
+        test('is printed by $command without --show-flutter-logs', () async {
+          await commandRunner.run([command, '--verbose', '--help']);
+          verify(() => logger.info(hint)).called(1);
+        });
+
+        test('is not printed by $command with --show-flutter-logs', () async {
+          await commandRunner.run([
+            command,
+            '--verbose',
+            '--show-flutter-logs',
+            '--help',
+          ]);
+          verifyNever(() => logger.info(hint));
+        });
+      }
+
+      test('is not printed without --verbose', () async {
+        await commandRunner.run(['test', '--help']);
+        verifyNever(() => logger.info(hint));
+      });
+    });
+
     group('_normalizeArgs', () {
       test('leaves args without --web-headless untouched', () {
         final result = commandRunner.testNormalizeArgs([
