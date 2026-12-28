@@ -4,6 +4,9 @@
 /// Flutter and the build tools repeat the defines in forms no pattern covers,
 /// so [rememberDefines] records each value Patrol passes on, and every filter
 /// here hides those values wherever they appear.
+///
+/// Masking belongs where text is printed (Patrol's `Logger`). What Patrol
+/// parses, such as tool output and device lists, must stay as it is.
 library;
 
 import 'dart:convert';
@@ -19,14 +22,21 @@ final _encodedDefines = RegExp(
 );
 
 /// Shorter values, such as `true` or `dev`, would mask ordinary words, and are
-/// hidden only where a pattern finds them.
+/// hidden only next to their key or where a pattern finds them.
 const _minSecretLength = 6;
+
+/// Not secrets, and part of the DevTools and VM service URLs that Patrol
+/// prints for the user to open.
+const _loopbackHosts = {'localhost', '127.0.0.1', '10.0.2.2', '0.0.0.0', '::1'};
 
 /// Defines Patrol sets itself. They aren't secrets, and their values (app
 /// names, bundle ids) are worth reading in a log.
 final _ownDefine = RegExp(r'^(PATROL_|INTEGRATION_TEST_|COVERAGE_ENABLED$)');
 
 final _secrets = <String>{};
+
+/// `KEY=value` of each define, with what replaces it.
+final _secretPairs = <String, String>{};
 
 /// Records the value of the define [keyValue] (`KEY=value`). Each line of a
 /// value with line breaks is recorded too.
@@ -36,6 +46,10 @@ void rememberDefine(String keyValue) {
     return;
   }
   final value = keyValue.substring(separator + 1);
+  if (value.isEmpty || _loopbackHosts.contains(value)) {
+    return;
+  }
+  _secretPairs[keyValue] = '${keyValue.substring(0, separator)}=***';
   _secrets.addAll(
     [
       value,
@@ -85,9 +99,15 @@ void rememberDefines(
 /// [text] with every recorded define value hidden.
 String maskDefineValues(String text) {
   // The longest first, so a value that contains another is hidden whole.
-  final secrets = _secrets.toList()
-    ..sort((a, b) => b.length.compareTo(a.length));
-  return secrets.fold(text, (result, v) => result.replaceAll(v, '***'));
+  List<String> longestFirst(Iterable<String> values) =>
+      values.toList()..sort((a, b) => b.length.compareTo(a.length));
+
+  final withoutPairs = longestFirst(
+    _secretPairs.keys,
+  ).fold(text, (result, pair) => result.replaceAll(pair, _secretPairs[pair]!));
+  return longestFirst(
+    _secrets,
+  ).fold(withoutPairs, (result, v) => result.replaceAll(v, '***'));
 }
 
 /// Returns a filter for one of `flutter run`'s output streams that hides the
@@ -137,12 +157,9 @@ List<String> redactArguments(List<Object> command) {
 String redactCommand(List<Object> command) =>
     redactArguments(command).join(' ');
 
-/// A line of a build tool's or a device's output without define values.
-///
-/// `PATROL_LOG` lines are left alone: they are JSON that Patrol parses.
-String redactOutputLine(String line) => line.contains('PATROL_LOG')
-    ? line
-    : maskDefineValues(redactEncodedDartDefines(line));
+/// [text], about to be printed, without define values.
+String redactForLog(String text) =>
+    maskDefineValues(redactEncodedDartDefines(text));
 
 /// Hides base64 encoded Dart defines in a line of a build tool's output.
 String redactEncodedDartDefines(String line) =>

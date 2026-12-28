@@ -2,6 +2,7 @@ import 'dart:io' as io;
 
 import 'package:mason_logger/mason_logger.dart' as mason_logger;
 import 'package:mason_logger/mason_logger.dart' show darkGray, lightGreen, red;
+import 'package:patrol_cli_plus/src/base/redact.dart';
 
 export 'package:mason_logger/mason_logger.dart';
 
@@ -9,7 +10,7 @@ export 'package:mason_logger/mason_logger.dart';
 class ProgressTask implements mason_logger.Progress {
   ProgressTask(this._message, this._stdout) : _stopwatch = Stopwatch() {
     _stopwatch.start();
-    _stdout.write('$_dot $_message...\n');
+    _stdout.write('$_dot ${redactForLog(_message)}...\n');
   }
 
   final Stopwatch _stopwatch;
@@ -20,12 +21,16 @@ class ProgressTask implements mason_logger.Progress {
   @override
   void complete([String? message]) {
     _stopwatch.stop();
-    _stdout.write('${lightGreen.wrap('✓')} ${message ?? _message} $_time\n');
+    _stdout.write(
+      '${lightGreen.wrap('✓')} ${redactForLog(message ?? _message)} $_time\n',
+    );
   }
 
   @override
   void fail([String? message]) {
-    _stdout.write('${red.wrap('✗')} ${message ?? _message} $_time\n');
+    _stdout.write(
+      '${red.wrap('✗')} ${redactForLog(message ?? _message)} $_time\n',
+    );
     _stopwatch.stop();
   }
 
@@ -50,8 +55,38 @@ class ProgressTask implements mason_logger.Progress {
   }
 }
 
+/// Everything printed through it has the values of Dart defines hidden.
 class Logger extends mason_logger.Logger {
   Logger({super.level = mason_logger.Level.info});
+
+  String? _redact(String? message) =>
+      message == null ? null : redactForLog(message);
+
+  @override
+  void write(String? message) => super.write(_redact(message));
+
+  @override
+  void delayed(String? message) => super.delayed(_redact(message));
+
+  @override
+  void info(String? message, {mason_logger.LogStyle? style}) =>
+      super.info(_redact(message), style: style);
+
+  @override
+  void detail(String? message, {mason_logger.LogStyle? style}) =>
+      super.detail(_redact(message), style: style);
+
+  @override
+  void err(String? message, {mason_logger.LogStyle? style}) =>
+      super.err(_redact(message), style: style);
+
+  @override
+  void alert(String? message, {mason_logger.LogStyle? style}) =>
+      super.alert(_redact(message), style: style);
+
+  @override
+  void success(String? message, {mason_logger.LogStyle? style}) =>
+      super.success(_redact(message), style: style);
 
   mason_logger.Progress task(String message) {
     return ProgressTask(message, io.stdout);
@@ -63,6 +98,6 @@ class Logger extends mason_logger.Logger {
     String tag = 'WARN',
     mason_logger.LogStyle? style,
   }) {
-    super.warn(message, tag: tag);
+    super.warn(_redact(message), tag: tag);
   }
 }

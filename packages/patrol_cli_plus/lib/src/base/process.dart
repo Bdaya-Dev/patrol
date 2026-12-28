@@ -124,7 +124,6 @@ extension ProcessListeners on Process {
     return stdout
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
-        .map(redactOutputLine)
         .listen(
           onData,
           onError: onError,
@@ -142,7 +141,6 @@ extension ProcessListeners on Process {
     return stderr
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
-        .map(redactOutputLine)
         .listen(
           onData,
           onError: onError,

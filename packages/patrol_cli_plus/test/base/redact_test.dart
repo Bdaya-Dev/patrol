@@ -76,31 +76,72 @@ void main() {
       '-Pdart-defines=c2VjcmV0',
     ];
 
-    test('has no encoded Dart defines', () async {
+    test('is printed without encoded Dart defines', () {
+      final printed = lines.map(redactForLog).join('\n');
+
+      expect(printed, isNot(contains('c2VjcmV0')));
+      expect(printed, isNot(contains('b3RoZXI')));
+      expect(redactForLog(lines[2]), 'assemble -dDartDefines=*** debug');
+    });
+  });
+
+  group('what Patrol parses and prints', () {
+    Future<List<String>> listen(String line) async {
       final process = MockProcess();
-      when(() => process.stdout).thenAnswer(
-        (_) => Stream.value(systemEncoding.encode(lines.join('\n'))),
-      );
-      when(() => process.stderr).thenAnswer(
-        (_) => Stream.value(systemEncoding.encode(lines.join('\n'))),
-      );
+      when(
+        () => process.stdout,
+      ).thenAnswer((_) => Stream.value(utf8.encode(line)));
+      final lines = <String>[];
+      await process.listenStdOut(lines.add).asFuture<void>();
+      return lines;
+    }
 
-      final printed = <String>[];
-      await Future.wait([
-        process.listenStdOut(printed.add).asFuture<void>(),
-        process.listenStdErr(printed.add).asFuture<void>(),
-      ]);
+    String printedBy(void Function(Logger logger) log) {
+      final out = _Stdout();
+      IOOverrides.runZoned(
+        () => log(Logger(level: Level.verbose)),
+        stdout: () => out,
+        stderr: () => out,
+      );
+      return out.text.toString();
+    }
 
-      expect(printed, hasLength(2 * lines.length));
-      expect(printed.join('\n'), isNot(contains('c2VjcmV0')));
-      expect(printed.join('\n'), isNot(contains('b3RoZXI')));
+    test('reaches the parsers as it is, and is masked when printed', () async {
+      rememberDefines(['--dart-define=PLATFORM=android']);
+      const device = '{"targetPlatform":"android-arm64"}';
+
+      expect(await listen(device), [device]);
+      expect(printedBy((l) => l.info(device)), isNot(contains('android')));
+      expect(
+        printedBy((l) => l.detail('-DPLATFORM=android')),
+        contains('-DPLATFORM=***'),
+      );
+      expect(printedBy((l) => l.err('got android')), contains('got ***'));
+      expect(printedBy((l) => l.warn('got android')), contains('got ***'));
+      expect(printedBy((l) => l.success('got android')), contains('got ***'));
+      expect(
+        printedBy((l) => l.task('Running android').fail()),
+        isNot(contains('android')),
+      );
     });
 
-    test('keeps the rest of a line', () {
-      expect(
-        redactEncodedDartDefines(lines[2]),
-        'assemble -dDartDefines=*** debug',
-      );
+    test('keeps the URLs of a loopback define usable', () {
+      rememberDefines(['--dart-define=API_HOST=127.0.0.1']);
+      const url = 'http://127.0.0.1:9104/patrol_ext';
+
+      expect(printedBy((l) => l.success(url)), contains(url));
+    });
+
+    test('hides a short value next to its key', () {
+      rememberDefines(['--dart-define=TEST_PIN=12345']);
+
+      for (final line in [
+        'frontend_server -DTEST_PIN=12345 main.dart',
+        'flutter build ios --dart-define TEST_PIN=12345',
+      ]) {
+        expect(redactForLog(line), isNot(contains('12345')));
+      }
+      expect(redactForLog('port 12345'), 'port 12345');
     });
   });
 
@@ -154,7 +195,7 @@ void main() {
       );
 
       expect(
-        redactOutputLine(
+        redactForLog(
           'frontend_server -DONE=secret-argv -DA=secret-from-file '
           '-DB=secret-gradle -DFOO=1 main.dart',
         ),
@@ -172,12 +213,20 @@ void main() {
         '--dart-define=PATROL_ANDROID_APP_NAME=My Application',
       ]);
       const line = 'My Application: true';
-      expect(redactOutputLine(line), line);
-    });
-
-    test('leaves PATROL_LOG lines as they are', () {
-      const line = 'PATROL_LOG {"name":"app reads DART_DEFINES=x"}';
-      expect(redactOutputLine(line), line);
+      expect(redactForLog(line), line);
     });
   });
+}
+
+class _Stdout extends Fake implements Stdout {
+  final text = StringBuffer();
+
+  @override
+  bool get supportsAnsiEscapes => false;
+
+  @override
+  void write(Object? object) => text.write(object);
+
+  @override
+  void writeln([Object? object = '']) => text.writeln(object);
 }

@@ -73,7 +73,11 @@ class DartDefinesReader {
       final parts = arg.splitFirst('=');
       currentKey = parts.first;
       if (currentKey.contains(' ')) {
-        throw FormatException('key "$currentKey" contains whitespace');
+        // Not quoted: a value split at a comma lands here, secret and all.
+        throw const FormatException(
+          'a --dart-define key contains whitespace. A value with a comma is '
+          'split there; pass it with --dart-define-from-file instead',
+        );
       }
 
       final value = parts.elementAt(1);
