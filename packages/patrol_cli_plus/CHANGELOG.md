@@ -1,5 +1,23 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
-## Unreleased
+## 6.1.0
+
+ - **FIX**(patrol_cli_plus): limit the --verbose hint and summary notes to Android, iOS and web, and test the wiring. ([4a7837b3](https://github.com/Bdaya-Dev/patrol/commit/4a7837b3e7e89e6fee1b6d530b9decad8d7e5a36))
+ - **FIX**(patrol_cli_plus,patrol_log_plus): name unfinished tests and point --verbose to --show-flutter-logs. ([1d019bed](https://github.com/Bdaya-Dev/patrol/commit/1d019bed0f1e4c0e94deff04e4013d3e74f90b63))
+ - **FIX**: correct the --web-error-expect help and refuse a title @tag that two tests share. ([3474e701](https://github.com/Bdaya-Dev/patrol/commit/3474e701197b216fc806f62b7b59fbf0b8b24cd4))
+ - **FIX**: handle the review findings on --results-json and runtime skips. ([09ddd184](https://github.com/Bdaya-Dev/patrol/commit/09ddd184d5cd7aebbd7e56c3ca4eada71d9eb745))
+ - **FIX**(patrol_cli_plus): write the iOS --results-json file from the .xcresult. ([57bc6959](https://github.com/Bdaya-Dev/patrol/commit/57bc6959bd88b7b046eb2cc1b00ef859788395e0))
+ - **FIX**(patrol_cli_plus): take --results-json from Playwright's results on web. ([4e09c69a](https://github.com/Bdaya-Dev/patrol/commit/4e09c69add28f34e8bac43d35fe732bb5bfe158d))
+ - **FIX**(patrol_cli_plus): print the results even when the results JSON can't be written. ([8f0237c9](https://github.com/Bdaya-Dev/patrol/commit/8f0237c9a6c9748e41978b1b59662ab91bde0e15))
+ - **FIX**(patrol_cli_plus): fail instead of hanging when the results JSON can't be written. ([38def3c5](https://github.com/Bdaya-Dev/patrol/commit/38def3c56c2d33d7bfecf2aed496a999846b62c9))
+ - **FIX**(patrol_cli_plus): hide Dart define values in printed Flutter output. ([06c02f29](https://github.com/Bdaya-Dev/patrol/commit/06c02f296e0da6c84c7c1657efe074ead38eac68))
+ - **FIX**(patrol_cli_plus): don't run flutter for analytics that are not sent. ([d3e712db](https://github.com/Bdaya-Dev/patrol/commit/d3e712db6d045ed8986fc644157ee649e8902ec9))
+ - **FIX**(patrol_cli_plus): print why a web run failed. ([253aa1f0](https://github.com/Bdaya-Dev/patrol/commit/253aa1f097caeddc1c57b365d9ebec6c9044e2bb))
+ - **FIX**(patrol_cli_plus): --coverage logs one correct warning when it can't reach the app. ([f49e2094](https://github.com/Bdaya-Dev/patrol/commit/f49e2094342fbea25b7f27c97092039eac67d355))
+ - **FIX**(patrol_cli_plus): print Dart test names in the .xcresult summary. ([443039ae](https://github.com/Bdaya-Dev/patrol/commit/443039aee8510958ee48f5052ea59195e2ed7eca))
+ - **FIX**(patrol_cli_plus): count the iOS test summary from the .xcresult. ([30c5fd78](https://github.com/Bdaya-Dev/patrol/commit/30c5fd78277f123de53168109792193b081dd372))
+ - **FEAT**(patrol_cli_plus,patrol_plus): add --web-storage-partitioning for web tests. ([f8a07700](https://github.com/Bdaya-Dev/patrol/commit/f8a077001482429eb4dedd9de28c137d7c2513db))
+ - **FEAT**(patrol_cli_plus): write --results-json, and check the runtime-skip probe end to end. ([7b5b61d3](https://github.com/Bdaya-Dev/patrol/commit/7b5b61d3bb4f0b839c88f46c043d0c5c7c343b98))
+ - **FEAT**(web): test-scoped expected web errors (--web-error-expect). ([d97cb61f](https://github.com/Bdaya-Dev/patrol/commit/d97cb61f9082dc8595af0f2b197f86c80df6a341))
 
 - **FIX**(patrol_cli_plus): the test summary on Android, iOS and web now counts and names,
   under `Incomplete`, the tests that started but never finished. On web they are no longer counted

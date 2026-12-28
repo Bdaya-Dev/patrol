@@ -1,5 +1,11 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
-## Unreleased
+## 5.2.0
+
+ - **FIX**(patrol_cli_plus,patrol_log_plus): name unfinished tests and point --verbose to --show-flutter-logs. ([1d019bed](https://github.com/Bdaya-Dev/patrol/commit/1d019bed0f1e4c0e94deff04e4013d3e74f90b63))
+ - **FIX**: handle the review findings on --results-json and runtime skips. ([09ddd184](https://github.com/Bdaya-Dev/patrol/commit/09ddd184d5cd7aebbd7e56c3ca4eada71d9eb745))
+ - **FIX**(patrol_log_plus): pair each skip with the run that started it. ([2bb9e7e9](https://github.com/Bdaya-Dev/patrol/commit/2bb9e7e929c584e5037b78f302569c8e43c8400f))
+ - **FIX**(patrol_plus): count a runtime skip once and carry its reason. ([09afd903](https://github.com/Bdaya-Dev/patrol/commit/09afd90327a14f27f559ca43f5e2270799f4738f))
+ - **FEAT**(patrol_cli_plus): write --results-json, and check the runtime-skip probe end to end. ([7b5b61d3](https://github.com/Bdaya-Dev/patrol/commit/7b5b61d3bb4f0b839c88f46c043d0c5c7c343b98))
 
 - **FIX**(patrol_log_plus): the test summary counted a test that started but never finished, for
   example one ended by a timeout or a crash, in `Total` and nowhere else. It is now counted and

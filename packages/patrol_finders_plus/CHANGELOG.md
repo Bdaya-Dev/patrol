@@ -1,4 +1,8 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
+## 5.2.1
+
+ - Update a dependency to the latest release.
+
 ## 5.2.0
 
 - Also ships the upstream changes listed under 3.7.0 and 3.7.1 below, including the optional `description` parameter on actions and `PatrolStepException`. They reach patrol_finders_plus for the first time in this release.
