@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:dispose_scope/dispose_scope.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:patrol_cli_plus/src/base/exceptions.dart';
+import 'package:patrol_cli_plus/src/base/redact.dart';
 import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
 import 'package:patrol_cli_plus/src/devices.dart';
 import 'package:patrol_cli_plus/src/ios/ios_test_backend.dart';
@@ -173,6 +174,49 @@ void main() {
       expect(printed, contains('-DFILE_KEY=***'));
       expect(printed, contains('--dart-define=API_KEY=***'));
       expect(printed, contains("Error: Expected ';'."));
+      final logged = verify(
+        () => logger.detail(captureAny()),
+      ).captured.join('\n');
+      expect(logged, contains('Flutter: '));
+      expect(logged, isNot(contains('secret')));
+      expect(logged, isNot(contains('dGhpcmQtc2VjcmV0')));
+    });
+
+    test('hides Dart define values in the Flutter error output', () async {
+      when(() => flutterProcess.stderr).thenAnswer(
+        (_) => Stream.value(
+          utf8.encode('Failed to bind --dart-define=API_KEY=secret'),
+        ),
+      );
+
+      await expectLater(
+        webTestBackend.execute(_options, _webDevice),
+        throwsA(
+          allOf(contains('API_KEY=***'), isNot(contains('secret'))),
+        ),
+      );
+      final logged = verify(
+        () => logger.detail(captureAny()),
+      ).captured.join('\n');
+      expect(logged, contains('Flutter stderr: '));
+      expect(logged, isNot(contains('secret')));
+    });
+
+    test('hides Dart define values when the web build fails', () async {
+      when(() => processManager.run(any())).thenAnswer(
+        (_) async => ProcessResult(0, 1, '', 'bad --dart-define=API_KEY=secret'),
+      );
+
+      await expectLater(
+        webTestBackend.build(_options),
+        throwsA(
+          isA<ProcessException>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('API_KEY=***'), isNot(contains('secret'))),
+          ),
+        ),
+      );
     });
 
     test('keeps output that only looks like a define', () {

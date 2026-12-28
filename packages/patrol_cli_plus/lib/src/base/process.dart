@@ -5,6 +5,7 @@ import 'dart:io' show Process, ProcessResult, ProcessStartMode, systemEncoding;
 
 import 'package:dispose_scope/dispose_scope.dart';
 import 'package:patrol_cli_plus/src/base/logger.dart';
+import 'package:patrol_cli_plus/src/base/redact.dart';
 import 'package:process/process.dart';
 
 class LoggingLocalProcessManager extends LocalProcessManager {
@@ -22,7 +23,7 @@ class LoggingLocalProcessManager extends LocalProcessManager {
     ProcessStartMode mode = ProcessStartMode.normal,
   }) {
     if (_logger.level == Level.verbose) {
-      final cmd = '\$ ${command.map((e) => e.toString()).join(' ')}';
+      final cmd = '\$ ${redactCommand(command)}';
       _logger.detail(cyan.wrap(cmd));
     }
     return super.start(
@@ -46,7 +47,7 @@ class LoggingLocalProcessManager extends LocalProcessManager {
     Encoding? stderrEncoding = systemEncoding,
   }) {
     if (_logger.level == Level.verbose) {
-      final cmd = '\$ ${command.map((e) => e.toString()).join(' ')}';
+      final cmd = '\$ ${redactCommand(command)}';
       _logger.detail(cyan.wrap(cmd));
     }
     return super.run(
@@ -71,6 +72,7 @@ extension ProcessListeners on Process {
     return stdout
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
+        .map(redactEncodedDartDefines)
         .listen(
           onData,
           onError: onError,
@@ -88,6 +90,7 @@ extension ProcessListeners on Process {
     return stderr
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
+        .map(redactEncodedDartDefines)
         .listen(
           onData,
           onError: onError,

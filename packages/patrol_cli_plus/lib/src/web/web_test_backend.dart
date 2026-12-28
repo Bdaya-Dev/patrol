@@ -14,6 +14,7 @@ import 'package:path/path.dart' as p;
 import 'package:patrol_cli_plus/src/base/exceptions.dart';
 import 'package:patrol_cli_plus/src/base/logger.dart';
 import 'package:patrol_cli_plus/src/base/process.dart';
+import 'package:patrol_cli_plus/src/base/redact.dart';
 import 'package:patrol_cli_plus/src/coverage/vm_connection_details.dart';
 import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
 import 'package:patrol_cli_plus/src/crossplatform/flutter_tool.dart';
@@ -364,29 +365,6 @@ String? _readReport(String path) {
   }
 }
 
-final _defineValue = RegExp(
-  r'(--dart-define=[^=]*=|(?<![\w-])-D[^=\s]+=|DartDefines=).*',
-);
-
-/// Returns a filter for one of `flutter run`'s output streams that hides the
-/// values of Dart defines, which are often API keys or client secrets. With
-/// `--verbose` (used for coverage) Flutter prints them in its compiler command
-/// lines. The filter returns null for a line that must not be printed.
-///
-/// A value may contain spaces or line breaks, so everything after the first
-/// define on a line is hidden, and so are the indented lines that continue it.
-@visibleForTesting
-String? Function(String line) flutterOutputRedactor() {
-  var insideValue = false;
-  return (line) {
-    if (insideValue && (line.isEmpty || line.startsWith(' '))) {
-      return null;
-    }
-    insideValue = _defineValue.hasMatch(line);
-    return line.replaceFirstMapped(_defineValue, (match) => '${match[1]}***');
-  };
-}
-
 const _maxFailureMessageLines = 20;
 
 /// Why the run in [jsonContent] (the internal JSON reporter's output) failed:
@@ -601,7 +579,7 @@ class WebTestBackend {
       throw ProcessException(
         options.flutter.command.executable,
         ['build', 'web'],
-        'Failed to build web app: ${result.stderr}',
+        'Failed to build web app: ${redactText('${result.stderr}')}',
         result.exitCode,
       );
     }
@@ -861,8 +839,10 @@ class WebTestBackend {
         .transform(const SystemEncoding().decoder)
         .transform(const LineSplitter())
         .listen((line) {
-          _logger.detail('Flutter: $line');
-          remember(redactStdout(line));
+          if (redactStdout(line) case final safe?) {
+            _logger.detail('Flutter: $safe');
+            remember(safe);
+          }
 
           // [CHROME]: DevTools listening on ws://127.0.0.1:38861/devtools/browser/431953d3-ef67-428f-9321-9317256022d0
           final url = parseWebServerUrl(line);
@@ -901,8 +881,11 @@ class WebTestBackend {
         .transform(const SystemEncoding().decoder)
         .transform(const LineSplitter())
         .listen((line) {
-          _logger.detail('Flutter stderr: $line');
-          remember(redactStderr(line));
+          final safe = redactStderr(line);
+          if (safe != null) {
+            _logger.detail('Flutter stderr: $safe');
+            remember(safe);
+          }
 
           // Check for critical errors that would prevent server startup
           if (line.contains('FATAL') ||
@@ -912,7 +895,7 @@ class WebTestBackend {
               stdoutSubscription.cancel();
               stderrSubscription.cancel();
               completer.completeError(
-                'Flutter web server failed to start: $line',
+                'Flutter web server failed to start: ${safe ?? ''}',
               );
             }
           }
@@ -970,12 +953,16 @@ class WebTestBackend {
     final completer = Completer<String>();
     late StreamSubscription<String> stdoutSubscription;
     late StreamSubscription<String> stderrSubscription;
+    final redactStdout = flutterOutputRedactor();
+    final redactStderr = flutterOutputRedactor();
 
     stdoutSubscription = flutterProcess.stdout
         .transform(const SystemEncoding().decoder)
         .transform(const LineSplitter())
         .listen((line) {
-          _logger.detail('Flutter: $line');
+          if (redactStdout(line) case final safe?) {
+            _logger.detail('Flutter: $safe');
+          }
 
           // Capture VM service URI for coverage collection.
           // Web uses "is available at:" format, not "listening on".
@@ -1023,7 +1010,9 @@ class WebTestBackend {
         .transform(const SystemEncoding().decoder)
         .transform(const LineSplitter())
         .listen((line) {
-          _logger.detail('Flutter stderr: $line');
+          if (redactStderr(line) case final safe?) {
+            _logger.detail('Flutter stderr: $safe');
+          }
         });
 
     // Check if process exits unexpectedly
