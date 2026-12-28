@@ -369,6 +369,12 @@ A test is `skipped` whether it was declared with `skip:` or called
 desktop and web was discovered, but never reported a result because the run stopped
 first.
 
+On iOS the file is read from the `.xcresult` bundle, like the printed summary,
+and has `"source": "xcresult"`. If the bundle can't be read (Xcode older than 16,
+or no bundle), Patrol warns, uses the device log instead and writes
+`"source": "device-log"`. The log can drop lines, so a test can then be missing
+from the file or show as `unfinished`.
+
 The flag works on Android, iOS, web, Linux and Windows. On macOS it is not
 supported yet; read the `.xcresult` bundle in `build/` instead.
 

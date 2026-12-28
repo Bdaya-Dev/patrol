@@ -3,8 +3,11 @@ import 'dart:convert';
 
 import 'package:mason_logger/mason_logger.dart' show Level;
 
-/// Whether a logger at [level] prints `detail` messages, which is the only
-/// place [CoverageCollectStats] is shown.
+/// Whether [CoverageCollectStats] are measured and logged: only at
+/// [Level.verbose], which `--verbose` sets.
+///
+/// They go out as a `detail` message, which a [Level.debug] logger would print
+/// too, but the CLI never uses that level.
 bool logsCollectStats(Level level) => level.index <= Level.verbose.index;
 
 /// How big and how slow one `coverage.collect()` call was.

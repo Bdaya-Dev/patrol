@@ -4,14 +4,18 @@
 # Publishes every publishable package whose pubspec version is not on pub.dev
 # yet, one at a time, dependencies first, by dispatching publish.yml on the
 # package's release tag. Run by release-tag.yml after it pushes the tags.
+# A version pub.dev already has, but whose package listing doesn't show it yet,
+# is not published again: the script waits for the listing instead.
 #
 #   tool/release/publish_in_order.sh [--dry-run]
 #
 # --dry-run only prints the plan: which tags it would publish, in which
-# order. It runs no gh command and changes nothing.
+# order, and which versions it would only wait for. It runs no gh command,
+# waits for nothing and changes nothing.
 #
 # Needs GH_TOKEN with `actions: write` (except with --dry-run), git tags
-# fetched, and curl.
+# fetched, and curl. PUB_WAIT_LIMIT sets how many seconds to wait for pub.dev
+# to serve one package (default 900).
 #
 # Limits:
 # - GitHub runs the publish.yml of the dispatched tag. A tag cut before
@@ -37,6 +41,13 @@ elif [ "$#" -ne 0 ]; then
   exit 2
 fi
 
+pub_wait_limit="${PUB_WAIT_LIMIT:-900}"
+if ! [[ "$pub_wait_limit" =~ ^[0-9]+$ ]]; then
+  echo "::error::PUB_WAIT_LIMIT must be a number of seconds, not '${pub_wait_limit}'"
+  exit 2
+fi
+rerun_note="Nothing was published twice; the job can be run again."
+
 cd "$(git rev-parse --show-toplevel)"
 
 # A package comes after every sibling package it depends on.
@@ -55,32 +66,47 @@ done
 # `dart pub get` reads the listing, which pub.dev caches for up to 120 s, so
 # the version endpoint alone can say "published" before pub get sees it.
 #
-# Returns 0 when pub.dev serves name@version, 1 when it doesn't (the version
-# endpoint answers 404, or the listing doesn't have it yet), and 2 when pub.dev
-# couldn't be asked (any other answer, or no answer after curl's retries). Only
-# 1 may lead to a publish.
+# Returns 0 when pub.dev serves name@version, 1 when it isn't published (the
+# version endpoint answers 404), 2 when pub.dev couldn't be asked (any other
+# answer, or no answer after curl's retries), and 3 when it is uploaded but the
+# listing doesn't have it yet. Only 1 may lead to a publish. The third
+# argument is how often curl retries each request (default 3).
 on_pub_dev() {
-  local name="$1" version="$2" code listing
-  code=$(curl -s --retry 3 --retry-delay 5 -o /dev/null -w '%{http_code}' \
+  local name="$1" version="$2" retries="${3:-3}" code listing
+  code=$(curl -s --max-time 30 --retry "$retries" --retry-delay 5 -o /dev/null -w '%{http_code}' \
     "https://pub.dev/api/packages/${name}/versions/${version}") || code=000
   case "$code" in
     200) ;;
     404) return 1 ;;
     *) return 2 ;;
   esac
-  listing=$(curl -fs --retry 3 --retry-delay 5 "https://pub.dev/api/packages/${name}") || return 2
-  grep -qF "\"version\":\"${version}\"" <<<"$listing" || return 1
+  listing=$(curl -fs --max-time 30 --retry "$retries" --retry-delay 5 "https://pub.dev/api/packages/${name}") || return 2
+  grep -qF "\"version\":\"${version}\"" <<<"$listing" || return 3
 }
 
-# Polls until pub.dev serves name@version; at most 20 tries, 30 s apart. A
-# failed lookup counts as "not yet".
+# Polls until pub.dev serves name@version, every 30 s until $pub_wait_limit
+# seconds have passed by the clock. The loop is the retry, so each request is
+# tried once; the last try can end up to a minute after the limit. A failed
+# lookup or a listing without the version counts as "not yet".
 wait_for_pub_dev() {
-  local name="$1" version="$2"
-  for _ in $(seq 1 20); do
-    on_pub_dev "$name" "$version" && return 0
-    sleep 30
+  local name="$1" version="$2" start status elapsed left last
+  start=$(date +%s)
+  while true; do
+    status=0
+    on_pub_dev "$name" "$version" 0 || status=$?
+    case "$status" in
+      0) last="listed" ;;
+      1) last="not published" ;;
+      3) last="uploaded, not in the package listing" ;;
+      *) last="pub.dev could not be asked" ;;
+    esac
+    elapsed=$(($(date +%s) - start))
+    echo "waiting for ${name} ${version}: ${elapsed}s of ${pub_wait_limit}s, last status: ${last}"
+    [ "$status" -eq 0 ] && return 0
+    left=$((pub_wait_limit - elapsed))
+    [ "$left" -le 0 ] && return 1
+    sleep $((left < 30 ? left : 30))
   done
-  return 1
 }
 
 for name in $order; do
@@ -92,6 +118,15 @@ for name in $order; do
   case "$status" in
     0) echo "$name $version is already on pub.dev."; continue ;;
     1) ;;
+    3)
+      if [ "$dry_run" = true ]; then
+        echo "$name $version is uploaded to pub.dev but not in the package listing yet; would wait for it, not publish."
+        continue
+      fi
+      echo "$name $version is uploaded to pub.dev but not in the package listing yet; waiting."
+      wait_for_pub_dev "$name" "$version" || { echo "::error::${name} ${version} is uploaded but still not in pub.dev's package listing. ${rerun_note}"; exit 1; }
+      continue
+      ;;
     *) echo "::error::could not ask pub.dev whether ${name} ${version} is published"; exit 1 ;;
   esac
   git rev-parse -q --verify "refs/tags/${tag}" >/dev/null || { echo "::error::missing tag ${tag}"; exit 1; }
@@ -124,9 +159,9 @@ for name in $order; do
       echo "::warning::publish.yml run ${run_id} for ${tag} failed, but ${name} ${version} is on pub.dev; continuing."
       continue
     fi
-    echo "::error::publish.yml run ${run_id} for ${tag} failed and ${name} ${version} is not on pub.dev"
+    echo "::error::publish.yml run ${run_id} for ${tag} failed and ${name} ${version} is not served by pub.dev. ${rerun_note}"
     exit 1
   fi
 
-  wait_for_pub_dev "$name" "$version" || { echo "::error::${name} ${version} is not on pub.dev after publishing"; exit 1; }
+  wait_for_pub_dev "$name" "$version" || { echo "::error::${name} ${version} is not served by pub.dev after publishing. ${rerun_note}"; exit 1; }
 done

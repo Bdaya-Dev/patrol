@@ -39,7 +39,10 @@ class UpdateCommand extends PatrolCommand {
   @override
   Future<int> run() async {
     unawaited(
-      _analytics.sendCommand(FlutterVersion.fromCLI(flutterCommand), name),
+      _analytics.sendCommand(
+        () => FlutterVersion.fromCLI(flutterCommand),
+        name,
+      ),
     );
 
     await _updatePatrolCliPackage();

@@ -162,3 +162,49 @@ Future<String?> waitForServiceExtension(
     await subscription.cancel();
   }
 }
+
+/// Returns the id of the app's main isolate, which the app sends back when
+/// `ext.patrol.coverageReady` is called, or null if it can't be had. A null
+/// result comes with exactly one [warn] call that says why.
+Future<String?> findCoverageMainIsolateId(
+  ServiceExtensionSource source, {
+  required Future<Map<String, dynamic>?> Function(String isolateId)
+  callCoverageReady,
+  required void Function(String message) warn,
+}) async {
+  // Wait for the app to register ext.patrol.coverageReady (it does so in the
+  // test's tear-down). This listens for the VM's ServiceExtensionAdded event
+  // instead of polling getVM/getIsolate: each getIsolate answer lists every
+  // library of the app, and polling every 500 ms during the test moved that
+  // over the adb forward, and gave up after 15 s, so a test longer than that
+  // never had its coverage collected.
+  final String? readyIsolateId;
+  try {
+    readyIsolateId = await waitForServiceExtension(
+      source,
+      extension: 'ext.patrol.coverageReady',
+    );
+  } on Exception catch (e) {
+    warn('Could not wait for ext.patrol.coverageReady: $e');
+    return null;
+  }
+  if (readyIsolateId == null) {
+    warn(
+      'ext.patrol.coverageReady not registered before the app exited or '
+      '${defaultServiceExtensionTimeout.inMinutes} min passed',
+    );
+    return null;
+  }
+  try {
+    final mainIsolateId = (await callCoverageReady(
+      readyIsolateId,
+    ))?['mainIsolateId'];
+    if (mainIsolateId is String) {
+      return mainIsolateId;
+    }
+    warn('ext.patrol.coverageReady answered without a mainIsolateId');
+  } on Exception catch (e) {
+    warn('ext.patrol.coverageReady call failed: $e');
+  }
+  return null;
+}

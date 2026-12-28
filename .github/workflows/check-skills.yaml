@@ -12,6 +12,9 @@ on:
       - 'tool/check_skills.sh'
       - '.github/workflows/check-skills.yaml'
 
+permissions:
+  contents: read
+
 jobs:
   check-skills:
     name: Validate agent skills

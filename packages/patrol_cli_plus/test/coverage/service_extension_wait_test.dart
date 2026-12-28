@@ -292,6 +292,88 @@ void main() {
       expect(calls, 1);
     });
   });
+
+  group('findCoverageMainIsolateId', () {
+    late List<String> warnings;
+    late _FakeSource source;
+
+    setUp(() {
+      warnings = [];
+      source = _FakeSource()..existing = 'isolates/1';
+    });
+
+    Future<String?> find(Map<String, dynamic>? Function() answer) =>
+        findCoverageMainIsolateId(
+          source,
+          callCoverageReady: (_) async => answer(),
+          warn: warnings.add,
+        );
+
+    test('returns the main isolate id without a warning', () async {
+      expect(
+        await find(() => {'mainIsolateId': 'isolates/main'}),
+        'isolates/main',
+      );
+      expect(warnings, isEmpty);
+    });
+
+    test('a failed wait logs only that it failed', () async {
+      source.subscribeError = Exception('no stream');
+
+      expect(await find(() => fail('must not be called')), isNull);
+      expect(warnings, [
+        'Could not wait for ext.patrol.coverageReady: Exception: no stream',
+      ]);
+    });
+
+    test('a failed call logs only that it failed', () async {
+      expect(await find(() => throw Exception('gone')), isNull);
+      expect(warnings, [
+        'ext.patrol.coverageReady call failed: Exception: gone',
+      ]);
+    });
+
+    for (final (label, answer) in <(String, Map<String, dynamic>?)>[
+      ('no body', null),
+      ('no mainIsolateId', <String, dynamic>{}),
+      ('a mainIsolateId that is not a string', {'mainIsolateId': 1}),
+    ]) {
+      test('an answer with $label logs only that', () async {
+        expect(await find(() => answer), isNull);
+        expect(warnings, [
+          'ext.patrol.coverageReady answered without a mainIsolateId',
+        ]);
+      });
+    }
+
+    test('an extension that is never registered logs only that', () async {
+      source
+        ..existing = null
+        ..closedCompleter.complete();
+
+      expect(await find(() => fail('must not be called')), isNull);
+      const expected =
+          'ext.patrol.coverageReady not registered before the app exited or '
+          '30 min passed';
+      expect(warnings, [expected]);
+    });
+
+    test('calls the extension on the isolate that registered it', () async {
+      final calledOn = <String>[];
+      expect(
+        await findCoverageMainIsolateId(
+          source,
+          callCoverageReady: (isolateId) async {
+            calledOn.add(isolateId);
+            return {'mainIsolateId': 'isolates/main'};
+          },
+          warn: warnings.add,
+        ),
+        'isolates/main',
+      );
+      expect(calledOn, ['isolates/1']);
+    });
+  });
 }
 
 class _SlowLookupSource implements ServiceExtensionSource {

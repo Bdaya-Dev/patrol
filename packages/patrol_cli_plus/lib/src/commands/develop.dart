@@ -103,7 +103,10 @@ class DevelopCommand extends PatrolCommand {
   @override
   Future<int> run() async {
     unawaited(
-      _analytics.sendCommand(FlutterVersion.fromCLI(flutterCommand), name),
+      _analytics.sendCommand(
+        () => FlutterVersion.fromCLI(flutterCommand),
+        name,
+      ),
     );
 
     final targets = stringsArg('target');

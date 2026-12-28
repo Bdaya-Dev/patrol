@@ -150,12 +150,16 @@ jobs:
 
   # Always hosted: the self-hosted Mac cannot run macOS UI tests unattended
   # (automation mode needs a password).
+  #
+  # `macos-26`, not an Intel runner: tried there, the app build took four times
+  # as long (786 s against 195 s) and launching the app timed out, failing tests.
   e2e-macos:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.apple != 'false' }}
     uses: ./.github/workflows/patrol-test.yml
     with:
       platforms: 'macos'
+      apple-runner: '"macos-26"'
       working-directory: 'dev/e2e_app'
       test-target: 'patrol_test/e2e/'
       patrol-cli-setup: >-
@@ -259,6 +263,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
+
+      # Here so that a broken publish script fails on the PR, not in the middle
+      # of a release (release-tag.yml runs it again). It stubs gh, curl and
+      # sleep and needs no token.
+      - name: Test the publish script
+        run: tool/release/publish_in_order_test.sh
 
       - uses: subosito/flutter-action@v2
         with:
