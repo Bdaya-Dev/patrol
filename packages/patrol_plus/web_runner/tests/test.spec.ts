@@ -1,7 +1,7 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
 import * as fs from "fs"
 import * as path from "path"
-import { type BrowserContext, type Page, chromium, test as base } from "@playwright/test"
+import { type BrowserContext, type Page, type TestInfo, chromium, test as base } from "@playwright/test"
 import { assertNotBothAuthFlowMechanismsSet, loadAuthFlowModule } from "./authFlows/module"
 import { DEFAULT_TIMEOUT_MS, parseAuthFlowSpec, runAuthFlow } from "./authFlows/oidc"
 import { hasSessionData, loadCachedSession, restoreCachedSession, saveCachedSession } from "./authFlows/sessionCache"
@@ -14,7 +14,7 @@ import { isExcludedCoverageEntry } from "./coverageEntryFilter"
 import { writeCoverageSummary } from "./coverageSummary"
 import { assertNoUnexpectedViolations, loadExpectedErrors, attachErrorGate, parseAllowList } from "./errorGate"
 import { filterByTags, parseTagList } from "./filterByTags"
-import { initialise } from "./initialise"
+import { initialise, watchScripts } from "./initialise"
 import { logger } from "./logger"
 import { PageManager } from "./pageManager"
 import { exposePatrolPlatformHandler } from "./patrolPlatformHandler"
@@ -193,7 +193,7 @@ async function closeSecondaryPages(pages: Page[], page: Page) {
   }
 }
 
-async function setupPage(page: Page, canvasKitSemanticsCache: CanvasKitSemanticsCache) {
+async function setupPage(page: Page, canvasKitSemanticsCache: CanvasKitSemanticsCache, testInfo: TestInfo) {
   page.on("console", message => {
     const text = message.text()
     if (text.startsWith("PATROL_LOG")) {
@@ -258,13 +258,20 @@ async function setupPage(page: Page, canvasKitSemanticsCache: CanvasKitSemantics
   // can never race it), through upstream's PageManager so the multi-page
   // actions address this page's own context.
   const pageManager = await attachPageManager(page.context(), page)
+  const scripts = watchScripts(page)
   await page.goto("/", { waitUntil: "domcontentloaded" })
 
   await page.evaluate(() => {
     window.__patrol__isInitialised = true
   })
 
-  await initialise(page)
+  await initialise(page, scripts, {
+    testTimeout: testInfo.timeout,
+    // A reload before the test body shows up in the report.
+    onReload: description => testInfo.annotations.push({ type: "patrol-page-reload", description }),
+  })
+  // After an auth flow the URL may be good for one load only.
+  const afterAuth = { testTimeout: testInfo.timeout, reload: false }
 
   // F-A cross-origin auth prelude. Runs (still inside setupPage, so still
   // "between setupPage and the __patrol__runTest call") only when
@@ -279,7 +286,7 @@ async function setupPage(page: Page, canvasKitSemanticsCache: CanvasKitSemantics
   // inside runAuthFlow itself.
   if (authFlowSpec && !cachedSession) {
     await runAuthFlow(page, authFlowSpec)
-    await initialise(page)
+    await initialise(page, scripts, afterAuth)
 
     if (authStateFile) {
       await saveCachedSession(page, authStateFile)
@@ -300,7 +307,7 @@ async function setupPage(page: Page, canvasKitSemanticsCache: CanvasKitSemantics
     // the module contract forwards an opaque (msg, ...args) pair, so the
     // spread is widened here. Runtime behaviour is unchanged.
     await flow({ page, log: (msg, ...args) => logger.info(msg, ...(args as [])), timeoutMs: DEFAULT_TIMEOUT_MS })
-    await initialise(page)
+    await initialise(page, scripts, afterAuth)
 
     if (authStateFile) {
       await saveCachedSession(page, authStateFile)
@@ -473,7 +480,7 @@ export const patrolTest = base.extend<
       page = await sharedContext.newPage()
     }
 
-    const { errorGate, pageManager } = await setupPage(page, canvasKitSemanticsCache)
+    const { errorGate, pageManager } = await setupPage(page, canvasKitSemanticsCache, testInfo)
 
     if (coverageReporter) await page.coverage.startJSCoverage()
     await use(page)
