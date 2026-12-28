@@ -1,6 +1,12 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_cli_plus): every platform's test summary now counts and names, under
+  `Incomplete`, the tests that started but never finished. On web they are no longer counted as
+  skipped, and a run that left a test unfinished fails even when Playwright wrote no report.
+- **FIX**(patrol_cli_plus): `--verbose` never showed the app's own output, and nothing said so.
+  `patrol_plus test` and `test-without-building` now point to `--show-flutter-logs`, and that
+  flag's help says the two are independent.
 - **FIX**(patrol_cli_plus): on web, `--results-json` now takes each test's outcome from
   Playwright, like the summary and the exit code. A test failed by `--web-error-detection` after
   its Dart code passed is no longer `passed` there.

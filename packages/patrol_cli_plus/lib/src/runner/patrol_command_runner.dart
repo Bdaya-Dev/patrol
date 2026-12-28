@@ -341,6 +341,16 @@ To install a specific version of Patrol CLI, run:
         _logger
           ..level = Level.verbose
           ..info('Verbose mode enabled. More logs will be printed.');
+
+        // The two flags are independent, and nothing else tells them apart.
+        if (topLevelResults.command case final command?
+            when command.options.contains('show-flutter-logs') &&
+                !command.flag('show-flutter-logs')) {
+          _logger.info(
+            "--verbose doesn't show the app's own output. "
+            'Add --show-flutter-logs to see it.',
+          );
+        }
       }
       exitCode = await runCommand(topLevelResults) ?? 0;
     } on ToolExit catch (err, st) {
