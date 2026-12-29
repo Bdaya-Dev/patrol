@@ -29,10 +29,32 @@ import 'package:test_api/src/backend/message.dart' show MessageType;
 // ignore: implementation_imports
 import 'package:test_api/src/backend/state.dart' show Result;
 
-/// Maximum test case length for ATO, after transformations.
+/// Maximum test case length for ATO, after transformations, in bytes of UTF-8.
+///
+/// The Android Test Orchestrator names a file after the test, and Android
+/// limits a file name to 255 bytes.
 ///
 /// See https://github.com/leancodepl/patrol/issues/1725
 const maxTestLength = 190;
+
+/// Cuts [name] to at most [maxBytes] bytes of UTF-8, between two characters.
+String truncateTestName(String name, [int maxBytes = maxTestLength]) {
+  var bytes = 0;
+  var end = 0;
+  for (final rune in name.runes) {
+    bytes += switch (rune) {
+      < 0x80 => 1,
+      < 0x800 => 2,
+      < 0x10000 => 3,
+      _ => 4,
+    };
+    if (bytes > maxBytes) {
+      return name.substring(0, end);
+    }
+    end += rune < 0x10000 ? 1 : 2;
+  }
+  return name;
+}
 
 /// The name of the special internal test used to explore the test hierarchy.
 /// This is a hack around https://github.com/dart-lang/test/issues/1998.
@@ -59,11 +81,7 @@ String get currentTestFullName {
   final parentGroupName = invoker.liveTest.groups.last.name;
   final testName = invoker.liveTest.individualName;
 
-  var nameCandidate = '$parentGroupName $testName';
-  if (nameCandidate.length > 190) {
-    nameCandidate = nameCandidate.substring(0, 190);
-  }
-  return nameCandidate;
+  return truncateTestName('$parentGroupName $testName');
 }
 
 /// Returns the individual name of the current test. Omits all ancestor groups.

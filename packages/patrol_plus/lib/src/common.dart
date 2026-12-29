@@ -306,9 +306,7 @@ DartGroupEntry createDartTestGroup(
       // Assume that parentGroupName fits maxTestCaseLength
       // Assume that after cropping, test names are different.
 
-      if (name.length > maxTestCaseLength) {
-        name = name.substring(0, maxTestCaseLength);
-      }
+      name = global_state.truncateTestName(name, maxTestCaseLength);
 
       name = deduplicateGroupEntryName(parentGroup.name, name);
     }

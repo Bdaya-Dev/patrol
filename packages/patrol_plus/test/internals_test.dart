@@ -8,6 +8,19 @@ import 'package:test_api/src/backend/invoker.dart' show LocalTest;
 
 void main() {
   group('createDartTestGroup()', () {
+    test('cuts a long non-ASCII name to 190 bytes, between characters', () {
+      // 3 and 4 bytes a character in UTF-8.
+      final names = ['\uAC00' * 100, '\u{1F600}' * 60];
+      final topLevelGroup = Group.root([
+        Group('a_test', [for (final name in names) _localTest('a_test $name')]),
+      ]);
+
+      final tests = createDartTestGroup(topLevelGroup).entries.single.entries;
+
+      // 'a_test ' takes 7 of the 190 bytes.
+      expect(tests.map((test) => test.name), ['\uAC00' * 61, '\u{1F600}' * 45]);
+    });
+
     test('fails if a test is defined at top-level', () {
       // given
       final topLevelGroup = Group.root([

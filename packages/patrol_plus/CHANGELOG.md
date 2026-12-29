@@ -1,4 +1,10 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
+## Unreleased
+
+- **FIX**(patrol_plus): a long test name in a non-Latin script could crash the Android Test
+  Orchestrator and report `Total: 0`. Names are now cut at 190 bytes of UTF-8, not 190
+  characters. Plain ASCII names are unchanged.
+
 ## 6.1.0
 
 - **FEAT**(patrol_plus): the web error check can expect an error that one test causes on

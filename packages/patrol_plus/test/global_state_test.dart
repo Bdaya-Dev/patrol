@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol_plus/src/global_state.dart'
     show
         currentTestFailureDetails,
+        currentTestFullName,
         currentTestSkipReason,
         failureDetails,
         isCurrentTestPassing,
@@ -25,6 +26,25 @@ import 'package:test_api/src/backend/suite_platform.dart';
 void main() {
   LocalTest localTest(String name, {bool skip = false}) =>
       LocalTest(name, Metadata(skip: skip), () {});
+
+  test('currentTestFullName cuts a long non-ASCII name to 190 bytes', () async {
+    String? fullName;
+    final localTest = LocalTest(
+      'a_test ${'\uAC00' * 100}',
+      Metadata.empty,
+      () => fullName = currentTestFullName,
+    );
+    final group = Group('a_test', [localTest]);
+
+    await localTest
+        .load(
+          Suite(Group.root([group]), SuitePlatform(Runtime.vm)),
+          groups: [group],
+        )
+        .run();
+
+    expect(fullName, 'a_test ${'\uAC00' * 61}');
+  });
 
   group('isCurrentTestSkipped', () {
     test('is false for a running test', () {
