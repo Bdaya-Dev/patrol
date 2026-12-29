@@ -1,5 +1,8 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
-## Unreleased
+## 6.1.1
+
+ - **FIX**(patrol_plus): keep long test names unique and list long-named groups. ([e4cf7616](https://github.com/Bdaya-Dev/patrol/commit/e4cf761628d75300cb1b2d6c25527dd1301079a1))
+ - **FIX**(patrol_plus): cut long test names by bytes, not characters. ([4568f33c](https://github.com/Bdaya-Dev/patrol/commit/4568f33cde993238b55f1d38dae4abd3df5dade8))
 
 - **FIX**(patrol_plus): a long test name in a non-Latin script could crash the Android Test
   Orchestrator and report `Total: 0`. The limit on a test's full name is now 190 bytes of UTF-8,

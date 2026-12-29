@@ -3,6 +3,35 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-29
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`patrol_cli_plus` - `v6.1.1`](#patrol_cli_plus---v611)
+ - [`patrol_plus` - `v6.1.1`](#patrol_plus---v611)
+
+---
+
+#### `patrol_cli_plus` - `v6.1.1`
+
+ - **FIX**(patrol_cli_plus): exit with 143 after SIGTERM. ([3d68b4f7](https://github.com/Bdaya-Dev/patrol/commit/3d68b4f7492ad5f2e1aeef8aceb4c26ed6683447))
+ - **FIX**(patrol_cli_plus): read the patrol_plus version of a pub workspace member. ([cc5a93da](https://github.com/Bdaya-Dev/patrol/commit/cc5a93daac1d6657383367bb702036fcd61fe73b))
+ - **FIX**(patrol_cli_plus): stop flutter run when Patrol gets SIGTERM. ([c3b17bbe](https://github.com/Bdaya-Dev/patrol/commit/c3b17bbe2fe916abdb581c5ce2b3069c5da15aaa))
+
+#### `patrol_plus` - `v6.1.1`
+
+ - **FIX**(patrol_plus): keep long test names unique and list long-named groups. ([e4cf7616](https://github.com/Bdaya-Dev/patrol/commit/e4cf761628d75300cb1b2d6c25527dd1301079a1))
+ - **FIX**(patrol_plus): cut long test names by bytes, not characters. ([4568f33c](https://github.com/Bdaya-Dev/patrol/commit/4568f33cde993238b55f1d38dae4abd3df5dade8))
+
+
 ## 2026-12-28
 
 ### Changes
