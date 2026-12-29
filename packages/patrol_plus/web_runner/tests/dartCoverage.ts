@@ -25,13 +25,19 @@ export function createDartCoverage(projectRoot: string) {
   // Monocart drops `..` from a source path, so it gets paths relative to a
   // directory above every source; [relativizeLcov] rewrites them afterwards.
   const baseDir = commonDir([path.resolve(projectRoot), ...libDirs])
-  const accepted = new Set<string>()
+  let found = false
 
   return {
     baseDir,
 
-    /** Monocart's `sourceFilter`. */
-    sourceFilter: (sourcePath: string): boolean => accepted.has(sourcePath),
+    /**
+     * Monocart's `sourceFilter`. It keeps no state, as each worker has its own
+     * and they share one report cache.
+     */
+    sourceFilter: (sourcePath: string): boolean => sourcePath.endsWith(".dart"),
+
+    /** Whether any entry so far carried a Dart source of the project. */
+    hasSources: (): boolean => found,
 
     /**
      * The entries, after `resolveSourceMaps`, that carry at least one Dart
@@ -44,10 +50,10 @@ export function createDartCoverage(projectRoot: string) {
         const files: (string | null)[] = entry.resolvedSources ?? []
         const own = files.map(f => !!f && f.endsWith(".dart") && libDirs.some(dir => isInside(f, dir)))
         if (!own.includes(true)) return false
+        found = true
         entry.sourceMap.sourceRoot = ""
         entry.sourceMap.sources = files.map((file, i) => {
           if (!own[i]) return `excluded:///${i}`
-          accepted.add(lcovSourcePath(baseDir, file as string))
           return pathToFileURL(file as string).href
         })
         return true

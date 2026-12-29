@@ -1,6 +1,8 @@
+import type { APIRequestContext } from "@playwright/test"
 import * as fs from "fs"
 import * as path from "path"
 import { fileURLToPath } from "url"
+import { logger } from "./logger.ts"
 
 /**
  * dart2js / DDC source-map resolution (issue #28,
@@ -337,12 +339,31 @@ export function buildPackageResolver(projectRoot: string) {
   }
 }
 
-/** Reads a source map from the server under test; `null` when it has none. */
-export type FetchSourceMap = (url: string) => Promise<string | null>
+/** Reads a source map; throws when it cannot. */
+export type FetchSourceMap = (url: string) => Promise<string>
 
 const fetchSourceMap: FetchSourceMap = async url => {
   const res = await fetch(url)
-  return res.ok ? res.text() : null
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.text()
+}
+
+/**
+ * Reads source maps the way the browser was allowed to load the app. Only the
+ * app's own origin may have a certificate that does not verify (`flutter run
+ * --web-tls-cert-path` with `--ignore-certificate-errors`); it is not followed
+ * elsewhere by a redirect.
+ */
+export function sourceMapFetcher(request: APIRequestContext, appUrl: string): FetchSourceMap {
+  const appOrigin = new URL(appUrl).origin
+  return async url => {
+    // Inline maps: nothing to request.
+    if (url.startsWith("data:")) return fetchSourceMap(url)
+    const own = new URL(url).origin === appOrigin
+    const response = await request.get(url, own ? { ignoreHTTPSErrors: true, maxRedirects: 0 } : {})
+    if (!response.ok()) throw new Error(`HTTP ${response.status()}`)
+    return response.text()
+  }
 }
 
 /**
@@ -356,22 +377,21 @@ export async function resolveSourceMaps(entries: any[], projectRoot: string | nu
   let firstFailure = ""
   for (const entry of entries) {
     if (entry.source && !entry.sourceMap) {
-      const match = entry.source.match(/\/\/[#@]\s*sourceMappingURL=(\S+)\s*$/)
-      if (match) {
+      // The last one: a script may quote the comment earlier on, and may go on
+      // after it (`//# sourceURL=`).
+      const reference = [...entry.source.matchAll(/\/\/[#@][ \t]*sourceMappingURL=([^\s'"]+)/g)].pop()?.[1]
+      if (reference) {
         try {
-          const mapUrl = new URL(match[1], entry.url).toString()
-          const text = await fetchMap(mapUrl)
-          if (text !== null) {
-            const data = JSON.parse(text)
-            if (data.sources) {
-              const root = data.sourceRoot ? data.sourceRoot.replace(/\/?$/, "/") : ""
-              entry.resolvedSources = data.sources.map((s: string) =>
-                locate ? locate(root + s, entry.url, mapUrl) : null,
-              )
-              data.sourcesContent ??= entry.resolvedSources.map((f: string | null) => (f && readIfExists(f)) || "")
-            }
-            entry.sourceMap = data
+          const mapUrl = new URL(reference, entry.url).toString()
+          const data = JSON.parse(await fetchMap(mapUrl))
+          if (data.sources) {
+            const root = data.sourceRoot ? data.sourceRoot.replace(/\/?$/, "/") : ""
+            entry.resolvedSources = data.sources.map((s: string) =>
+              locate ? locate(root + s, entry.url, mapUrl) : null,
+            )
+            data.sourcesContent ??= entry.resolvedSources.map((f: string | null) => (f && readIfExists(f)) || "")
           }
+          entry.sourceMap = data
         } catch (err) {
           failures++
           firstFailure ||= `${entry.url}: ${err}`
@@ -380,6 +400,6 @@ export async function resolveSourceMaps(entries: any[], projectRoot: string | nu
     }
   }
   if (failures > 0) {
-    console.warn(`Coverage: could not read ${failures} source map(s), first: ${firstFailure}`)
+    logger.warn(`Coverage: could not read ${failures} source map(s), first: ${firstFailure}`)
   }
 }

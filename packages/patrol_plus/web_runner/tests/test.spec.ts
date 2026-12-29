@@ -20,7 +20,7 @@ import { logger } from "./logger"
 import { PageManager } from "./pageManager"
 import { exposePatrolPlatformHandler } from "./patrolPlatformHandler"
 import { DEFAULT_REDACT_COLOR, installSensitiveRedaction, parseRedactSelectors } from "./sensitiveRedaction"
-import { resolveSourceMaps } from "./sourceMapResolver"
+import { resolveSourceMaps, sourceMapFetcher } from "./sourceMapResolver"
 import { PatrolTestEntry } from "./types"
 import { appendZeroFillLcov } from "./zeroFillLcov"
 
@@ -159,12 +159,7 @@ type CoverageReporter = { add: (entries: any[]) => Promise<void>; generate: () =
 
 async function addCoverage(page: Page, reporter: CoverageReporter) {
   const entries = await page.coverage.stopJSCoverage()
-  // Through the context, so that a certificate the browser was told to accept
-  // (--ignore-certificate-errors) does not fail here.
-  await resolveSourceMaps(entries, projectRoot, async url => {
-    const response = await page.request.get(url, { ignoreHTTPSErrors: true })
-    return response.ok() ? response.text() : null
-  })
+  await resolveSourceMaps(entries, projectRoot, sourceMapFetcher(page.request, process.env.BASE_URL!))
   const dartEntries = dartCoverage!.dartEntries(entries)
   if (dartEntries.length > 0) await reporter.add(dartEntries)
 }
@@ -384,6 +379,12 @@ export const patrolTest = base.extend<
         },
       })
       await use(reporter)
+      if (!dartCoverage!.hasSources()) {
+        // A report of zeros would look like a measured one.
+        fs.rmSync(path.join(coverageDir, "lcov.info"), { force: true })
+        logger.warn("Coverage: no Dart source of the project was found in any script; no lcov.info written")
+        return
+      }
       await reporter.generate()
       logger.info("Generated LCOV coverage report in %s", coverageDir)
 
@@ -496,9 +497,12 @@ export const patrolTest = base.extend<
       page = await sharedContext.newPage()
     }
 
-    const { errorGate, pageManager } = await setupPage(page, canvasKitSemanticsCache, testInfo)
+    // Before the app loads: V8 lists only the functions that ran for a script
+    // compiled earlier, and the report would show all the others as covered.
+    // Kept across navigations, so that leaving the page loses nothing.
+    if (coverageReporter) await page.coverage.startJSCoverage({ resetOnNavigation: false })
 
-    if (coverageReporter) await page.coverage.startJSCoverage()
+    const { errorGate, pageManager } = await setupPage(page, canvasKitSemanticsCache, testInfo)
     await use(page)
     if (coverageReporter) {
       await addCoverage(page, coverageReporter)

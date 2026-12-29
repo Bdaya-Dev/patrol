@@ -528,6 +528,10 @@ jobs:
             ${{ runner.temp }}/runtime-skip-check.json
           if-no-files-found: warn
 
+      - name: Check the web coverage report
+        if: inputs.coverage && matrix.platform == 'web' && inputs.working-directory == 'dev/e2e_app'
+        run: python3 .github/scripts/check_web_coverage.py dev/e2e_app/coverage/lcov.info
+
       # --- Coverage upload ---
       - name: Upload coverage to Codecov
         if: inputs.coverage && always()

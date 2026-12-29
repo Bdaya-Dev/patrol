@@ -1,12 +1,15 @@
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
 import * as fs from "node:fs"
+import * as https from "node:https"
 import { createRequire } from "node:module"
 import * as os from "node:os"
 import * as path from "node:path"
 import { test } from "node:test"
 import { pathToFileURL } from "node:url"
+import { request } from "@playwright/test"
 import { createDartCoverage } from "./dartCoverage.ts"
-import { resolveSourceMaps } from "./sourceMapResolver.ts"
+import { resolveSourceMaps, sourceMapFetcher } from "./sourceMapResolver.ts"
 import { appendZeroFillLcov } from "./zeroFillLcov.ts"
 
 const MonocartReport = createRequire(import.meta.url)("monocart-coverage-reports")
@@ -78,7 +81,7 @@ test("a report of a pub workspace app names the Dart sources of the app and its 
     const entries = [...scripts.map(s => s.entry), { url: `${ORIGIN}/main.dart.js`, source: "f();\n", functions: [] }]
 
     const coverage = createDartCoverage(app)
-    await resolveSourceMaps(entries, app, async url => maps.get(url) ?? null)
+    await resolveSourceMaps(entries, app, async url => maps.get(url)!)
     const outputDir = path.join(app, "coverage")
     const report = new MonocartReport({
       outputDir,
@@ -100,5 +103,68 @@ test("a report of a pub workspace app names the Dart sources of the app and its 
     assert.match(text, /^DA:2,1$/m)
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test("reads inline maps, and the map named last in a script", async () => {
+  const map = JSON.stringify({ version: 3, sources: [], names: [], mappings: "" })
+  const inline = `data:application/json;base64,${Buffer.from(map).toString("base64")}`
+  const entries: { url: string; source: string; sourceMap?: unknown }[] = [
+    { url: `${ORIGIN}/inline.js`, source: `f();\n//# sourceMappingURL=${inline}\n` },
+    {
+      url: `${ORIGIN}/named.js`,
+      source: `"//# sourceMappingURL=quoted.map";\n//# sourceMappingURL=named.js.map\n//# sourceURL=named.js\n`,
+    },
+  ]
+  const context = await request.newContext()
+  const read = sourceMapFetcher(context, ORIGIN)
+  const asked: string[] = []
+  await resolveSourceMaps(entries, null, async url => {
+    asked.push(url)
+    return url.startsWith("data:") ? read(url) : map
+  })
+  await context.dispose()
+  assert.deepEqual(asked, [inline, `${ORIGIN}/named.js.map`])
+  assert.ok(entries.every(e => e.sourceMap))
+})
+
+test("accepts an unverified certificate from the app's origin only", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "coverage-tls-"))
+  const [key, cert] = [path.join(dir, "key.pem"), path.join(dir, "cert.pem")]
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=localhost",
+      "-keyout",
+      key,
+      "-out",
+      cert,
+    ],
+    { stdio: "ignore" },
+  )
+  const server = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, (req, res) => {
+    if (req.url === "/gone.map") res.statusCode = 404
+    res.end("{}")
+  })
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve))
+  const { port } = server.address() as { port: number }
+  const context = await request.newContext()
+  try {
+    const read = sourceMapFetcher(context, `https://localhost:${port}`)
+    assert.equal(await read(`https://localhost:${port}/a.map`), "{}")
+    await assert.rejects(read(`https://127.0.0.1:${port}/a.map`), /certificate/i)
+    await assert.rejects(read(`https://localhost:${port}/gone.map`), /HTTP 404/)
+  } finally {
+    await context.dispose()
+    server.close()
+    fs.rmSync(dir, { recursive: true, force: true })
   }
 })
