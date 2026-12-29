@@ -1,4 +1,12 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
+## Unreleased
+
+- **FIX**(patrol_plus): the web coverage report (`coverage/lcov.info`) listed compiled scripts
+  such as `dart_sdk.js` and `*.dart.lib.js` instead of your Dart files. It now lists the `lib/`
+  files of your app and of the packages in your repository, with paths relative to the project
+  root; dependencies and the SDK are no longer in it. This also works in a pub workspace and
+  when the app is served over HTTPS with your own certificate.
+
 ## 6.1.0
 
 - **FEAT**(patrol_plus): the web error check can expect an error that one test causes on

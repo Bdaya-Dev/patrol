@@ -1,6 +1,7 @@
 import * as fs from "fs"
 import * as path from "path"
 import { logger } from "./logger.ts"
+import { findPackageConfig, loadPackages } from "./sourceMapResolver.ts"
 
 /**
  * Zero-fill LCOV — the deterministic whole-app coverage denominator
@@ -99,29 +100,22 @@ export function* walkDartFiles(dir: string): Generator<string> {
  * PATROL_WEB_GREP" invariant this function is the mechanism for.
  */
 export function appendZeroFillLcov(projectRoot: string, lcovPath: string, packageFilter: RegExp | null): void {
-  const configPath = path.join(projectRoot, ".dart_tool", "package_config.json")
-  if (!fs.existsSync(configPath)) {
-    logger.warn("package_config.json not found at %s — skipping zero-fill", configPath)
+  if (!findPackageConfig(projectRoot)) {
+    logger.warn("No package_config.json at or above %s — skipping zero-fill", projectRoot)
     return
   }
-
-  const config: { packages?: Array<{ name: string; rootUri: string; packageUri?: string }> } = JSON.parse(
-    fs.readFileSync(configPath, "utf8"),
-  )
 
   const coveredFiles = readLcovCoveredPaths(lcovPath)
   const stanzas: string[] = []
 
-  for (const pkg of config.packages ?? []) {
+  for (const [name, { libDir, local }] of loadPackages(projectRoot)) {
+    // Only the project's own packages: dependencies are not its coverage.
+    if (!local) continue
     // Apply the same coverage filter that entryFilter uses, but against the
     // package URI scheme so the user's regex is meaningful.
-    if (packageFilter && !packageFilter.test(`package:${pkg.name}/`)) {
+    if (packageFilter && !packageFilter.test(`package:${name}/`)) {
       continue
     }
-
-    const rootUri = (pkg.rootUri as string).replace(/\/$/, "")
-    const absRoot = path.resolve(path.dirname(configPath), rootUri)
-    const libDir = path.join(absRoot, (pkg.packageUri ?? "lib/").replace(/\/$/, ""))
 
     for (const dartFile of walkDartFiles(libDir)) {
       // Skip generated files and hidden directories
