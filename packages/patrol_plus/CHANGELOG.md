@@ -1,11 +1,6 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## 6.1.1
 
- - **FIX**(patrol_plus): start web coverage before the app loads. ([ec6109fd](https://github.com/Bdaya-Dev/patrol/commit/ec6109fd7da905d92260f7e2ad141881aa1bab14))
- - **FIX**(patrol_plus): keep long test names unique and list long-named groups. ([e4cf7616](https://github.com/Bdaya-Dev/patrol/commit/e4cf761628d75300cb1b2d6c25527dd1301079a1))
- - **FIX**(patrol_plus): cut long test names by bytes, not characters. ([4568f33c](https://github.com/Bdaya-Dev/patrol/commit/4568f33cde993238b55f1d38dae4abd3df5dade8))
- - **FIX**(patrol_plus): report Dart sources in web coverage. ([07762aba](https://github.com/Bdaya-Dev/patrol/commit/07762aba5674dfd99a2aebfe7e4c28176377e1d6))
-
 - **FIX**(patrol_plus): the web coverage report (`coverage/lcov.info`) listed compiled scripts
   such as `dart_sdk.js` and `*.dart.lib.js` instead of your Dart files. It now lists the `lib/`
   files of your app and of the packages in your repository, with paths relative to the project
@@ -17,7 +12,8 @@
 - **FIX**(patrol_plus): a long test name in a non-Latin script could crash the Android Test
   Orchestrator and report `Total: 0`. The limit on a test's full name is now 190 bytes of UTF-8,
   not 190 characters. A longer name is cut and ends with a short hash, so that two long names stay
-  different. Names within the limit are unchanged.
+  different. Names within the limit are unchanged. A test group whose name is too long no
+  longer makes test discovery fail with a `RangeError`.
 
 ## 6.1.0
 

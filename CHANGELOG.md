@@ -22,16 +22,13 @@ Packages with other changes:
 
 #### `patrol_cli_plus` - `v6.1.1`
 
- - **FIX**(patrol_cli_plus): exit with 143 after SIGTERM. ([3d68b4f7](https://github.com/Bdaya-Dev/patrol/commit/3d68b4f7492ad5f2e1aeef8aceb4c26ed6683447))
- - **FIX**(patrol_cli_plus): read the patrol_plus version of a pub workspace member. ([cc5a93da](https://github.com/Bdaya-Dev/patrol/commit/cc5a93daac1d6657383367bb702036fcd61fe73b))
- - **FIX**(patrol_cli_plus): stop flutter run when Patrol gets SIGTERM. ([c3b17bbe](https://github.com/Bdaya-Dev/patrol/commit/c3b17bbe2fe916abdb581c5ce2b3069c5da15aaa))
+ - Stopping a web run with SIGTERM, for example by a CI step timeout, also stops `flutter run`, and Patrol exits with code 143.
+ - In a pub workspace, the compatibility and update checks find the `patrol_plus` version again.
 
 #### `patrol_plus` - `v6.1.1`
 
- - **FIX**(patrol_plus): start web coverage before the app loads. ([ec6109fd](https://github.com/Bdaya-Dev/patrol/commit/ec6109fd7da905d92260f7e2ad141881aa1bab14))
- - **FIX**(patrol_plus): keep long test names unique and list long-named groups. ([e4cf7616](https://github.com/Bdaya-Dev/patrol/commit/e4cf761628d75300cb1b2d6c25527dd1301079a1))
- - **FIX**(patrol_plus): cut long test names by bytes, not characters. ([4568f33c](https://github.com/Bdaya-Dev/patrol/commit/4568f33cde993238b55f1d38dae4abd3df5dade8))
- - **FIX**(patrol_plus): report Dart sources in web coverage. ([07762aba](https://github.com/Bdaya-Dev/patrol/commit/07762aba5674dfd99a2aebfe7e4c28176377e1d6))
+ - The web coverage report lists your Dart files instead of compiled JavaScript, and no longer shows code that never ran as covered. Expect lower numbers.
+ - Long test names in non-Latin scripts no longer crash the Android Test Orchestrator, and long group names no longer break test discovery.
 
 
 ## 2026-12-28
