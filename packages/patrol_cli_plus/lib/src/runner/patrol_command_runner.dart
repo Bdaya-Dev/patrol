@@ -1,6 +1,7 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
+import 'dart:io' as io show exit;
 import 'dart:io' as p show Platform;
-import 'dart:io' show ProcessSignal, stdin;
+import 'dart:io' show stdin;
 
 import 'package:adb_plus/adb.dart';
 import 'package:args/args.dart';
@@ -38,6 +39,7 @@ import 'package:patrol_cli_plus/src/macos/macos_test_backend.dart';
 import 'package:patrol_cli_plus/src/pubspec_reader.dart';
 import 'package:patrol_cli_plus/src/runner/patrol_command.dart'
     show addGlobalFlags;
+import 'package:patrol_cli_plus/src/runner/signals.dart';
 import 'package:patrol_cli_plus/src/test_bundler.dart';
 import 'package:patrol_cli_plus/src/test_finder.dart';
 import 'package:patrol_cli_plus/src/web/web_test_backend.dart';
@@ -76,15 +78,16 @@ Future<int> patrolCommandRunner(List<String> args) async {
     isCI: isCI,
   );
 
-  ProcessSignal.sigint.watch().listen((signal) async {
-    logger.detail('Caught SIGINT, exiting...');
-    await runner.dispose().onError((err, st) {
+  disposeOnSignals(
+    dispose: () => runner.dispose().onError((err, st) {
       logger
         ..err('error while disposing')
         ..err('$err')
         ..err('$st');
-    });
-  });
+    }),
+    log: logger.detail,
+    exit: io.exit,
+  );
 
   final exitCode = await runner.run(args) ?? 0;
 

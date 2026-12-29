@@ -688,7 +688,7 @@ class WebTestBackend {
     }
   }
 
-  /// [_disposeScope] is disposed mid-run only by SIGINT.
+  /// [_disposeScope] is disposed mid-run only by SIGINT or SIGTERM.
   void _throwIfInterrupted() {
     if (_disposeScope.disposed) {
       throwToolInterrupted('web test run was interrupted');
@@ -730,6 +730,8 @@ class WebTestBackend {
     }
 
     try {
+      _killOnDispose(flutterProcess);
+
       // Wait for server to be ready and get the URL
       final port = await _waitForWebDebugger(
         flutterProcess,
@@ -746,6 +748,9 @@ class WebTestBackend {
 
       // Run Playwright tests
       await _runPlaywrightDevelop(port, options);
+    } catch (_) {
+      _throwIfInterrupted();
+      rethrow;
     } finally {
       _webDebuggerPort = null;
 
@@ -1352,6 +1357,7 @@ class WebTestBackend {
       },
       runInShell: true,
     );
+    _killOnDispose(playwrightProcess);
 
     final completer = Completer<void>();
     late StreamSubscription<String> stdoutSubscription;

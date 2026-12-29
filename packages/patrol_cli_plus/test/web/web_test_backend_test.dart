@@ -112,6 +112,27 @@ void main() {
       },
     );
 
+    test('develop stops the Flutter web server when interrupted', () async {
+      final output = StreamController<List<int>>();
+      addTearDown(output.close);
+      when(() => flutterProcess.stdout).thenAnswer((_) => output.stream);
+      final execution = webTestBackend.develop(
+        MockFlutterTool(),
+        _options,
+        _webDevice,
+        stdin: const Stream.empty(),
+      );
+      final ended = expectLater(execution, throwsA(anything));
+      await untilCalled(() => processManager.start(any()));
+      await pumpEventQueue();
+
+      await parentDisposeScope.dispose();
+
+      verify(() => flutterProcess.kill(any())).called(greaterThan(0));
+      await output.close();
+      await ended;
+    });
+
     test('does not start the Flutter web server when interrupted before '
         'execution', () async {
       await parentDisposeScope.dispose();

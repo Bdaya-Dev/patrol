@@ -1,4 +1,10 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
+## Unreleased
+
+- **FIX**(patrol_cli_plus): stopping a web run with SIGTERM, for example by a CI step timeout or
+  `timeout`, left `flutter run` running, holding its port and memory. Patrol now stops what it
+  started, and exits within 15 seconds. `patrol_plus develop` on web also stops it on Ctrl+C or
+  SIGINT sent to Patrol alone.
 ## 6.1.0
 
 - **FIX**(patrol_cli_plus): the values of your Dart defines (`--dart-define` and
