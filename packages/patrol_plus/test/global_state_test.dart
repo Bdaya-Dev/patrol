@@ -43,7 +43,7 @@ void main() {
         )
         .run();
 
-    expect(fullName, 'a_test ${'\uAC00' * 61}');
+    expect(fullName, matches(RegExp('^a_test ${'\uAC00' * 58}-[0-9a-f]{8}\$')));
   });
 
   group('isCurrentTestSkipped', () {

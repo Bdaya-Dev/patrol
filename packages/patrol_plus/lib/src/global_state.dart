@@ -2,6 +2,7 @@
 // This file wraps the Invoker API, which is internal to package:test.
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:patrol_plus/src/common.dart';
 
@@ -37,23 +38,31 @@ import 'package:test_api/src/backend/state.dart' show Result;
 /// See https://github.com/leancodepl/patrol/issues/1725
 const maxTestLength = 190;
 
-/// Cuts [name] to at most [maxBytes] bytes of UTF-8, between two characters.
-String truncateTestName(String name, [int maxBytes = maxTestLength]) {
-  var bytes = 0;
-  var end = 0;
-  for (final rune in name.runes) {
-    bytes += switch (rune) {
-      < 0x80 => 1,
-      < 0x800 => 2,
-      < 0x10000 => 3,
-      _ => 4,
-    };
-    if (bytes > maxBytes) {
-      return name.substring(0, end);
-    }
-    end += rune < 0x10000 ? 1 : 2;
+/// The bytes [shortenTestName] ends a shortened name with: `-` and a hash.
+const testNameHashLength = 9;
+
+/// [name], or if it is longer than [maxBytes] bytes of UTF-8, its start and a
+/// hash of all of it.
+///
+/// Tests are requested and reported by name, so names that differ only past the
+/// cut must stay apart.
+String shortenTestName(String name, [int maxBytes = maxTestLength]) {
+  final bytes = utf8.encode(name);
+  if (bytes.length <= maxBytes) {
+    return name;
   }
-  return name;
+  // The same on the VM and the web: no step leaves the exact range of a double.
+  var hash = 0;
+  for (final byte in bytes) {
+    hash = (hash * 31 + byte) % 4294967291;
+  }
+  // Back to the start of the character the limit falls in.
+  var end = maxBytes - testNameHashLength;
+  while (bytes[end] & 0xC0 == 0x80) {
+    end--;
+  }
+  return '${utf8.decode(bytes.sublist(0, end))}-'
+      '${hash.toRadixString(16).padLeft(8, '0')}';
 }
 
 /// The name of the special internal test used to explore the test hierarchy.
@@ -81,7 +90,7 @@ String get currentTestFullName {
   final parentGroupName = invoker.liveTest.groups.last.name;
   final testName = invoker.liveTest.individualName;
 
-  return truncateTestName('$parentGroupName $testName');
+  return shortenTestName('$parentGroupName $testName');
 }
 
 /// Returns the individual name of the current test. Omits all ancestor groups.

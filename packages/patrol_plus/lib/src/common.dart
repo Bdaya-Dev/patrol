@@ -1,4 +1,5 @@
 // Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md.
+import 'dart:convert';
 import 'dart:developer';
 
 import 'package:boolean_selector/boolean_selector.dart';
@@ -281,6 +282,11 @@ void logDevelopRunEnd(PatrolLogWriter patrolLog) {
 ///
 /// The initial [parentGroup] is the implicit, unnamed top-level [Group] present
 /// in every test case.
+///
+/// The native side names a test by joining the names of its entries with a
+/// space, which must give [global_state.shortenTestName] of the test's full
+/// name. A group too long to start such a name gets no entry of its own: its
+/// tests and groups are listed in the entry above it.
 @internal
 DartGroupEntry createDartTestGroup(
   Group parentGroup, {
@@ -297,20 +303,33 @@ DartGroupEntry createDartTestGroup(
     skip: parentGroup.metadata.skip,
     tags: parentGroup.metadata.tags.toList(),
   );
+  _addEntries(
+    groupDTO,
+    parentGroup,
+    prefix: parentGroup.name,
+    level: level,
+    maxTestCaseLength: maxTestCaseLength,
+    tags: tags,
+    excludeTags: excludeTags,
+  );
+  return groupDTO;
+}
+
+/// Adds the entries of [parentGroup] to [groupDTO], whose full name is
+/// [prefix].
+void _addEntries(
+  DartGroupEntry groupDTO,
+  Group parentGroup, {
+  required String prefix,
+  required int level,
+  required int maxTestCaseLength,
+  required String? tags,
+  required String? excludeTags,
+}) {
+  String relative(String fullName) =>
+      prefix.isEmpty ? fullName : deduplicateGroupEntryName(prefix, fullName);
 
   for (final entry in parentGroup.entries) {
-    // Trim names of current groups
-
-    var name = entry.name;
-    if (parentGroup.name.isNotEmpty) {
-      // Assume that parentGroupName fits maxTestCaseLength
-      // Assume that after cropping, test names are different.
-
-      name = global_state.truncateTestName(name, maxTestCaseLength);
-
-      name = deduplicateGroupEntryName(parentGroup.name, name);
-    }
-
     switch (entry) {
       case Test _:
         if (entry.name == 'patrol_test_explorer') {
@@ -342,7 +361,9 @@ DartGroupEntry createDartTestGroup(
 
         groupDTO.entries.add(
           DartGroupEntry(
-            name: name,
+            name: relative(
+              global_state.shortenTestName(entry.name, maxTestCaseLength),
+            ),
             type: GroupEntryType.test,
             entries: [],
             skip: entry.metadata.skip,
@@ -351,20 +372,40 @@ DartGroupEntry createDartTestGroup(
         );
 
       case Group _:
-        groupDTO.entries.add(
-          createDartTestGroup(
+        // A shortened name below this group starts with the group's name and a
+        // space only if both fit before the hash.
+        final fits =
+            utf8.encode(entry.name).length <
+            maxTestCaseLength - global_state.testNameHashLength;
+        if (fits) {
+          groupDTO.entries.add(
+            createDartTestGroup(
+              entry,
+              name: relative(entry.name),
+              level: level + 1,
+              maxTestCaseLength: maxTestCaseLength,
+              tags: tags,
+              excludeTags: excludeTags,
+            ),
+          );
+        } else if (level > 0) {
+          _addEntries(
+            groupDTO,
             entry,
-            name: name,
+            prefix: prefix,
             level: level + 1,
             maxTestCaseLength: maxTestCaseLength,
             tags: tags,
             excludeTags: excludeTags,
-          ),
-        );
+          );
+        } else {
+          // A test needs a named entry above it, and this one is the file.
+          throw StateError(
+            'The path of this test file is too long: ${entry.name}',
+          );
+        }
     }
   }
-
-  return groupDTO;
 }
 
 /// Not allowed in a test name, which becomes a file name on the device.

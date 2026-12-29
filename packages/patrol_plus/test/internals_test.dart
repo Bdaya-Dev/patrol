@@ -2,12 +2,29 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol_plus/src/common.dart'
     show createDartTestGroup, deduplicateGroupEntryName, namesWithPathSeparator;
+import 'package:patrol_plus/src/global_state.dart' show shortenTestName;
 import 'package:patrol_plus/src/platform/contracts/contracts.dart';
 import 'package:test_api/backend.dart';
 import 'package:test_api/src/backend/invoker.dart' show LocalTest;
 
 void main() {
   group('createDartTestGroup()', () {
+    // The names the native side builds from the tree: group names joined with
+    // a space.
+    List<String> flatNames(DartGroupEntry group, [String parent = '']) => [
+      for (final entry in group.entries)
+        if (entry.type == GroupEntryType.test)
+          '$parent ${entry.name}'
+        else
+          ...flatNames(
+            entry,
+            parent.isEmpty ? entry.name : '$parent ${entry.name}',
+          ),
+    ];
+
+    Matcher cutName(String prefix) =>
+        matches(RegExp('^${RegExp.escape(prefix)}-[0-9a-f]{8}\$'));
+
     test('cuts a long non-ASCII name to 190 bytes, between characters', () {
       // 3 and 4 bytes a character in UTF-8.
       final names = ['\uAC00' * 100, '\u{1F600}' * 60];
@@ -15,11 +32,47 @@ void main() {
         Group('a_test', [for (final name in names) _localTest('a_test $name')]),
       ]);
 
-      final tests = createDartTestGroup(topLevelGroup).entries.single.entries;
+      final flat = flatNames(createDartTestGroup(topLevelGroup));
 
-      // 'a_test ' takes 7 of the 190 bytes.
-      expect(tests.map((test) => test.name), ['\uAC00' * 61, '\u{1F600}' * 45]);
+      // 'a_test ' takes 7 of the 190 bytes, and the hash 9.
+      expect(flat, [
+        cutName('a_test ${'\uAC00' * 58}'),
+        cutName('a_test ${'\u{1F600}' * 43}'),
+      ]);
     });
+
+    test('keeps names that differ only past the limit apart', () {
+      final long = 'a_test ${'\uAC00' * 65}';
+      final topLevelGroup = Group.root([
+        Group('a_test', [_localTest('$long one'), _localTest('$long two')]),
+      ]);
+
+      final flat = flatNames(createDartTestGroup(topLevelGroup));
+
+      expect(flat.toSet(), hasLength(2));
+    });
+
+    // 70 and 58 characters: over the limit in bytes, and just under it.
+    for (final length in [70, 58]) {
+      test('lists the tests of a group with $length non-ASCII characters', () {
+        final outer = 'a_test ${'\uAC00' * length}';
+        final full = ['$outer first', '$outer inner second', '$outer inner'];
+        final topLevelGroup = Group.root([
+          Group('a_test', [
+            Group(outer, [
+              _localTest(full[0]),
+              Group('$outer inner', [_localTest(full[1])]),
+              _localTest(full[2]),
+            ]),
+          ]),
+        ]);
+
+        final flat = flatNames(createDartTestGroup(topLevelGroup));
+
+        // The same names `currentTestFullName` gives, so requests match.
+        expect(flat, full.map(shortenTestName));
+      });
+    }
 
     test('fails if a test is defined at top-level', () {
       // given
@@ -175,14 +228,14 @@ void main() {
         LocalTest('patrol_test_explorer', Metadata.empty, () {}),
         Group('example_test', [
           _localTest('example_test alpha'), // 18 chars
-          _localTest('example_test zielony kocyk'), // 26 chars, 6 too many
+          _localTest('example_test zielony kocyk w kratke'), // 5 too many
         ]),
       ]);
 
       // when
       final dartTestGroup = createDartTestGroup(
         topLevelGroup,
-        maxTestCaseLength: 20,
+        maxTestCaseLength: 30,
       );
 
       // then
@@ -200,7 +253,15 @@ void main() {
                 type: GroupEntryType.group,
                 skip: false,
                 tags: const [],
-                entries: [_testEntry('alpha'), _testEntry('zielony')],
+                entries: [
+                  _testEntry('alpha'),
+                  _testEntry(
+                    shortenTestName(
+                      'example_test zielony kocyk w kratke',
+                      30,
+                    ).substring('example_test '.length),
+                  ),
+                ],
               ),
             ],
           ),
