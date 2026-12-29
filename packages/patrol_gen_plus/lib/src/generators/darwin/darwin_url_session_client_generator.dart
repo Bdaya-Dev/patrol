@@ -92,6 +92,8 @@ $endpoints
     let urlconfig = URLSessionConfiguration.default
     urlconfig.timeoutIntervalForRequest = timeout
     urlconfig.timeoutIntervalForResource = timeout
+    // The app is on this machine: a system proxy must not get these calls.
+    urlconfig.connectionProxyDictionary = [:]
 
     var request = URLRequest(url: url)
     request.httpMethod = "POST"

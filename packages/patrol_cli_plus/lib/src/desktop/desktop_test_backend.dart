@@ -181,6 +181,7 @@ class DesktopTestBackend {
             const LocalFileSystem(),
             resultsJsonPath,
             desktopTestResults(testNames, results),
+            source: 'app-service',
           );
         }
       } finally {

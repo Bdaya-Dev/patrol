@@ -708,6 +708,7 @@ allprojects { project ->
           _rootDirectory.fileSystem,
           resultsJsonPath,
           patrolLogReader.toResultsJson(),
+          source: 'device-log',
         );
       }
 
