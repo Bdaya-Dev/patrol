@@ -1,15 +1,17 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
-## Unreleased
+## 6.1.0
 
+- **FIX**(patrol_cli_plus): the values of your Dart defines (`--dart-define` and
+  `--dart-define-from-file`), which are often API keys or client secrets, are now shown as `***`
+  in everything Patrol prints, with and without `--verbose`, including Flutter, Xcode and Gradle
+  output and error messages. Localhost addresses stay visible, and a value shorter than 6
+  characters is hidden only next to its name.
 - **FIX**(patrol_cli_plus): the test summary on Android, iOS and web now counts and names,
   under `Incomplete`, the tests that started but never finished. On web they are no longer counted
   as skipped, and a run that left a test unfinished fails even when Playwright wrote no report.
 - **FIX**(patrol_cli_plus): on Android, iOS and web, `--verbose` doesn't show the app's own
   output, and nothing said so. `patrol_plus test` and `test-without-building` now point to
   `--show-flutter-logs`, and that flag's help says the two are independent.
-- **FIX**(patrol_cli_plus): on web, `--results-json` now takes each test's outcome from
-  Playwright, like the summary and the exit code. A test failed by `--web-error-detection` after
-  its Dart code passed is no longer `passed` there.
 - **FEAT**(patrol_cli_plus): add `--web-error-expect` to `patrol_plus test`. While
   `--web-error-detection` is on, one test can expect one response status from one endpoint, for
   example a 404 it causes on purpose. Every other browser error still fails the test.
@@ -17,17 +19,18 @@
   each test and whether it passed, failed or was skipped, plus the totals, as JSON (schema
   `patrol.test_results/1`), whether the run passed or not, so CI can read the outcome
   without parsing the printed summary. Supported on Android, iOS, web, Linux and Windows;
-  not on macOS yet. If the file can't be written, the command fails. On iOS it is read from
-  the `.xcresult` bundle; without it (before Xcode 16) it comes from the device log, which can
-  drop lines, and the file's `source` says which of the two it is. A relative path counts
-  from the project root, and an earlier run's file there is deleted first. With
-  `--record-video`, the video of a test that skips itself while running ends with it.
+  not on macOS yet. If the file can't be written, the command fails. The file's `source` field
+  says where the outcomes came from. `device-log` (Android, and iOS when the `.xcresult` bundle
+  can't be read, as before Xcode 16) and `patrol-log` (web without a Playwright report) come from
+  logs that can drop lines, so a test can be missing: compare `total` with the number of tests
+  you expect. A relative path counts from the project root, and an earlier run's file there is
+  deleted first. With `--record-video`, the video of a test that skips itself while running ends
+  with it.
 - **FIX**(patrol_cli_plus): a failed web run now prints why it failed. Playwright's message is
   printed for every failed test and for errors raised before any test ran, so a page-setup
   timeout or a failed test discovery no longer ends in a bare `Failed: 1` or `Total: 0`. When
   `flutter run` exits or times out before serving the app, the end of its output (usually the
-  compile error) is printed without `--verbose`, with the
-  values of Dart defines replaced by `***`.
+  compile error) is printed even without `--verbose`.
 - **FIX**(patrol_cli_plus): `--coverage` no longer logs a second, wrong "not registered" warning
   when waiting for or calling `ext.patrol.coverageReady` failed, or when the answer had no
   `mainIsolateId`.

@@ -1,9 +1,16 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
-## Unreleased
+## 6.1.0
 
 - **FEAT**(patrol_plus): the web error check can expect an error that one test causes on
   purpose (`--web-error-expect`): one response status from one endpoint. It does not allow that
-  status from another endpoint or in another test.
+  status from another endpoint or in another test. An entry that matched no response prints a
+  warning.
+- **FIX**(patrol_plus): on iOS 27.2 and newer, tapping a button in a permission dialog failed
+  with "Multiple matching elements found" and the dialog stayed open.
+- **FIX**(patrol_plus): the first test of a run could fail with "A SemanticsHandle was active"
+  when the platform turned semantics on while it ran.
+- **FIX**(patrol_plus): on iOS and macOS, every test failed with "app likely crashed" when the
+  Mac or iPhone had a system proxy set.
 - **FIX**(patrol_plus): a test that skipped itself while it ran, with `markTestSkipped()`, was
   reported as passed on every platform: package:test counts a skip as passing, and that is what
   Patrol reported. It is now reported as skipped: XCTSkip on iOS and macOS (the `.xcresult`
