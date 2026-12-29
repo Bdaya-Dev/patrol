@@ -1,6 +1,14 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FIX**(patrol_plus): the web coverage report (`coverage/lcov.info`) listed compiled scripts
+  such as `dart_sdk.js` and `*.dart.lib.js` instead of your Dart files. It now lists the `lib/`
+  files of your app and of the packages in your repository, with paths relative to the project
+  root; dependencies and the SDK are no longer in it. A `lib/` file that the browser never
+  loaded is listed with 0 hits, in every package of your repository. This also works in a pub
+  workspace and when the app is served over HTTPS with your own certificate.
+- **FIX**(patrol_plus): the web coverage report showed code that never ran as covered, because
+  collection started after the app had loaded. Expect lower numbers.
 - **FIX**(patrol_plus): a long test name in a non-Latin script could crash the Android Test
   Orchestrator and report `Total: 0`. The limit on a test's full name is now 190 bytes of UTF-8,
   not 190 characters. A longer name is cut and ends with a short hash, so that two long names stay

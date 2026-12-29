@@ -12,6 +12,7 @@ import {
 } from "./canvasKitSemantics"
 import { isExcludedCoverageEntry } from "./coverageEntryFilter"
 import { writeCoverageSummary } from "./coverageSummary"
+import { createDartCoverage } from "./dartCoverage"
 import { assertNoUnexpectedViolations, loadExpectedErrors, attachErrorGate, parseAllowList } from "./errorGate"
 import { filterByTags, parseTagList } from "./filterByTags"
 import { initialise, watchScripts } from "./initialise"
@@ -19,7 +20,7 @@ import { logger } from "./logger"
 import { PageManager } from "./pageManager"
 import { exposePatrolPlatformHandler } from "./patrolPlatformHandler"
 import { DEFAULT_REDACT_COLOR, installSensitiveRedaction, parseRedactSelectors } from "./sensitiveRedaction"
-import { resolveSourceMaps } from "./sourceMapResolver"
+import { resolveSourceMaps, sourceMapFetcher } from "./sourceMapResolver"
 import { PatrolTestEntry } from "./types"
 import { appendZeroFillLcov } from "./zeroFillLcov"
 
@@ -98,6 +99,8 @@ const tests: PatrolTestEntry[] = shard
 const debuggerPort = process.env.PATROL_DEBUGGER_PORT
 const collectCoverage = !!process.env.PATROL_WEB_COVERAGE
 const coverageDir = process.env.PATROL_WEB_COVERAGE_DIR || "coverage"
+const projectRoot = path.resolve(coverageDir, "..")
+const dartCoverage = collectCoverage ? createDartCoverage(projectRoot) : null
 // "context" = fresh BrowserContext per test (strongest isolation, default)
 // "page" = same context, new page per test (shared cookies/storage)
 const isolationMode = process.env.PATROL_WEB_ISOLATION || "context"
@@ -153,6 +156,13 @@ type CoverageReporter = { add: (entries: any[]) => Promise<void>; generate: () =
 // pub-cache filesystem paths, bundle-relative first-party paths — so every
 // dart2js source lost sourcesContent and got zero real hit attribution; see
 // that file's doc comment and invora-flutter#86 R5 for the full writeup).
+
+async function addCoverage(page: Page, reporter: CoverageReporter) {
+  const entries = await page.coverage.stopJSCoverage()
+  await resolveSourceMaps(entries, projectRoot, sourceMapFetcher(page.request, process.env.BASE_URL!))
+  const dartEntries = dartCoverage!.dartEntries(entries)
+  if (dartEntries.length > 0) await reporter.add(dartEntries)
+}
 
 // Upstream's platform-handler binding (the PageManager-based multi-page
 // support: openNewPage / switchToPage / waitForPopup / …) is registered on the
@@ -360,6 +370,8 @@ export const patrolTest = base.extend<
         outputDir: coverageDir,
         reports: ["v8", "lcovonly"],
         name: "patrol_lcov",
+        baseDir: dartCoverage!.baseDir,
+        sourceFilter: dartCoverage!.sourceFilter,
         entryFilter: (entry: { url: string }) => {
           if (isExcludedCoverageEntry(entry.url)) return false
           if (customFilter) return new RegExp(customFilter).test(entry.url)
@@ -367,6 +379,11 @@ export const patrolTest = base.extend<
         },
       })
       await use(reporter)
+      if (!dartCoverage!.hasSources()) {
+        // A report of zeros would look like a measured one.
+        logger.warn("Coverage: this worker found no Dart source of the project in any script; it writes no report")
+        return
+      }
       await reporter.generate()
       logger.info("Generated LCOV coverage report in %s", coverageDir)
 
@@ -381,10 +398,11 @@ export const patrolTest = base.extend<
       // denominator — covers the FULL app's package_config.json even on a
       // change-scoped (tag-filtered) run that only executed a subset of flows.
       // Do not thread includeTags/excludeTags into this filter.
-      const projectRoot = coverageDir ? path.dirname(coverageDir) : process.cwd()
       const lcovFile = path.join(coverageDir, "lcov.info")
+      dartCoverage!.absolutizeLcov(lcovFile)
       const zeroFillFilter = customFilter ? new RegExp(customFilter) : null
       appendZeroFillLcov(projectRoot, lcovFile, zeroFillFilter)
+      dartCoverage!.relativizeLcov(lcovFile)
 
       // F-E: emit a machine-readable per-run summary (covered/total lines per
       // source) from the final, whole-app zero-filled lcov.info, alongside it.
@@ -461,9 +479,7 @@ export const patrolTest = base.extend<
       if (coverageReporter) await page.coverage.startJSCoverage()
       await use(page)
       if (coverageReporter) {
-        const entries = await page.coverage.stopJSCoverage()
-        await resolveSourceMaps(entries, coverageDir ? path.dirname(coverageDir) : null)
-        await coverageReporter.add(entries)
+        await addCoverage(page, coverageReporter)
       }
 
       // Attached Chrome: only close pages this test opened (the ones the
@@ -480,14 +496,15 @@ export const patrolTest = base.extend<
       page = await sharedContext.newPage()
     }
 
-    const { errorGate, pageManager } = await setupPage(page, canvasKitSemanticsCache, testInfo)
+    // Before the app loads: V8 lists only the functions that ran for a script
+    // compiled earlier, and the report would show all the others as covered.
+    // Kept across navigations, so that leaving the page loses nothing.
+    if (coverageReporter) await page.coverage.startJSCoverage({ resetOnNavigation: false })
 
-    if (coverageReporter) await page.coverage.startJSCoverage()
+    const { errorGate, pageManager } = await setupPage(page, canvasKitSemanticsCache, testInfo)
     await use(page)
     if (coverageReporter) {
-      const entries = await page.coverage.stopJSCoverage()
-      await resolveSourceMaps(entries, coverageDir ? path.dirname(coverageDir) : null)
-      await coverageReporter.add(entries)
+      await addCoverage(page, coverageReporter)
     }
 
     // Teardown: close all secondary pages (not the initial one)

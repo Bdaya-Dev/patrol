@@ -1,5 +1,8 @@
+import type { APIRequestContext } from "@playwright/test"
 import * as fs from "fs"
 import * as path from "path"
+import { fileURLToPath } from "url"
+import { logger } from "./logger.ts"
 
 /**
  * dart2js / DDC source-map resolution (issue #28,
@@ -222,59 +225,89 @@ function readIfExists(filePath: string): string | null {
   return null
 }
 
+export interface DartPackage {
+  /** Absolute path of the package's `lib/` directory. */
+  libDir: string
+  /** Part of the project's own repository, not of the pub cache or the Flutter SDK. */
+  local: boolean
+}
+
 /**
- * Builds a `package:<name>/<path>` -> absolute lib dir map from
- * `.dart_tool/package_config.json` under [projectRoot], if present. Used
- * only for the DDC-mode `package:` scheme; the other three schemes resolve
- * directly against [projectRoot]/the filesystem and don't need it.
+ * The closest `.dart_tool/package_config.json` at or above [projectRoot]. In a
+ * pub workspace only the workspace root has one.
  */
-function loadPackageRoots(projectRoot: string): Record<string, string> {
-  const configPath = path.join(projectRoot, ".dart_tool", "package_config.json")
-  const packages: Record<string, string> = {}
-  if (!fs.existsSync(configPath)) {
-    return packages
+export function findPackageConfig(projectRoot: string): string | null {
+  let dir = path.resolve(projectRoot)
+  for (;;) {
+    const configPath = path.join(dir, ".dart_tool", "package_config.json")
+    if (fs.existsSync(configPath)) return configPath
+    const parent = path.dirname(dir)
+    if (parent === dir) return null
+    dir = parent
   }
+}
+
+/** True when [child] is [parent] or lies below it. */
+export function isInside(child: string, parent: string): boolean {
+  const relative = path.relative(parent, child)
+  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
+}
+
+/** The packages of `package_config.json`, by name. Empty without the file. */
+export function loadPackages(projectRoot: string): Map<string, DartPackage> {
+  const packages = new Map<string, DartPackage>()
+  const configPath = findPackageConfig(projectRoot)
+  if (!configPath) return packages
   const config = JSON.parse(fs.readFileSync(configPath, "utf8"))
+  const absolute = (uri: string) =>
+    uri.startsWith("file:") ? fileURLToPath(uri) : path.resolve(path.dirname(configPath), uri)
+  const external = [config.pubCache, config.flutterRoot].filter(Boolean).map(absolute)
   for (const pkg of config.packages ?? []) {
-    const rootUri = (pkg.rootUri as string).replace(/\/$/, "")
-    const absRoot = path.resolve(path.dirname(configPath), rootUri)
-    packages[pkg.name] = path.join(absRoot, pkg.packageUri ?? "lib/")
+    const root = absolute(pkg.rootUri)
+    packages.set(pkg.name, {
+      libDir: path.join(root, pkg.packageUri ?? "lib/"),
+      local: !external.some(dir => isInside(root, dir)),
+    })
   }
   return packages
 }
 
+/** The file a `flutter run` URL such as `/packages/<name>/src/a.dart` is served from. */
+function servedPackageFile(uri: string, mapUrl: string, packages: Map<string, DartPackage>): string | null {
+  let pathname: string
+  try {
+    pathname = decodeURIComponent(new URL(uri, mapUrl).pathname)
+  } catch {
+    return null
+  }
+  const match = pathname.match(/\/packages\/([^/]+)\/(.+)$/)
+  const pkg = match && packages.get(match[1])
+  return pkg ? path.join(pkg.libDir, match[2]) : null
+}
+
 /**
- * Builds a source-map `sources` entry resolver for a Dart web build rooted
- * at [projectRoot]. Recognizes, in order:
+ * Maps a source-map `sources` entry to the file it names, for a Dart web build
+ * rooted at [projectRoot]. Recognizes, in order:
  *
- *   1. `package:<name>/<path>` (DDC) — via `.dart_tool/package_config.json`.
+ *   1. `package:<name>/<path>` — via `package_config.json`.
  *   2. `org-dartlang-sdk:` (dart2js) — excluded, always `null`.
  *   3. Absolute filesystem paths, POSIX or Windows `/X:/...` (dart2js
  *      pub-cache dependency sources on a DIFFERENT drive/root than the
  *      bundle).
- *   4. Everything else, treated as bundle-relative — dart2js first-party
- *      `lib/**`/entrypoint sources, AND pub-cache dependency sources on
- *      the SAME drive/root as the bundle (see
- *      [resolveBundleRelativeSourceCandidates]'s doc comment).
- *
- * Returns a function from source-map `sources` URI (plus the coverage
- * entry's `entryUrl`/`mapUrl`, used only by branch 4 above) to file text,
- * or `null` when the source can't be resolved to a real file (excluded
- * scheme, unknown package, or the file doesn't exist on disk under any
- * candidate).
+ *   4. A path relative to the map's URL that lands under
+ *      `/packages/<name>/` — what DDC under `flutter run` emits
+ *      (`sources: ["a.dart"]` in `/packages/<name>/a.dart.lib.js.map`).
+ *   5. Everything else, treated as bundle-relative (see
+ *      [resolveBundleRelativeSourceCandidates]).
  */
-export function buildPackageResolver(projectRoot: string) {
-  const packages = loadPackageRoots(projectRoot)
+export function buildSourceLocator(projectRoot: string, packages = loadPackages(projectRoot)) {
+  const existing = (filePath: string): string | null => (fs.existsSync(filePath) ? filePath : null)
 
   return (uri: string, entryUrl = "", mapUrl = ""): string | null => {
     const packageMatch = uri.match(/^package:([^/]+)\/(.+)$/)
     if (packageMatch) {
-      const [, pkgName, relPath] = packageMatch
-      const pkgLibDir = packages[pkgName]
-      if (!pkgLibDir) {
-        return null
-      }
-      return readIfExists(path.join(pkgLibDir, relPath))
+      const pkg = packages.get(packageMatch[1])
+      return pkg ? existing(path.join(pkg.libDir, packageMatch[2])) : null
     }
 
     if (isSdkSource(uri)) {
@@ -283,40 +316,90 @@ export function buildPackageResolver(projectRoot: string) {
 
     const absolutePath = normalizeAbsoluteSourcePath(uri)
     if (absolutePath) {
-      return readIfExists(absolutePath)
+      return existing(absolutePath)
     }
 
-    for (const candidate of resolveBundleRelativeSourceCandidates(uri, projectRoot, entryUrl, mapUrl)) {
-      const content = readIfExists(candidate)
-      if (content !== null) {
-        return content
+    const served = servedPackageFile(uri, mapUrl || entryUrl, packages)
+    const candidates = resolveBundleRelativeSourceCandidates(uri, projectRoot, entryUrl, mapUrl)
+    for (const candidate of served ? [served, ...candidates] : candidates) {
+      if (existing(candidate) !== null) {
+        return candidate
       }
     }
     return null
   }
 }
 
+/** [buildSourceLocator], returning the file's text. */
+export function buildPackageResolver(projectRoot: string) {
+  const locate = buildSourceLocator(projectRoot)
+  return (uri: string, entryUrl = "", mapUrl = ""): string | null => {
+    const file = locate(uri, entryUrl, mapUrl)
+    return file === null ? null : readIfExists(file)
+  }
+}
+
+/** Reads a source map; throws when it cannot. */
+export type FetchSourceMap = (url: string) => Promise<string>
+
+const fetchSourceMap: FetchSourceMap = async url => {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.text()
+}
+
+/**
+ * Reads source maps the way the browser was allowed to load the app. Only the
+ * app's own origin may have a certificate that does not verify (`flutter run
+ * --web-tls-cert-path` with `--ignore-certificate-errors`); it is not followed
+ * elsewhere by a redirect.
+ */
+export function sourceMapFetcher(request: APIRequestContext, appUrl: string): FetchSourceMap {
+  const appOrigin = new URL(appUrl).origin
+  return async url => {
+    // Inline maps: nothing to request.
+    if (url.startsWith("data:")) return fetchSourceMap(url)
+    const own = new URL(url).origin === appOrigin
+    const response = await request.get(url, own ? { ignoreHTTPSErrors: true, maxRedirects: 0 } : {})
+    if (!response.ok()) throw new Error(`HTTP ${response.status()}`)
+    return response.text()
+  }
+}
+
+/**
+ * Attaches to each entry its source map, the content of the Dart sources it
+ * names, and in `resolvedSources` the file behind each of them.
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function resolveSourceMaps(entries: any[], projectRoot: string | null) {
-  const resolve = projectRoot ? buildPackageResolver(projectRoot) : null
+export async function resolveSourceMaps(entries: any[], projectRoot: string | null, fetchMap = fetchSourceMap) {
+  const locate = projectRoot ? buildSourceLocator(projectRoot) : null
+  let failures = 0
+  let firstFailure = ""
   for (const entry of entries) {
     if (entry.source && !entry.sourceMap) {
-      const match = entry.source.match(/\/\/[#@]\s*sourceMappingURL=(\S+)/)
-      if (match) {
-        const mapUrl = new URL(match[1], entry.url).toString()
+      // The last one: a script may quote the comment earlier on, and may go on
+      // after it (`//# sourceURL=`).
+      const reference = [...entry.source.matchAll(/\/\/[#@][ \t]*sourceMappingURL=([^\s'"]+)/g)].pop()?.[1]
+      if (reference) {
         try {
-          const res = await fetch(mapUrl)
-          if (res.ok) {
-            const data = await res.json()
-            if (data.sources && !data.sourcesContent) {
-              data.sourcesContent = data.sources.map((s: string) => (resolve ? resolve(s, entry.url, mapUrl) : null) ?? "")
-            }
-            entry.sourceMap = data
+          const mapUrl = new URL(reference, entry.url).toString()
+          const data = JSON.parse(await fetchMap(mapUrl))
+          if (data.sources) {
+            const root = data.sourceRoot ? data.sourceRoot.replace(/\/?$/, "/") : ""
+            entry.resolvedSources = data.sources.map((s: string) =>
+              locate ? locate(root + s, entry.url, mapUrl) : null,
+            )
+            data.sourcesContent ??= entry.resolvedSources.map((f: string | null) => (f && readIfExists(f)) || "")
           }
-        } catch {
-          // Source map fetch failed — coverage will use JS paths
+          entry.sourceMap = data
+        } catch (err) {
+          failures++
+          firstFailure ||= `${entry.url}: ${err}`
         }
       }
     }
+  }
+  if (failures > 0) {
+    logger.warn(`Coverage: could not read ${failures} source map(s), first: ${firstFailure}`)
   }
 }

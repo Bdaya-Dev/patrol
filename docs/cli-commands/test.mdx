@@ -141,6 +141,11 @@ excludes all files ending with `.g.dart`.
 
 Web coverage is collected differently from other platforms, so a couple of things differ:
 
+- The report is saved to `coverage/lcov.info`.
+- It lists the `lib/` files of your app and of the packages in your repository (path and
+  workspace packages), relative to the project root. Dependencies and the SDK are left out.
+- A `lib/` file that the browser never loaded is listed with 0 hits. That is true for every
+  package in your repository, also for ones that cannot run on the web.
 - Lines are reported as covered or uncovered only, without the per-line hit counts available on other platforms.
 - The covered-line set may differ slightly from the same code measured on mobile.
 

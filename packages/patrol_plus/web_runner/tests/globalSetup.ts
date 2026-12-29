@@ -1,5 +1,7 @@
 // Added by Bdaya-Dev — not present in the original LeanCode Patrol source. See NOTICE.md.
 import type { FullConfig } from "@playwright/test"
+import * as fs from "fs"
+import * as path from "path"
 import setup from "./setup"
 import { enableStoragePartitioning } from "./storagePartitioning"
 
@@ -49,6 +51,11 @@ import { enableStoragePartitioning } from "./storagePartitioning"
  * in smoke mode is free.
  */
 async function globalSetup(config: FullConfig): Promise<void> {
+  // A report of an earlier run must not stand in for one this run cannot write.
+  // Here, not in a worker: a later worker would delete what this run wrote.
+  if (process.env.PATROL_WEB_COVERAGE) {
+    fs.rmSync(path.join(process.env.PATROL_WEB_COVERAGE_DIR || "coverage", "lcov.info"), { force: true })
+  }
   // Before anything launches a browser, in smoke mode too.
   await enableStoragePartitioning(config)
   if (process.env.PATROL_WEB_SMOKE_MODE === "true") {
