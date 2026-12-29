@@ -9,6 +9,10 @@
   workspace and when the app is served over HTTPS with your own certificate.
 - **FIX**(patrol_plus): the web coverage report showed code that never ran as covered, because
   collection started after the app had loaded. Expect lower numbers.
+- **FIX**(patrol_plus): a long test name in a non-Latin script could crash the Android Test
+  Orchestrator and report `Total: 0`. The limit on a test's full name is now 190 bytes of UTF-8,
+  not 190 characters. A longer name is cut and ends with a short hash, so that two long names stay
+  different. Names within the limit are unchanged.
 
 ## 6.1.0
 

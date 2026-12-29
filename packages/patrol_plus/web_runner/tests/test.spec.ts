@@ -381,8 +381,7 @@ export const patrolTest = base.extend<
       await use(reporter)
       if (!dartCoverage!.hasSources()) {
         // A report of zeros would look like a measured one.
-        fs.rmSync(path.join(coverageDir, "lcov.info"), { force: true })
-        logger.warn("Coverage: no Dart source of the project was found in any script; no lcov.info written")
+        logger.warn("Coverage: this worker found no Dart source of the project in any script; it writes no report")
         return
       }
       await reporter.generate()

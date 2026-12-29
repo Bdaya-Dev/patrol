@@ -2,6 +2,8 @@
 // TODO: manage immutable classes
 // ignore_for_file: must_be_immutable
 
+import 'dart:convert';
+
 import 'package:equatable/equatable.dart';
 import 'package:file/file.dart';
 import 'package:yaml/yaml.dart';
@@ -106,9 +108,16 @@ class PubspecReader {
   final Directory _projectRoot;
   final FileSystem _fs;
 
-  /// Gets the patrol package version from pubspec.lock
-  /// This reads the actual resolved version that's being used in the project.
-  String? getPatrolVersion() {
+  /// Gets the resolved version of `patrol_plus` used in the project.
+  ///
+  /// Reads the project's pubspec.lock. A member of a pub workspace has none of
+  /// its own, and the workspace's lockfile doesn't list the members, so the
+  /// version then comes from the pubspec.yaml of the `patrol_plus` package that
+  /// the package configuration points to.
+  String? getPatrolVersion() =>
+      _versionFromLockfile() ?? _versionFromPackageConfig();
+
+  String? _versionFromLockfile() {
     final filePath = _fs.path.join(_projectRoot.path, 'pubspec.lock');
     final file = _fs.file(filePath);
 
@@ -145,6 +154,50 @@ class PubspecReader {
       return version.toString();
     } catch (err) {
       // Handle YAML parsing errors
+      return null;
+    }
+  }
+
+  String? _versionFromPackageConfig() {
+    // A workspace keeps its package configuration in its root, above the member.
+    var directory = _projectRoot.absolute;
+    while (true) {
+      final packageConfig = directory
+          .childDirectory('.dart_tool')
+          .childFile('package_config.json');
+      if (packageConfig.existsSync()) {
+        return _versionListedIn(packageConfig);
+      }
+      final parent = directory.parent;
+      if (parent.path == directory.path) {
+        return null;
+      }
+      directory = parent;
+    }
+  }
+
+  String? _versionListedIn(File packageConfig) {
+    try {
+      final json = jsonDecode(packageConfig.readAsStringSync()) as Map;
+      final patrol = (json['packages'] as List)
+          .cast<Map<String, dynamic>>()
+          .where((package) => package['name'] == 'patrol_plus')
+          .firstOrNull;
+      if (patrol == null) {
+        return null;
+      }
+      // `rootUri` is relative to the package configuration file.
+      final rootUri = patrol['rootUri'] as String;
+      final root = _fs.path.fromUri(
+        _fs.path
+            .toUri(packageConfig.path)
+            .resolve(rootUri.endsWith('/') ? rootUri : '$rootUri/'),
+      );
+      final pubspec = _fs.directory(root).childFile('pubspec.yaml');
+      final yaml = loadYaml(pubspec.readAsStringSync()) as Map?;
+      return yaml?['version']?.toString();
+    } catch (err) {
+      // An unreadable or malformed file.
       return null;
     }
   }
