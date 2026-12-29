@@ -1,5 +1,9 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
-## Unreleased
+## 6.1.1
+
+ - **FIX**(patrol_cli_plus): exit with 143 after SIGTERM. ([3d68b4f7](https://github.com/Bdaya-Dev/patrol/commit/3d68b4f7492ad5f2e1aeef8aceb4c26ed6683447))
+ - **FIX**(patrol_cli_plus): read the patrol_plus version of a pub workspace member. ([cc5a93da](https://github.com/Bdaya-Dev/patrol/commit/cc5a93daac1d6657383367bb702036fcd61fe73b))
+ - **FIX**(patrol_cli_plus): stop flutter run when Patrol gets SIGTERM. ([c3b17bbe](https://github.com/Bdaya-Dev/patrol/commit/c3b17bbe2fe916abdb581c5ce2b3069c5da15aaa))
 
 - **FIX**(patrol_cli_plus): in a pub workspace member, Patrol did not find the `patrol_plus`
   version, so the compatibility check and the update check skipped it.
