@@ -3,6 +3,55 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-28
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`patrol_cli_plus` - `v6.1.0`](#patrol_cli_plus---v610)
+ - [`patrol_log_plus` - `v5.2.0`](#patrol_log_plus---v520)
+ - [`patrol_plus` - `v6.1.0`](#patrol_plus---v610)
+ - [`patrol_finders_plus` - `v5.2.1`](#patrol_finders_plus---v521)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `patrol_finders_plus` - `v5.2.1`
+
+---
+
+#### `patrol_cli_plus` - `v6.1.0`
+
+ - Dart define values are shown as `***` in everything Patrol prints.
+ - New `--results-json`, `--web-error-expect` and `--web-storage-partitioning` options.
+ - The test summary names tests that never finished, and counts iOS tests from the `.xcresult` bundle.
+ - A failed web run prints why it failed.
+ - Fixes a wrong second `--coverage` warning, and a `FormatException` from an analytics call that was not needed.
+
+#### `patrol_log_plus` - `v5.2.0`
+
+ - The summary lists tests that started but never finished under `Incomplete`.
+ - A test that skips itself while it runs is counted once, as skipped.
+ - New `PatrolLogReader.toResultsJson()` and `buildTestResultsJson`.
+
+#### `patrol_plus` - `v6.1.0`
+
+ - A test that calls `markTestSkipped()` is reported as skipped, not passed.
+ - The web runner supports `--web-error-expect` and `--web-storage-partitioning`.
+ - Fixes permission dialog taps on iOS 27.2 and newer.
+ - Fixes "A SemanticsHandle was active" in the first test of a run.
+ - Fixes iOS and macOS tests failing when a system proxy is set.
+ - A web page whose scripts stop loading is loaded again instead of using up the test's time.
+
+
 ## 2026-12-25
 
 ### Changes
