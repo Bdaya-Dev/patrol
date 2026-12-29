@@ -34,6 +34,89 @@ void _test(Platform platform) {
       reader = PubspecReader(projectRoot: fs.currentDirectory);
     });
 
+    group('getPatrolVersion() in a pub workspace', () {
+      late PubspecReader memberReader;
+
+      setUp(() {
+        final member = fs.directory(fs.path.join('workspace', 'apps', 'app'))
+          ..createSync(recursive: true);
+        memberReader = PubspecReader(projectRoot: member);
+      });
+
+      void writePackageConfig(String contents) {
+        fs.file(fs.path.join('workspace', '.dart_tool', 'package_config.json'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync(contents);
+      }
+
+      void writePatrolAt(String rootUri) {
+        writePackageConfig('''
+{"configVersion": 2, "packages": [
+  {"name": "patrol_plus", "rootUri": "$rootUri", "packageUri": "lib/"}
+]}
+''');
+      }
+
+      void writeFile(List<String> path, String contents) {
+        fs.file(fs.path.joinAll(path))
+          ..createSync(recursive: true)
+          ..writeAsStringSync(contents);
+      }
+
+      test('reads the version of a patrol_plus package in the workspace', () {
+        writePatrolAt('../packages/patrol_plus');
+        writeFile([
+          'workspace',
+          'packages',
+          'patrol_plus',
+          'pubspec.yaml',
+        ], 'name: patrol_plus\nversion: 6.1.0\n');
+
+        expect(memberReader.getPatrolVersion(), '6.1.0');
+      });
+
+      test('reads the version of a hosted patrol_plus package', () {
+        final hosted = fs.directory(fs.path.join('cache', 'patrol_plus-6.0.0'))
+          ..createSync(recursive: true);
+        writePatrolAt('${fs.path.toUri(hosted.absolute.path)}');
+        hosted
+            .childFile('pubspec.yaml')
+            .writeAsStringSync('name: patrol_plus\nversion: 6.0.0\n');
+
+        expect(memberReader.getPatrolVersion(), '6.0.0');
+      });
+
+      test('prefers the pubspec.lock of the project', () {
+        writePatrolAt('../packages/patrol_plus');
+        writeFile([
+          'workspace',
+          'packages',
+          'patrol_plus',
+          'pubspec.yaml',
+        ], 'version: 6.1.0\n');
+        writeFile([
+          'workspace',
+          'apps',
+          'app',
+          'pubspec.lock',
+        ], 'packages:\n  patrol_plus:\n    version: "6.0.0"\n');
+
+        expect(memberReader.getPatrolVersion(), '6.0.0');
+      });
+
+      test('returns null when the workspace does not use patrol_plus', () {
+        writePackageConfig('{"configVersion": 2, "packages": []}');
+
+        expect(memberReader.getPatrolVersion(), isNull);
+      });
+
+      test('returns null when the package configuration is invalid', () {
+        writePackageConfig('not json');
+
+        expect(memberReader.getPatrolVersion(), isNull);
+      });
+    });
+
     group('read()', () {
       test('returns empty config when `patrol` block does not exist', () {
         fs.file('pubspec.yaml').writeAsStringSync(_pubspecBase);

@@ -2,6 +2,7 @@
 // This file wraps the Invoker API, which is internal to package:test.
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:patrol_plus/src/common.dart';
 
@@ -29,10 +30,40 @@ import 'package:test_api/src/backend/message.dart' show MessageType;
 // ignore: implementation_imports
 import 'package:test_api/src/backend/state.dart' show Result;
 
-/// Maximum test case length for ATO, after transformations.
+/// Maximum test case length for ATO, after transformations, in bytes of UTF-8.
+///
+/// The Android Test Orchestrator names a file after the test, and Android
+/// limits a file name to 255 bytes.
 ///
 /// See https://github.com/leancodepl/patrol/issues/1725
 const maxTestLength = 190;
+
+/// The bytes [shortenTestName] ends a shortened name with: `-` and a hash.
+const testNameHashLength = 9;
+
+/// [name], or if it is longer than [maxBytes] bytes of UTF-8, its start and a
+/// hash of all of it.
+///
+/// Tests are requested and reported by name, so names that differ only past the
+/// cut must stay apart.
+String shortenTestName(String name, [int maxBytes = maxTestLength]) {
+  final bytes = utf8.encode(name);
+  if (bytes.length <= maxBytes) {
+    return name;
+  }
+  // The same on the VM and the web: no step leaves the exact range of a double.
+  var hash = 0;
+  for (final byte in bytes) {
+    hash = (hash * 31 + byte) % 4294967291;
+  }
+  // Back to the start of the character the limit falls in.
+  var end = maxBytes - testNameHashLength;
+  while (bytes[end] & 0xC0 == 0x80) {
+    end--;
+  }
+  return '${utf8.decode(bytes.sublist(0, end))}-'
+      '${hash.toRadixString(16).padLeft(8, '0')}';
+}
 
 /// The name of the special internal test used to explore the test hierarchy.
 /// This is a hack around https://github.com/dart-lang/test/issues/1998.
@@ -59,11 +90,7 @@ String get currentTestFullName {
   final parentGroupName = invoker.liveTest.groups.last.name;
   final testName = invoker.liveTest.individualName;
 
-  var nameCandidate = '$parentGroupName $testName';
-  if (nameCandidate.length > 190) {
-    nameCandidate = nameCandidate.substring(0, 190);
-  }
-  return nameCandidate;
+  return shortenTestName('$parentGroupName $testName');
 }
 
 /// Returns the individual name of the current test. Omits all ancestor groups.
