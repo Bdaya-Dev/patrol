@@ -58,7 +58,10 @@ Future<int> patrolCommandRunner(List<String> args) async {
   final analyticsEnv = p.Platform.environment[_patrolAnalyticsEnvName];
   final analyticsEnabled = bool.tryParse(analyticsEnv ?? '');
 
+  final termination = Termination();
+
   final runner = PatrolCommandRunner(
+    termination: termination,
     pubUpdater: pubUpdater,
     platform: platform,
     fs: fs,
@@ -87,6 +90,7 @@ Future<int> patrolCommandRunner(List<String> args) async {
     }),
     log: logger.detail,
     exit: io.exit,
+    termination: termination,
   );
 
   final exitCode = await runner.run(args) ?? 0;
@@ -95,7 +99,7 @@ Future<int> patrolCommandRunner(List<String> args) async {
     await runner.dispose();
   }
 
-  return exitCode;
+  return termination.exitCodeFor(exitCode);
 }
 
 const _patrolAnalyticsEnvName = 'PATROL_ANALYTICS_ENABLED';
@@ -109,6 +113,7 @@ class PatrolCommandRunner extends CompletionCommandRunner<int> {
     required Analytics analytics,
     required Logger logger,
     required bool isCI,
+    Termination? termination,
   }) : _platform = platform,
        _pubUpdater = pubUpdater,
        _fs = fs,
@@ -214,6 +219,9 @@ class PatrolCommandRunner extends CompletionCommandRunner<int> {
           platform: _platform,
           parentDisposeScope: _disposeScope,
           logger: _logger,
+          // The app ending on request must not report a terminated run as
+          // passed.
+          onExit: () async => io.exit(termination?.exitCodeFor(0) ?? 0),
         ),
         androidTestBackend: androidTestBackend,
         iosTestBackend: iosTestBackend,

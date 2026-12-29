@@ -11,12 +11,14 @@ void main() {
     late StreamController<ProcessSignal> sigterm;
     late int disposals;
     late Completer<int> exited;
+    late Termination termination;
 
     void listen({Future<void> Function()? dispose}) {
       final subscriptions = disposeOnSignals(
         dispose: dispose ?? () async => disposals++,
         log: (_) {},
         exit: exited.complete,
+        termination: termination,
         sigint: sigint.stream,
         sigterm: sigterm.stream,
         grace: const Duration(milliseconds: 10),
@@ -33,6 +35,7 @@ void main() {
       sigterm = StreamController<ProcessSignal>();
       disposals = 0;
       exited = Completer<int>();
+      termination = Termination();
     });
 
     test('disposes on SIGINT and leaves the run to end by itself', () async {
@@ -43,6 +46,7 @@ void main() {
 
       expect(disposals, 1);
       expect(exited.isCompleted, isFalse);
+      expect(termination.exitCodeFor(0), 0);
     });
 
     test('disposes on SIGTERM, then exits if the run has not ended', () async {
@@ -51,6 +55,7 @@ void main() {
       sigterm.add(ProcessSignal.sigterm);
 
       expect(await exited.future, 143);
+      expect(termination.exitCodeFor(0), 143);
       expect(disposals, 1);
     });
 
@@ -90,7 +95,8 @@ void main() {
       addTearDown(() => Process.killPid(child, ProcessSignal.sigkill));
 
       Process.killPid(script);
-      await run.exitCode;
+      // The stand-in's child is killed and it ends by itself, as if it passed.
+      expect(await run.exitCode, 143);
 
       // The child is a zombie for a moment before it is reaped.
       var alive = true;

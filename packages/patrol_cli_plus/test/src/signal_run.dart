@@ -9,7 +9,13 @@ import 'package:patrol_cli_plus/src/runner/signals.dart';
 
 Future<void> main() async {
   final scope = DisposeScope();
-  disposeOnSignals(dispose: scope.dispose, log: (_) {}, exit: exit);
+  final termination = Termination();
+  disposeOnSignals(
+    dispose: scope.dispose,
+    log: (_) {},
+    exit: exit,
+    termination: termination,
+  );
 
   // Ends by itself should everything else fail.
   final child = await Process.start('sleep', ['60']);
@@ -17,5 +23,5 @@ Future<void> main() async {
   stdout.writeln('pids $pid ${child.pid}');
 
   await child.exitCode;
-  exit(0);
+  exit(termination.exitCodeFor(0));
 }
