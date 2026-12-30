@@ -189,13 +189,31 @@ export function assertNoViolations(violations: ErrorViolation[]): void {
  *   test     - a tag of the test, or a part of its title. A value starting
  *              with "@" only matches a whole tag.
  *   endpoint - the end of the URL path, in whole segments ("download",
- *              "/fn/download"), or a full URL without its query. The query
- *              string of a response never counts.
+ *              "/fn/download"), or a full URL without its query. "*" stands
+ *              for any part of one segment ("files/*"). The endpoint never
+ *              looks at the query string.
+ *   query    - optional: parameters the response URL must carry. Each named
+ *              parameter has to appear once, and its whole decoded value has
+ *              to match ("*" stands for any text). Other parameters are free.
  */
 export type ExpectedWebError = {
   test: string
   endpoint: string
   status: number
+  query?: Record<string, string>
+}
+
+const EXPECTED_ERROR_KEYS = ["test", "endpoint", "status", "query"]
+
+/** True when [pattern] still names something once its wildcards are gone. */
+function isSpecific(pattern: unknown): pattern is string {
+  return typeof pattern === "string" && pattern.replaceAll("*", "") !== ""
+}
+
+function isQueryRule(query: unknown): query is Record<string, string> {
+  if (typeof query !== "object" || query === null || Array.isArray(query)) return false
+  const patterns = Object.values(query)
+  return patterns.length > 0 && patterns.every(isSpecific)
 }
 
 /** The title and tags of one test. */
@@ -206,7 +224,7 @@ export type TestIdentity = {
 
 /**
  * Parses PATROL_WEB_ERROR_EXPECT (--web-error-expect): a JSON array of
- * `{ "test": string, "endpoint": string, "status": number }`.
+ * `{ "test": string, "endpoint": string, "status": number, "query"?: object }`.
  * Throws on malformed input, so a typo never silently changes what is allowed.
  */
 export function parseExpectedErrors(raw: string | undefined): ExpectedWebError[] {
@@ -214,24 +232,34 @@ export function parseExpectedErrors(raw: string | undefined): ExpectedWebError[]
   const parsed: unknown = JSON.parse(raw)
   if (!Array.isArray(parsed)) throw new Error("PATROL_WEB_ERROR_EXPECT must be a JSON array")
   return parsed.map((e: unknown, i) => {
-    const { test, endpoint, status } = (e ?? {}) as { test?: unknown; endpoint?: unknown; status?: unknown }
+    const entry = (e ?? {}) as { test?: unknown; endpoint?: unknown; status?: unknown; query?: unknown }
+    const { test, endpoint, status, query } = entry
+    // A misspelt "query" would otherwise widen the entry without a word.
+    const unknown = Object.keys(entry).filter(key => !EXPECTED_ERROR_KEYS.includes(key))
+    if (unknown.length > 0) {
+      throw new Error(`PATROL_WEB_ERROR_EXPECT entry ${i} has unknown key(s): ${unknown.join(", ")}`)
+    }
     if (
       typeof test !== "string" ||
       test.trim() === "" ||
       typeof endpoint !== "string" ||
-      endpoint.replace(/\//g, "").trim() === "" ||
+      endpoint
+        .replace(/^https?:/i, "")
+        .replace(/[/*]/g, "")
+        .trim() === "" ||
       /[?#]/.test(endpoint) ||
       typeof status !== "number" ||
       !Number.isInteger(status) ||
       status < 400 ||
-      status > 599
+      status > 599 ||
+      (query !== undefined && !isQueryRule(query))
     ) {
       throw new Error(
         `PATROL_WEB_ERROR_EXPECT entry ${i} needs a non-empty "test", an "endpoint" without "?" or "#" ` +
-          `and one 4xx/5xx "status" code`,
+          `and one 4xx/5xx "status" code; "query", when given, maps parameter names to values`,
       )
     }
-    return { test, endpoint, status }
+    return { test, endpoint, status, ...(query === undefined ? {} : { query }) }
   })
 }
 
@@ -243,11 +271,40 @@ function matchesTest(expected: ExpectedWebError, { title, tags }: TestIdentity):
   return !wanted.startsWith("@") && title.toLowerCase().includes(wanted)
 }
 
+/** Whole-string match in which "*" stands for any run of characters. */
+function matchesPattern(value: string, pattern: string): boolean {
+  const [head, ...rest] = pattern.split("*")
+  if (rest.length === 0) return value === head
+  const tail = rest.pop() as string
+  if (!value.startsWith(head)) return false
+  let from = head.length
+  for (const part of rest) {
+    const at = value.indexOf(part, from)
+    if (at === -1) return false
+    from = at + part.length
+  }
+  return value.length - tail.length >= from && value.endsWith(tail)
+}
+
 function matchesEndpoint(url: string, endpoint: string): boolean {
   const { origin, pathname } = new URL(url)
   const target = `${origin}${pathname}`.toLowerCase().replace(/\/+$/, "")
   const wanted = endpoint.toLowerCase().replace(/\/+$/, "")
-  return target === wanted || target.endsWith(`/${wanted.replace(/^\/+/, "")}`)
+  // Segment by segment, so that a "*" never reaches past a "/".
+  const endsWith = (segments: string[]) => {
+    const parts = target.split("/")
+    const offset = parts.length - segments.length
+    return offset >= 0 && segments.every((segment, i) => matchesPattern(parts[offset + i], segment))
+  }
+  return endsWith(wanted.split("/")) || endsWith(wanted.replace(/^\/+/, "").split("/"))
+}
+
+function matchesQuery(url: string, query: Record<string, string> = {}): boolean {
+  const params = new URL(url).searchParams
+  return Object.entries(query).every(([name, pattern]) => {
+    const values = params.getAll(name)
+    return values.length === 1 && matchesPattern(values[0], pattern)
+  })
 }
 
 /**
@@ -325,7 +382,9 @@ export function removeExpected(
   for (const response of violations) {
     const { kind, url, status } = response
     if (kind !== "response" || !url) continue
-    const matching = rules.filter(r => r.status === status && matchesEndpoint(url, r.endpoint))
+    const matching = rules.filter(
+      r => r.status === status && matchesEndpoint(url, r.endpoint) && matchesQuery(url, r.query),
+    )
     if (matching.length === 0) continue
     matching.forEach(r => used?.add(r))
     consumed.add(response)

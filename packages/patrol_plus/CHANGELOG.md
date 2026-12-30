@@ -1,6 +1,9 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
 ## Unreleased
 
+- **FEAT**(patrol_plus): a `--web-error-expect` entry can cover a URL whose path ends in an id,
+  with `*` standing for part of one path segment, and can require query parameters with `query`.
+  An entry with a key the gate does not know now fails the run instead of being read without it.
 - **FIX**(patrol_plus): the web coverage report (`coverage/lcov.info`) listed compiled scripts
   such as `dart_sdk.js` and `*.dart.lib.js` instead of your Dart files. It now lists the `lib/`
   files of your app and of the packages in your repository, with paths relative to the project
