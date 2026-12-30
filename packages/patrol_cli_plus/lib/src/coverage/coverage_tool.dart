@@ -20,6 +20,26 @@ import 'package:platform/platform.dart';
 import 'package:process/process.dart';
 import 'package:vm_service/vm_service_io.dart';
 
+/// How long one test's coverage may take to collect. `flutter test
+/// --coverage` sets no limit of its own; this one only ends a connection that
+/// hangs, so the next test can start. patrol_plus waits longer than this for
+/// the collection to end.
+const coverageCollectTimeout = Duration(seconds: 60);
+
+/// What [collect] answers, or a [TimeoutException] when it takes longer than
+/// [limit], after calling [close] to end the connection it waits on.
+Future<T> collectWithin<T>(
+  Duration limit,
+  Future<T> Function() collect, {
+  required Future<void> Function() close,
+}) async {
+  try {
+    return await collect().timeout(limit);
+  } finally {
+    unawaited(close());
+  }
+}
+
 class CoverageTool {
   CoverageTool({
     required FileSystem fs,
@@ -47,7 +67,15 @@ class CoverageTool {
   final Logger _logger;
   final DisposeScope _disposeScope;
 
-  Future<void> run({
+  /// The tests whose coverage is in the report, by the name the app gave; empty
+  /// from a patrol_plus that gives none.
+  final _collected = <String>[];
+
+  /// Collects the coverage of each test until the app's VM service addresses
+  /// stop coming, then writes the report. Returns one entry per test whose
+  /// coverage it holds. What is missing is for the caller to tell, from the
+  /// tests that ran: see `missingCoverage`.
+  Future<List<String>> run({
     required Device device,
     required Set<RegExp> packagesRegExps,
     required TargetPlatform platform,
@@ -61,6 +89,7 @@ class CoverageTool {
     final homeDirectory =
         _platform.environment['HOME'] ?? _platform.environment['USERPROFILE'];
     final hitMap = <String, coverage.HitMap>{};
+    _collected.clear();
 
     // Resolved once per run; the package_config.json contents do not change
     // mid-run and we'd otherwise re-walk + re-parse for every test isolate.
@@ -186,7 +215,7 @@ class CoverageTool {
                   packages: packages,
                   connectionDetails: details,
                 );
-              } on Exception catch (e) {
+              } on Object catch (e) {
                 logger.warn('Coverage collection failed: $e');
                 return <String, coverage.HitMap>{};
               }
@@ -210,6 +239,7 @@ class CoverageTool {
         logger: logger,
       );
     });
+    return List.of(_collected);
   }
 
   Future<Map<String, coverage.HitMap>> _collectFromVM({
@@ -221,6 +251,7 @@ class CoverageTool {
     );
     _disposeScope.addDispose(serviceClient.dispose);
 
+    var testName = '';
     final mainIsolateId = await findCoverageMainIsolateId(
       VmServiceExtensionSource(serviceClient),
       callCoverageReady: (isolateId) async {
@@ -228,6 +259,9 @@ class CoverageTool {
           'ext.patrol.coverageReady',
           isolateId: isolateId,
         );
+        if (response.json?['testName'] case final String name) {
+          testName = name;
+        }
         return response.json;
       },
       warn: _logger.warn,
@@ -248,6 +282,7 @@ class CoverageTool {
         connectionDetails: connectionDetails,
         packages: packages,
         mainIsolateId: mainIsolateId,
+        testName: testName,
       ),
     );
   }
@@ -256,28 +291,34 @@ class CoverageTool {
     required VMConnectionDetails connectionDetails,
     required Set<String> packages,
     required String mainIsolateId,
+    required String testName,
   }) async {
-    final service = await vmServiceConnectUri(
-      connectionDetails.webSocketUri.toString(),
-    );
-    final cleanupTimer = Timer(const Duration(seconds: 3), () {
-      _logger.warn('coverage.collect() timed out after 3s, closing connection');
-      service.dispose();
-    });
     Map<String, dynamic>? data;
+    var hits = <String, coverage.HitMap>{};
     final stopwatch = Stopwatch()..start();
     try {
-      data = await coverage.collect(
-        connectionDetails.uri,
-        false,
-        false,
-        false,
-        packages,
-        serviceOverrideForTesting: service,
+      final service = await vmServiceConnectUri(
+        connectionDetails.webSocketUri.toString(),
       );
-      cleanupTimer.cancel();
-    } on Exception catch (e) {
-      cleanupTimer.cancel();
+      final report = await collectWithin<Map<String, dynamic>>(
+        coverageCollectTimeout,
+        () => coverage.collect(
+          connectionDetails.uri,
+          false,
+          false,
+          false,
+          packages,
+          serviceOverrideForTesting: service,
+        ),
+        close: service.dispose,
+      );
+      data = report;
+      hits = await coverage.HitMap.parseJson(
+        report['coverage'] as List<Map<String, dynamic>>,
+      );
+      _collected.add(testName);
+    } on Object catch (e) {
+      // Errors too: the app below still has to be told to go on.
       _logger.warn(
         'coverage.collect() failed after ${stopwatch.elapsedMilliseconds} ms: '
         '$e',
@@ -310,12 +351,7 @@ class CoverageTool {
       _logger.warn('markTestCompleted failed: $e');
     }
 
-    if (data == null) {
-      return {};
-    }
-    return await coverage.HitMap.parseJson(
-      data['coverage'] as List<Map<String, dynamic>>,
-    );
+    return hits;
   }
 }
 

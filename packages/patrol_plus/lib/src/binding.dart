@@ -178,6 +178,9 @@ class PatrolBinding extends LiveTestWidgetsFlutterBinding {
                 return ServiceExtensionResponse.result(
                   jsonEncode({
                     'mainIsolateId': Service.getIsolateId(Isolate.current),
+                    // What the CLI names the test by when its coverage is
+                    // missing.
+                    'testName': _currentDartTest,
                   }),
                 );
               });
@@ -190,11 +193,14 @@ class PatrolBinding extends LiveTestWidgetsFlutterBinding {
                 return ServiceExtensionResponse.result(jsonEncode({}));
               });
 
+              // Longer than the CLI's limit on one collection
+              // (coverageCollectTimeout): the app has to stay as long as the
+              // CLI is reading its coverage.
               await testCompleter.future.timeout(
-                const Duration(seconds: 10),
+                const Duration(seconds: 90),
                 onTimeout: () {
                   logger(
-                    'Coverage collection timed out after 10s — '
+                    'Coverage collection timed out after 90s — '
                     'CoverageTool may not be connected. Proceeding.',
                   );
                 },
