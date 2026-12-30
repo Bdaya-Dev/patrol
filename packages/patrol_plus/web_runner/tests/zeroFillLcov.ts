@@ -22,28 +22,50 @@ import { findPackageConfig, loadPackages } from "./sourceMapResolver.ts"
  * app, not just the sources the scoped flows happened to touch.
  */
 
+/**
+ * A comment opener, a string (to its closing quote, or to the end of the line
+ * or file when it has none) or any other character that isn't a space.
+ */
+const DART_TOKEN =
+  /\/\/.*|\/\*|r'''[\s\S]*?(?:'''|$)|r"""[\s\S]*?(?:"""|$)|r'[^'\n]*'?|r"[^"\n]*"?|'''(?:\\[\s\S]|[^\\])*?(?:'''|$)|"""(?:\\[\s\S]|[^\\])*?(?:"""|$)|'(?:\\.|[^'\\\n])*'?|"(?:\\.|[^"\\\n])*"?|\S/g
+
 /** The 1-based numbers of the lines of [source] that aren't blank or only a comment. */
 function nonCommentLines(source: string): number[] {
-  const lineNumbers: number[] = []
-  let inBlockComment = false
-  source.split("\n").forEach((line, i) => {
-    let rest = line.trim()
-    for (;;) {
-      if (inBlockComment) {
-        const end = rest.indexOf("*/")
-        if (end < 0) return
-        rest = rest.slice(end + 2).trim()
-        inBlockComment = false
-      } else if (rest.startsWith("/*")) {
-        rest = rest.slice(2)
-        inBlockComment = true
-      } else {
-        break
+  const lineNumbers = new Set<number>()
+  const token = new RegExp(DART_TOKEN)
+  let line = 1
+  let at = 0
+  // Moves to [index] and returns its line.
+  const lineAt = (index: number): number => {
+    for (; at < index; at++) if (source[at] === "\n") line++
+    return line
+  }
+  for (let match = token.exec(source); match; match = token.exec(source)) {
+    const [text] = match
+    if (text.startsWith("//")) continue
+    if (text === "/*") {
+      // Dart's block comments nest.
+      const mark = /\/\*|\*\//g
+      mark.lastIndex = token.lastIndex
+      let depth = 1
+      let end = source.length
+      for (let m = mark.exec(source); m; m = mark.exec(source)) {
+        depth += m[0] === "/*" ? 1 : -1
+        if (depth === 0) {
+          end = mark.lastIndex
+          break
+        }
       }
+      token.lastIndex = end
+      continue
     }
-    if (rest !== "" && !rest.startsWith("//")) lineNumbers.push(i + 1)
-  })
-  return lineNumbers
+    const first = lineAt(match.index)
+    const last = lineAt(match.index + text.length - 1)
+    for (let n = first; n <= last; n++) lineNumbers.add(n)
+  }
+  const lines = source.split("\n")
+  // A blank line inside a string is still blank.
+  return [...lineNumbers].filter(n => lines[n - 1].trim() !== "")
 }
 
 /**

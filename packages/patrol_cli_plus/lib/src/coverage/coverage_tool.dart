@@ -213,8 +213,10 @@ class CoverageTool {
                   packages: packages,
                   connectionDetails: details,
                 );
-              } on Exception catch (e) {
+              } on Object catch (e) {
+                // The app may be there and waiting for this collection.
                 logger.warn('Coverage collection failed: $e');
+                _failures.add('Coverage collection failed: $e');
                 return <String, coverage.HitMap>{};
               }
             })
@@ -263,7 +265,9 @@ class CoverageTool {
       warn: _logger.warn,
     );
     if (mainIsolateId == null) {
-      // An app that exits without getting ready ran no test: nothing is lost.
+      // Without a failure: an app that exits without getting ready ran no
+      // test. A connection lost during the test looks the same and is only
+      // warned about.
       if (appIsReady) {
         _failures.add('The app could not say which isolate ran the test.');
       }
@@ -292,12 +296,13 @@ class CoverageTool {
     required String mainIsolateId,
   }) async {
     Map<String, dynamic>? data;
+    var hits = <String, coverage.HitMap>{};
     final stopwatch = Stopwatch()..start();
     try {
       final service = await vmServiceConnectUri(
         connectionDetails.webSocketUri.toString(),
       );
-      data = await collectWithin(
+      final report = await collectWithin<Map<String, dynamic>>(
         coverageCollectTimeout,
         () => coverage.collect(
           connectionDetails.uri,
@@ -309,7 +314,13 @@ class CoverageTool {
         ),
         close: service.dispose,
       );
-    } on Exception catch (e) {
+      data = report;
+      hits = await coverage.HitMap.parseJson(
+        report['coverage'] as List<Map<String, dynamic>>,
+      );
+    } on Object catch (e) {
+      // Errors too: whatever goes wrong here, the test's lines are missing,
+      // and the app below still has to be told to go on.
       _logger.warn(
         'coverage.collect() failed after ${stopwatch.elapsedMilliseconds} ms: '
         '$e',
@@ -343,12 +354,7 @@ class CoverageTool {
       _logger.warn('markTestCompleted failed: $e');
     }
 
-    if (data == null) {
-      return {};
-    }
-    return await coverage.HitMap.parseJson(
-      data['coverage'] as List<Map<String, dynamic>>,
-    );
+    return hits;
   }
 }
 

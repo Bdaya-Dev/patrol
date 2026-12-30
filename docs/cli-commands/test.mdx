@@ -123,7 +123,8 @@ patrol test --exclude-tags='(android||ios)'
 To collect coverage from patrol tests, use `--coverage`.
 
 If the coverage of a test can't be collected, the run fails and says why, also in the
-`coverageErrors` list of the `--results-json` file.
+`coverageErrors` list of the `--results-json` file. Use the `patrol_plus`
+released with your `patrol_cli_plus`: an older one waits only 10 seconds for the collection.
 
 ```
 patrol test --coverage

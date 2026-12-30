@@ -665,13 +665,12 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       coverageErrors = await coverageFuture;
     }
     if (coverageErrors.isNotEmpty) {
-      reportCoverageErrors(
+      return reportCoverageErrors(
         coverageErrors,
         fs: const LocalFileSystem(),
         resultsJsonPath: resultsJsonPath,
         logger: _logger,
       );
-      return 1;
     }
 
     return allPassed ? 0 : 1;

@@ -76,8 +76,8 @@ void writeTestResultsJson(
 
 /// Says why coverage that was asked for is incomplete, in the output and, as
 /// `coverageErrors`, in the `--results-json` file at [resultsJsonPath] when
-/// the run wrote one.
-void reportCoverageErrors(
+/// the run wrote one. Returns the exit code of the run, which fails.
+int reportCoverageErrors(
   List<String> errors, {
   required FileSystem fs,
   required String? resultsJsonPath,
@@ -88,7 +88,7 @@ void reportCoverageErrors(
     logger.err('  $error');
   }
   if (resultsJsonPath == null || !fs.file(resultsJsonPath).existsSync()) {
-    return;
+    return 1;
   }
   final file = fs.file(resultsJsonPath);
   final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
@@ -97,4 +97,5 @@ void reportCoverageErrors(
       '  ',
     ).convert({...json, 'coverageErrors': errors}),
   );
+  return 1;
 }

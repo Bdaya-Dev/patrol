@@ -291,6 +291,25 @@ test("appendZeroFillLcov: a missing package_config.json is a no-op, not a throw"
   }
 })
 
+test("countExecutableLines: comment marks inside strings and comments open nothing", () => {
+  const source = [
+    "var s = '''",
+    "/*",
+    "''';",
+    "var t = '/*';",
+    "// it's ''' here",
+    "/* a /* nested */ still ' a comment */",
+    "var r = r'\\';",
+    'var u = """',
+    "// text",
+    '""";',
+    "int f() => 1; /*",
+    "gone */",
+    "f();",
+  ].join("\n")
+  assert.deepEqual(countExecutableLines(source), [1, 2, 3, 4, 7, 8, 9, 10, 11, 13])
+})
+
 test("dropCommentLines: removes blank and comment lines from records and recounts the totals", () => {
   const dir = makeTmpDir()
   const source = path.join(dir, "a.dart")

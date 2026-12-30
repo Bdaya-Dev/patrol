@@ -58,12 +58,14 @@ void main() {
     fs.file('/r.json').writeAsStringSync('{"total": 1}');
     final logger = _Logger();
 
-    reportCoverageErrors(
+    final exitCode = reportCoverageErrors(
       ['lost'],
       fs: fs,
       resultsJsonPath: '/r.json',
       logger: logger,
     );
+
+    expect(exitCode, 1);
 
     expect(fs.file('/r.json').readAsStringSync(), contains('"coverageErrors"'));
     verify(() => logger.err('  lost')).called(1);
