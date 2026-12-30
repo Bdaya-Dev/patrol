@@ -477,3 +477,91 @@ test("removeExpected: a trailing slash of the URL does not count", () => {
 test("parseExpectedErrors: rejects a status above 599", () => {
   assert.throws(() => parseExpectedErrors('[{"test":"(1)","endpoint":"x","status":600}]'))
 })
+
+// ---- "*" in a path segment and "query" -------------------------------------
+
+const rule = (endpoint: string, query?: Record<string, string>) => [
+  { test: "(357)", endpoint, status: 429, ...(query ? { query } : {}) },
+]
+const pair = (url: string) => [resp(429, url), mirror(429, url)]
+const allowed = (url: string, rules: ReturnType<typeof rule>) => removeExpected(pair(url), rules, J357).length === 0
+
+test('removeExpected: "*" stands for any part of one path segment', () => {
+  const thumbs = rule("https://images.example.test/drive-storage/*")
+  assert.equal(allowed("https://images.example.test/drive-storage/AJQWtB=s220?x=1", thumbs), true)
+  for (const url of [
+    "https://images.example.test/drive-storage/a/b",
+    "https://images.example.test/drive-storage",
+    "https://images.example.test/other/AJQWtB",
+    "https://other.example.test/drive-storage/AJQWtB",
+    "https://images.example.test.evil.test/drive-storage/AJQWtB",
+  ]) {
+    assert.equal(allowed(url, thumbs), false, url)
+  }
+  const cache = rule("o/tts_cache%2F*")
+  assert.equal(allowed("https://files.example.test/v0/b/app/o/tts_cache%2Fab12.mp3?alt=media", cache), true)
+  assert.equal(allowed("https://files.example.test/v0/b/app/o/records%2Fab12.mp3", cache), false)
+  assert.equal(allowed("https://files.example.test/v0/b/app/o/tts_cache%2Fab12.mp3/meta", cache), false)
+})
+
+test('removeExpected: "*" never matches across the host and the path', () => {
+  const anyHostFile = rule("https://*/file")
+  assert.equal(allowed("https://a.example.test/file", anyHostFile), true)
+  assert.equal(allowed("https://a.example.test/private/file", anyHostFile), false)
+})
+
+test("removeExpected: query values must match as a whole, decoded", () => {
+  const proxied = rule("https://proxy.example.test/", { apiurl: "https://images.example.test/drive-storage/*" })
+  const url = (target: string) => `https://proxy.example.test/?apiurl=${encodeURIComponent(target)}`
+  assert.equal(allowed(url("https://images.example.test/drive-storage/AJ/QW=s220"), proxied), true)
+  for (const bad of [
+    url("https://images.example.test/d/AJQW"),
+    url("https://evil.test/?u=https://images.example.test/drive-storage/AJQW"),
+    "https://proxy.example.test/",
+    "https://proxy.example.test/?other=1",
+    `${url("https://images.example.test/drive-storage/AJQW")}&apiurl=https%3A%2F%2Fevil.test`,
+  ]) {
+    assert.equal(allowed(bad, proxied), false, bad)
+  }
+})
+
+test("removeExpected: every query parameter of the entry must match, others are free", () => {
+  const upload = rule("/o", { name: "*branding/denied-*", uploadType: "media" })
+  const base = "https://files.example.test/v0/b/app/o?name=tenants%2Ft1%2Fbranding%2Fdenied-7.png"
+  assert.equal(allowed(`${base}&uploadType=media&extra=1`, upload), true)
+  assert.equal(allowed(`${base}&uploadType=resumable`, upload), false)
+  assert.equal(allowed(base, upload), false)
+  assert.equal(allowed("https://files.example.test/v0/b/app/o?name=logo.png&uploadType=media", upload), false)
+})
+
+test('removeExpected: a query value without "*" is exact, and "." is only a "."', () => {
+  const exact = rule("/o", { name: "a.png" })
+  assert.equal(allowed("https://files.example.test/o?name=a.png", exact), true)
+  for (const name of ["aXpng", "a.png.bak", "xa.png"]) {
+    assert.equal(allowed(`https://files.example.test/o?name=${name}`, exact), false, name)
+  }
+})
+
+test("parseExpectedErrors: keeps a query and rejects a bad one or an unknown key", () => {
+  const entry = { test: "(1)", endpoint: "x/*", status: 404, query: { name: "a*" } }
+  assert.deepEqual(parseExpectedErrors(JSON.stringify([entry])), [entry])
+  for (const bad of [
+    { query: "name=a" },
+    { query: [] },
+    { query: {} },
+    { query: { name: 1 } },
+    { query: { name: "" } },
+    { query: { name: "*" } },
+    { querry: { name: "a" } },
+  ]) {
+    const raw = JSON.stringify([{ test: "(1)", endpoint: "x", status: 404, ...bad }])
+    assert.throws(() => parseExpectedErrors(raw), raw)
+  }
+})
+
+test("parseExpectedErrors: rejects an endpoint that is only wildcards", () => {
+  for (const endpoint of ["*", "/*/*", "https://*", "https://*/*"]) {
+    const raw = JSON.stringify([{ test: "(1)", endpoint, status: 404 }])
+    assert.throws(() => parseExpectedErrors(raw), raw)
+  }
+})

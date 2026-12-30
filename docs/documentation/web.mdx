@@ -138,8 +138,14 @@ There are two ways to let an expected error through:
     whole tag. A value that matches more than one test fails the run.
   - `endpoint` is the end of the URL path, in whole segments: `download` or `/files/download`
     match `https://host/files/download?id=1`, but not `/files/download-all`. A full URL without
-    a query works too.
+    a query works too. `*` stands for any part of one segment, so `files/*` covers a path that
+    ends in an id. It never reaches past a `/`.
   - `status` is one code from 400 to 599. Add another entry for another code.
+  - `query` is optional and narrows the entry, for example
+    `"query": {"url": "https://images.example.com/thumbs/*"}` for a proxy. Each parameter it
+    names has to appear once in the response's URL, and its whole decoded value has to match;
+    `*` stands for any text here. Parameters it does not name are free.
+  - An entry with any other key fails the run.
   - An entry that no test of the run needed gets one warning line that names it. The run doesn't
     fail. This also happens when `--web-error-allow` covers the same response, and in a run that
     doesn't include the entry's test (`--tags`, `--exclude-tags`, `--web-shard`).
