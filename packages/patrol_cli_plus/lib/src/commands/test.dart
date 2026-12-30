@@ -14,7 +14,6 @@ import 'package:patrol_cli_plus/src/commands/uninstall_after_run.dart';
 import 'package:patrol_cli_plus/src/compatibility_checker/compatibility_checker.dart';
 import 'package:patrol_cli_plus/src/coverage/coverage_mode.dart';
 import 'package:patrol_cli_plus/src/coverage/coverage_tool.dart';
-import 'package:patrol_cli_plus/src/coverage/web_lcov_filter.dart';
 import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
 import 'package:patrol_cli_plus/src/crossplatform/video_recording_config.dart';
 import 'package:patrol_cli_plus/src/dart_defines_reader.dart';
@@ -664,15 +663,6 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
     if (coverageFuture != null) {
       _logger.info('Waiting for coverage collection to finish...');
       coverageErrors = await coverageFuture;
-    } else if (coverageMode == CoverageMode.web) {
-      // Where the web runner writes its report.
-      const fs = LocalFileSystem();
-      await filterWebLcov(
-        fs: fs,
-        lcovPath: '${fs.currentDirectory.path}/coverage/lcov.info',
-        projectRoot: fs.currentDirectory.path,
-        logger: _logger,
-      );
     }
     if (coverageErrors.isNotEmpty) {
       reportCoverageErrors(
