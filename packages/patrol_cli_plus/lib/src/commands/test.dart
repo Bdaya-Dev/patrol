@@ -14,6 +14,7 @@ import 'package:patrol_cli_plus/src/commands/uninstall_after_run.dart';
 import 'package:patrol_cli_plus/src/compatibility_checker/compatibility_checker.dart';
 import 'package:patrol_cli_plus/src/coverage/coverage_mode.dart';
 import 'package:patrol_cli_plus/src/coverage/coverage_tool.dart';
+import 'package:patrol_cli_plus/src/coverage/web_lcov_filter.dart';
 import 'package:patrol_cli_plus/src/crossplatform/app_options.dart';
 import 'package:patrol_cli_plus/src/crossplatform/video_recording_config.dart';
 import 'package:patrol_cli_plus/src/dart_defines_reader.dart';
@@ -604,7 +605,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
     // Web uses V8 JS coverage collected inside the Playwright runner (see
     // web_test_backend), so the Dart-side CoverageTool only runs for VM
     // platforms.
-    Future<void>? coverageFuture;
+    Future<List<String>>? coverageFuture;
     if (coverageMode == CoverageMode.vm) {
       final vmStream = switch (device.targetPlatform) {
         TargetPlatform.linux ||
@@ -617,7 +618,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
 
       coverageFuture = () async {
         try {
-          await _coverageTool.run(
+          return await _coverageTool.run(
             device: device,
             platform: device.targetPlatform,
             logger: _logger,
@@ -628,7 +629,7 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
             packagesRegExps: coveragePackages,
           );
         } on Object catch (err) {
-          _logger.warn('Coverage collection failed: $err');
+          return ['Coverage collection failed: $err'];
         }
       }();
     }
@@ -659,9 +660,28 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
       resultsJsonPath: resultsJsonPath,
     );
 
+    var coverageErrors = <String>[];
     if (coverageFuture != null) {
       _logger.info('Waiting for coverage collection to finish...');
-      await coverageFuture;
+      coverageErrors = await coverageFuture;
+    } else if (coverageMode == CoverageMode.web) {
+      // Where the web runner writes its report.
+      const fs = LocalFileSystem();
+      await filterWebLcov(
+        fs: fs,
+        lcovPath: '${fs.currentDirectory.path}/coverage/lcov.info',
+        projectRoot: fs.currentDirectory.path,
+        logger: _logger,
+      );
+    }
+    if (coverageErrors.isNotEmpty) {
+      reportCoverageErrors(
+        coverageErrors,
+        fs: const LocalFileSystem(),
+        resultsJsonPath: resultsJsonPath,
+        logger: _logger,
+      );
+      return 1;
     }
 
     return allPassed ? 0 : 1;

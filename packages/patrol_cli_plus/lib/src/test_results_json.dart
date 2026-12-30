@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:file/file.dart';
 import 'package:patrol_cli_plus/src/base/exceptions.dart';
+import 'package:patrol_cli_plus/src/base/logger.dart';
 import 'package:patrol_log_plus/patrol_log.dart';
 
 /// The `--results-json` document for a desktop run: [testNames] in run
@@ -71,4 +72,29 @@ void writeTestResultsJson(
       '${err.osError?.message ?? err.message}',
     );
   }
+}
+
+/// Says why coverage that was asked for is incomplete, in the output and, as
+/// `coverageErrors`, in the `--results-json` file at [resultsJsonPath] when
+/// the run wrote one.
+void reportCoverageErrors(
+  List<String> errors, {
+  required FileSystem fs,
+  required String? resultsJsonPath,
+  required Logger logger,
+}) {
+  logger.err('Coverage is incomplete, so the run fails:');
+  for (final error in errors) {
+    logger.err('  $error');
+  }
+  if (resultsJsonPath == null || !fs.file(resultsJsonPath).existsSync()) {
+    return;
+  }
+  final file = fs.file(resultsJsonPath);
+  final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+  file.writeAsStringSync(
+    const JsonEncoder.withIndent(
+      '  ',
+    ).convert({...json, 'coverageErrors': errors}),
+  );
 }

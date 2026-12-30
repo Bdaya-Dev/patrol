@@ -20,6 +20,26 @@ import 'package:platform/platform.dart';
 import 'package:process/process.dart';
 import 'package:vm_service/vm_service_io.dart';
 
+/// How long one test's coverage may take to collect. `flutter test
+/// --coverage` sets no limit of its own; this one only ends a connection that
+/// hangs, so the next test can start. patrol_plus waits longer than this for
+/// the collection to end.
+const coverageCollectTimeout = Duration(seconds: 60);
+
+/// What [collect] answers, or a [TimeoutException] when it takes longer than
+/// [limit], after calling [close] to end the connection it waits on.
+Future<T> collectWithin<T>(
+  Duration limit,
+  Future<T> Function() collect, {
+  required Future<void> Function() close,
+}) async {
+  try {
+    return await collect().timeout(limit);
+  } finally {
+    unawaited(close());
+  }
+}
+
 class CoverageTool {
   CoverageTool({
     required FileSystem fs,
@@ -47,7 +67,13 @@ class CoverageTool {
   final Logger _logger;
   final DisposeScope _disposeScope;
 
-  Future<void> run({
+  /// Why coverage of one test or more is missing from the report.
+  final _failures = <String>[];
+
+  /// Collects the coverage of each test until the app's VM service addresses
+  /// stop coming, then writes the report. Returns why coverage is missing from
+  /// it, and nothing when it is complete.
+  Future<List<String>> run({
     required Device device,
     required Set<RegExp> packagesRegExps,
     required TargetPlatform platform,
@@ -61,6 +87,7 @@ class CoverageTool {
     final homeDirectory =
         _platform.environment['HOME'] ?? _platform.environment['USERPROFILE'];
     final hitMap = <String, coverage.HitMap>{};
+    _failures.clear();
 
     // Resolved once per run; the package_config.json contents do not change
     // mid-run and we'd otherwise re-walk + re-parse for every test isolate.
@@ -210,6 +237,7 @@ class CoverageTool {
         logger: logger,
       );
     });
+    return List.of(_failures);
   }
 
   Future<Map<String, coverage.HitMap>> _collectFromVM({
@@ -221,9 +249,11 @@ class CoverageTool {
     );
     _disposeScope.addDispose(serviceClient.dispose);
 
+    var appIsReady = false;
     final mainIsolateId = await findCoverageMainIsolateId(
       VmServiceExtensionSource(serviceClient),
       callCoverageReady: (isolateId) async {
+        appIsReady = true;
         final response = await serviceClient.callServiceExtension(
           'ext.patrol.coverageReady',
           isolateId: isolateId,
@@ -233,6 +263,10 @@ class CoverageTool {
       warn: _logger.warn,
     );
     if (mainIsolateId == null) {
+      // An app that exits without getting ready ran no test: nothing is lost.
+      if (appIsReady) {
+        _failures.add('The app could not say which isolate ran the test.');
+      }
       await serviceClient.dispose();
       return {};
     }
@@ -257,31 +291,30 @@ class CoverageTool {
     required Set<String> packages,
     required String mainIsolateId,
   }) async {
-    final service = await vmServiceConnectUri(
-      connectionDetails.webSocketUri.toString(),
-    );
-    final cleanupTimer = Timer(const Duration(seconds: 3), () {
-      _logger.warn('coverage.collect() timed out after 3s, closing connection');
-      service.dispose();
-    });
     Map<String, dynamic>? data;
     final stopwatch = Stopwatch()..start();
     try {
-      data = await coverage.collect(
-        connectionDetails.uri,
-        false,
-        false,
-        false,
-        packages,
-        serviceOverrideForTesting: service,
+      final service = await vmServiceConnectUri(
+        connectionDetails.webSocketUri.toString(),
       );
-      cleanupTimer.cancel();
+      data = await collectWithin(
+        coverageCollectTimeout,
+        () => coverage.collect(
+          connectionDetails.uri,
+          false,
+          false,
+          false,
+          packages,
+          serviceOverrideForTesting: service,
+        ),
+        close: service.dispose,
+      );
     } on Exception catch (e) {
-      cleanupTimer.cancel();
       _logger.warn(
         'coverage.collect() failed after ${stopwatch.elapsedMilliseconds} ms: '
         '$e',
       );
+      _failures.add('coverage.collect() failed: $e');
     }
     if (logsCollectStats(_logger.level)) {
       _logger.detail(
