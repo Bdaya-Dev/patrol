@@ -22,6 +22,30 @@ import { findPackageConfig, loadPackages } from "./sourceMapResolver.ts"
  * app, not just the sources the scoped flows happened to touch.
  */
 
+/** The 1-based numbers of the lines of [source] that aren't blank or only a comment. */
+function nonCommentLines(source: string): number[] {
+  const lineNumbers: number[] = []
+  let inBlockComment = false
+  source.split("\n").forEach((line, i) => {
+    let rest = line.trim()
+    for (;;) {
+      if (inBlockComment) {
+        const end = rest.indexOf("*/")
+        if (end < 0) return
+        rest = rest.slice(end + 2).trim()
+        inBlockComment = false
+      } else if (rest.startsWith("/*")) {
+        rest = rest.slice(2)
+        inBlockComment = true
+      } else {
+        break
+      }
+    }
+    if (rest !== "" && !rest.startsWith("//")) lineNumbers.push(i + 1)
+  })
+  return lineNumbers
+}
+
 /**
  * Counts the lines in [source] that are likely executable (non-blank,
  * not pure-comment lines). This is a conservative approximation — good
@@ -29,24 +53,45 @@ import { findPackageConfig, loadPackages } from "./sourceMapResolver.ts"
  */
 export function countExecutableLines(source: string): number[] {
   const lines = source.split("\n")
-  const lineNumbers: number[] = []
-  let inBlockComment = false
-  for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i].trim()
-    if (inBlockComment) {
-      if (trimmed.includes("*/")) inBlockComment = false
+  return nonCommentLines(source).filter(n => !["{", "}"].includes(lines[n - 1].trim()))
+}
+
+/**
+ * Removes the blank and comment lines from the records of [lcovPath]: the
+ * browser reports them for scripts that ran. `SF:` paths must be absolute.
+ */
+export function dropCommentLines(lcovPath: string): void {
+  if (!fs.existsSync(lcovPath)) return
+  let code: Set<number> | null = null
+  let found = 0
+  let hit = 0
+  let branches = 0
+  let branchesHit = 0
+  const out: string[] = []
+  for (const line of fs.readFileSync(lcovPath, "utf8").split("\n")) {
+    const [key, value = ""] = line.split(/:(.*)/)
+    if (key === "SF") {
+      const file = value.trim()
+      code = fs.existsSync(file) ? new Set(nonCommentLines(fs.readFileSync(file, "utf8"))) : null
+      found = hit = branches = branchesHit = 0
+    } else if (code && (key === "DA" || key === "BRDA")) {
+      const fields = value.trim().split(",")
+      if (!code.has(Number(fields[0]))) continue
+      const taken = !["0", "-"].includes(key === "DA" ? fields[1] : fields[3])
+      if (key === "DA") {
+        found++
+        if (taken) hit++
+      } else {
+        branches++
+        if (taken) branchesHit++
+      }
+    } else if (code && (key === "LF" || key === "LH" || key === "BRF" || key === "BRH")) {
+      out.push(`${key}:${{ LF: found, LH: hit, BRF: branches, BRH: branchesHit }[key]}`)
       continue
     }
-    if (trimmed.startsWith("/*")) {
-      inBlockComment = !trimmed.includes("*/")
-      continue
-    }
-    if (trimmed === "" || trimmed.startsWith("//") || trimmed === "{" || trimmed === "}") {
-      continue
-    }
-    lineNumbers.push(i + 1) // 1-based
+    out.push(line)
   }
-  return lineNumbers
+  fs.writeFileSync(lcovPath, out.join("\n"))
 }
 
 /**
