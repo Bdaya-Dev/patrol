@@ -122,6 +122,9 @@ patrol test --exclude-tags='(android||ios)'
 
 To collect coverage from patrol tests, use `--coverage`.
 
+If the coverage of a test can't be collected, the run fails and says why, also in the
+`coverageErrors` list of the `--results-json` file.
+
 ```
 patrol test --coverage
 ```
@@ -146,6 +149,9 @@ Web coverage is collected differently from other platforms, so a couple of thing
   workspace packages), relative to the project root. Dependencies and the SDK are left out.
 - A `lib/` file that the browser never loaded is listed with 0 hits. That is true for every
   package in your repository, also for ones that cannot run on the web.
+- Only lines with code are listed: statements and expressions in functions and initializers,
+  and the declarations of functions and constructors. Comments, signatures, parameter lists,
+  enum and class declarations and constants are left out, and so is a file without any code.
 - Lines are reported as covered or uncovered only, without the per-line hit counts available on other platforms.
 - The covered-line set may differ slightly from the same code measured on mobile.
 
