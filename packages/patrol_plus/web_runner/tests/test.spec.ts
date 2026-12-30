@@ -22,7 +22,7 @@ import { exposePatrolPlatformHandler } from "./patrolPlatformHandler"
 import { DEFAULT_REDACT_COLOR, installSensitiveRedaction, parseRedactSelectors } from "./sensitiveRedaction"
 import { resolveSourceMaps, sourceMapFetcher } from "./sourceMapResolver"
 import { PatrolTestEntry } from "./types"
-import { appendZeroFillLcov, dropCommentLines } from "./zeroFillLcov"
+import { appendZeroFillLcov } from "./zeroFillLcov"
 
 /**
  * Loads the full list of discovered patrol tests.
@@ -400,7 +400,6 @@ export const patrolTest = base.extend<
       // Do not thread includeTags/excludeTags into this filter.
       const lcovFile = path.join(coverageDir, "lcov.info")
       dartCoverage!.absolutizeLcov(lcovFile)
-      dropCommentLines(lcovFile)
       const zeroFillFilter = customFilter ? new RegExp(customFilter) : null
       appendZeroFillLcov(projectRoot, lcovFile, zeroFillFilter)
       dartCoverage!.relativizeLcov(lcovFile)

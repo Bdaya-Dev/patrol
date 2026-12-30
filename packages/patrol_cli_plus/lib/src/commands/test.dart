@@ -601,10 +601,22 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
 
     await preExecute(androidOpts, iosOpts, macosOpts, device, uninstall);
 
+    // Which tests ran says whose coverage has to be there.
+    var coverageResultsPath = resultsJsonPath;
+    if (coverageMode == CoverageMode.vm &&
+        coverageResultsPath == null &&
+        device.targetPlatform != TargetPlatform.macOS) {
+      coverageResultsPath = io.Directory.systemTemp
+          .createTempSync('patrol_results')
+          .uri
+          .resolve('results.json')
+          .toFilePath();
+    }
+
     // Web uses V8 JS coverage collected inside the Playwright runner (see
     // web_test_backend), so the Dart-side CoverageTool only runs for VM
     // platforms.
-    Future<List<String>>? coverageFuture;
+    Future<List<String>?>? coverageFuture;
     if (coverageMode == CoverageMode.vm) {
       final vmStream = switch (device.targetPlatform) {
         TargetPlatform.linux ||
@@ -628,7 +640,8 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
             packagesRegExps: coveragePackages,
           );
         } on Object catch (err) {
-          return ['Coverage collection failed: $err'];
+          _logger.warn('Coverage collection failed: $err');
+          return null;
         }
       }();
     }
@@ -656,24 +669,50 @@ See https://github.com/leancodepl/patrol/issues/1316 to learn more.
         bitRate: int.tryParse(stringArg('video-bit-rate') ?? ''),
       ),
       webIsolation: stringArg('web-isolation') ?? 'context',
-      resultsJsonPath: resultsJsonPath,
+      resultsJsonPath: coverageResultsPath,
     );
 
-    var coverageErrors = <String>[];
     if (coverageFuture != null) {
       _logger.info('Waiting for coverage collection to finish...');
-      coverageErrors = await coverageFuture;
-    }
-    if (coverageErrors.isNotEmpty) {
-      return reportCoverageErrors(
-        coverageErrors,
-        fs: const LocalFileSystem(),
-        resultsJsonPath: resultsJsonPath,
+      final errors = _coverageErrors(
+        await coverageFuture,
+        coverageResultsPath,
         logger: _logger,
       );
+      if (errors.isNotEmpty) {
+        return reportCoverageErrors(
+          errors,
+          fs: const LocalFileSystem(),
+          resultsJsonPath: resultsJsonPath,
+          logger: _logger,
+        );
+      }
     }
 
     return allPassed ? 0 : 1;
+  }
+
+  /// Why the coverage of the run is incomplete. [collected] is what
+  /// [CoverageTool.run] read, null when it failed as a whole.
+  List<String> _coverageErrors(
+    List<String>? collected,
+    String? resultsPath, {
+    required Logger logger,
+  }) {
+    if (collected == null) {
+      return const ['The coverage report could not be made.'];
+    }
+    const fs = LocalFileSystem();
+    // No file on macOS, where coverage isn't supported.
+    if (resultsPath == null || !fs.file(resultsPath).existsSync()) {
+      logger.warn("Could not check that every test's coverage was collected.");
+      return const [];
+    }
+    return missingCoverage(
+      jsonDecode(fs.file(resultsPath).readAsStringSync())
+          as Map<String, dynamic>,
+      collected,
+    );
   }
 
   /// Uninstall the apps before running the tests.

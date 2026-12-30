@@ -6,7 +6,6 @@ import { test } from "node:test"
 import {
   appendZeroFillLcov,
   countExecutableLines,
-  dropCommentLines,
   parseLcovCoveredPaths,
   readLcovCoveredPaths,
   walkDartFiles,
@@ -289,41 +288,4 @@ test("appendZeroFillLcov: a missing package_config.json is a no-op, not a throw"
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }
-})
-
-test("countExecutableLines: comment marks inside strings and comments open nothing", () => {
-  const source = [
-    "var s = '''",
-    "/*",
-    "''';",
-    "var t = '/*';",
-    "// it's ''' here",
-    "/* a /* nested */ still ' a comment */",
-    "var r = r'\\';",
-    'var u = """',
-    "// text",
-    '""";',
-    "int f() => 1; /*",
-    "gone */",
-    "f();",
-  ].join("\n")
-  assert.deepEqual(countExecutableLines(source), [1, 2, 3, 4, 7, 8, 9, 10, 11, 13])
-})
-
-test("dropCommentLines: removes blank and comment lines from records and recounts the totals", () => {
-  const dir = makeTmpDir()
-  const source = path.join(dir, "a.dart")
-  fs.writeFileSync(source, ["/// Doc.", "int f() {", "", "  /* c */ return 1;", "  // c", "}"].join("\n"))
-  const lcov = path.join(dir, "lcov.info")
-  fs.writeFileSync(
-    lcov,
-    [`SF:${source}`, "DA:1,1", "DA:2,1", "DA:3,1", "DA:4,0", "DA:5,0", "DA:6,1", "BRDA:1,0,0,1", "BRDA:4,0,0,0", "BRF:2", "BRH:1", "LF:6", "LH:4", "end_of_record", `SF:${path.join(dir, "gone.dart")}`, "DA:1,0", "end_of_record", ""].join("\n"),
-  )
-
-  dropCommentLines(lcov)
-
-  assert.deepEqual(fs.readFileSync(lcov, "utf8").split("\n"), [
-    `SF:${source}`, "DA:2,1", "DA:4,0", "DA:6,1", "BRDA:4,0,0,0", "BRF:1", "BRH:0", "LF:3", "LH:2", "end_of_record",
-    `SF:${path.join(dir, "gone.dart")}`, "DA:1,0", "end_of_record", "",
-  ])
 })

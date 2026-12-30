@@ -12,6 +12,7 @@ import 'package:patrol_cli_plus/src/coverage/coverage_tool.dart';
 import 'package:patrol_cli_plus/src/coverage/vm_connection_details.dart';
 import 'package:patrol_cli_plus/src/devices.dart';
 import 'package:patrol_cli_plus/src/runner/flutter_command.dart';
+import 'package:patrol_cli_plus/src/test_results_json.dart';
 import 'package:platform/platform.dart';
 import 'package:process/process.dart';
 import 'package:test/test.dart';
@@ -74,7 +75,10 @@ class _App {
         'type': 'Isolate',
         'extensionRPCs': ['ext.patrol.coverageReady'],
       },
-      'ext.patrol.coverageReady' => {'mainIsolateId': 'i/1'},
+      'ext.patrol.coverageReady' => {
+        'mainIsolateId': 'i/1',
+        'testName': 'a test',
+      },
       'getSourceReport' => sourceReport,
       _ => {'type': 'Success'},
     };
@@ -103,7 +107,8 @@ void main() {
 
   tearDown(() => project.deleteSync(recursive: true));
 
-  /// Runs the tool for one test whose app is at [details].
+  /// Runs the tool for one test whose app is at [details]; returns the tests
+  /// whose coverage it read.
   Future<List<String>> run(VMConnectionDetails details) {
     // The report goes to memory; the package config is read from disk too.
     final fs = MemoryFileSystem.test(
@@ -146,8 +151,8 @@ void main() {
   Future<(List<String>, bool)> collect(Map<String, Object?>? report) async {
     final app = await _App.start(report);
     addTearDown(app.close);
-    final failures = await run(app.details);
-    return (failures, app.toldToGoOn);
+    final collected = await run(app.details);
+    return (collected, app.toldToGoOn);
   }
 
   const empty = {
@@ -156,40 +161,47 @@ void main() {
     'scripts': <Object>[],
   };
 
-  test('a collection that works is no failure', () async {
-    final (failures, toldToGoOn) = await collect(empty);
+  /// What is missing after a run of the one test.
+  List<String> missing(List<String> collected) => missingCoverage({
+    'tests': [
+      {'name': 'a test', 'status': 'passed'},
+    ],
+  }, collected);
 
-    expect(failures, isEmpty);
+  const lost = ['Coverage of 1 of 1 tests is missing.', 'a test'];
+
+  test('a collection that works leaves nothing missing', () async {
+    final (collected, toldToGoOn) = await collect(empty);
+
+    expect(missing(collected), isEmpty);
     expect(toldToGoOn, isTrue);
   });
 
-  test('an error from the VM is a failure and the app goes on', () async {
-    final (failures, toldToGoOn) = await collect(null);
+  test('an error from the VM loses the test and the app goes on', () async {
+    final (collected, toldToGoOn) = await collect(null);
 
-    expect(failures, hasLength(1));
+    expect(missing(collected), lost);
     expect(toldToGoOn, isTrue);
   });
 
-  test('a report that cannot be read is a failure too', () async {
-    final report = {
+  test('a report that cannot be read loses the test too', () async {
+    final (collected, toldToGoOn) = await collect({
       'type': 'SourceReport',
       'ranges': [
         {'scriptIndex': 5, 'startPos': 0, 'endPos': 1, 'compiled': true},
       ],
       'scripts': <Object>[],
-    };
+    });
 
-    final (failures, toldToGoOn) = await collect(report);
-
-    expect(failures, hasLength(1));
+    expect(missing(collected), lost);
     expect(toldToGoOn, isTrue);
   });
 
-  test('an app that cannot be reached is a failure', () async {
+  test('an app that cannot be reached loses the test', () async {
     final app = await _App.start(empty);
     final details = app.details;
     await app.close();
 
-    expect(await run(details), hasLength(1));
+    expect(missing(await run(details)), lost);
   });
 }

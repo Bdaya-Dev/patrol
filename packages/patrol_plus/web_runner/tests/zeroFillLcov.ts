@@ -23,97 +23,30 @@ import { findPackageConfig, loadPackages } from "./sourceMapResolver.ts"
  */
 
 /**
- * A comment opener, a string (to its closing quote, or to the end of the line
- * or file when it has none) or any other character that isn't a space.
- */
-const DART_TOKEN =
-  /\/\/.*|\/\*|r'''[\s\S]*?(?:'''|$)|r"""[\s\S]*?(?:"""|$)|r'[^'\n]*'?|r"[^"\n]*"?|'''(?:\\[\s\S]|[^\\])*?(?:'''|$)|"""(?:\\[\s\S]|[^\\])*?(?:"""|$)|'(?:\\.|[^'\\\n])*'?|"(?:\\.|[^"\\\n])*"?|\S/g
-
-/** The 1-based numbers of the lines of [source] that aren't blank or only a comment. */
-function nonCommentLines(source: string): number[] {
-  const lineNumbers = new Set<number>()
-  const token = new RegExp(DART_TOKEN)
-  let line = 1
-  let at = 0
-  // Moves to [index] and returns its line.
-  const lineAt = (index: number): number => {
-    for (; at < index; at++) if (source[at] === "\n") line++
-    return line
-  }
-  for (let match = token.exec(source); match; match = token.exec(source)) {
-    const [text] = match
-    if (text.startsWith("//")) continue
-    if (text === "/*") {
-      // Dart's block comments nest.
-      const mark = /\/\*|\*\//g
-      mark.lastIndex = token.lastIndex
-      let depth = 1
-      let end = source.length
-      for (let m = mark.exec(source); m; m = mark.exec(source)) {
-        depth += m[0] === "/*" ? 1 : -1
-        if (depth === 0) {
-          end = mark.lastIndex
-          break
-        }
-      }
-      token.lastIndex = end
-      continue
-    }
-    const first = lineAt(match.index)
-    const last = lineAt(match.index + text.length - 1)
-    for (let n = first; n <= last; n++) lineNumbers.add(n)
-  }
-  const lines = source.split("\n")
-  // A blank line inside a string is still blank.
-  return [...lineNumbers].filter(n => lines[n - 1].trim() !== "")
-}
-
-/**
  * Counts the lines in [source] that are likely executable (non-blank,
  * not pure-comment lines). This is a conservative approximation — good
  * enough for LF/LH accuracy without a full Dart parser.
  */
 export function countExecutableLines(source: string): number[] {
   const lines = source.split("\n")
-  return nonCommentLines(source).filter(n => !["{", "}"].includes(lines[n - 1].trim()))
-}
-
-/**
- * Removes the blank and comment lines from the records of [lcovPath]: the
- * browser reports them for scripts that ran. `SF:` paths must be absolute.
- */
-export function dropCommentLines(lcovPath: string): void {
-  if (!fs.existsSync(lcovPath)) return
-  let code: Set<number> | null = null
-  let found = 0
-  let hit = 0
-  let branches = 0
-  let branchesHit = 0
-  const out: string[] = []
-  for (const line of fs.readFileSync(lcovPath, "utf8").split("\n")) {
-    const [key, value = ""] = line.split(/:(.*)/)
-    if (key === "SF") {
-      const file = value.trim()
-      code = fs.existsSync(file) ? new Set(nonCommentLines(fs.readFileSync(file, "utf8"))) : null
-      found = hit = branches = branchesHit = 0
-    } else if (code && (key === "DA" || key === "BRDA")) {
-      const fields = value.trim().split(",")
-      if (!code.has(Number(fields[0]))) continue
-      const taken = !["0", "-"].includes(key === "DA" ? fields[1] : fields[3])
-      if (key === "DA") {
-        found++
-        if (taken) hit++
-      } else {
-        branches++
-        if (taken) branchesHit++
-      }
-    } else if (code && (key === "LF" || key === "LH" || key === "BRF" || key === "BRH")) {
-      out.push(`${key}:${{ LF: found, LH: hit, BRF: branches, BRH: branchesHit }[key]}`)
+  const lineNumbers: number[] = []
+  let inBlockComment = false
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim()
+    if (inBlockComment) {
+      if (trimmed.includes("*/")) inBlockComment = false
       continue
     }
-    out.push(line)
+    if (trimmed.startsWith("/*")) {
+      inBlockComment = !trimmed.includes("*/")
+      continue
+    }
+    if (trimmed === "" || trimmed.startsWith("//") || trimmed === "{" || trimmed === "}") {
+      continue
+    }
+    lineNumbers.push(i + 1) // 1-based
   }
-  fs.writeFileSync(lcovPath, out.join("\n"))
+  return lineNumbers
 }
 
 /**

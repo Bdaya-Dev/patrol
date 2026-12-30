@@ -122,9 +122,9 @@ patrol test --exclude-tags='(android||ios)'
 
 To collect coverage from patrol tests, use `--coverage`.
 
-If the coverage of a test can't be collected, the run fails and says why, also in the
-`coverageErrors` list of the `--results-json` file. Use the `patrol_plus`
-released with your `patrol_cli_plus`: an older one waits only 10 seconds for the collection.
+If a test ran and its coverage wasn't collected, for whatever reason, the run fails, names the test
+and lists it in `coverageErrors` of the `--results-json` file. Use the `patrol_plus` released with your
+`patrol_cli_plus`: an older one waits only 10 seconds for the collection.
 
 ```
 patrol test --coverage
@@ -152,8 +152,8 @@ Web coverage is collected differently from other platforms, so a couple of thing
   package in your repository, also for ones that cannot run on the web.
 - Lines are reported as covered or uncovered only, without the per-line hit counts available on other platforms.
 - The covered-line set may differ slightly from the same code measured on mobile.
-- Signatures, parameter lists, field declarations and enum headers are listed like code, because the
-  browser reports coverage per range of the compiled script. Blank and comment lines are left out.
+- Lines are listed by the range of the compiled script that ran, so signatures, parameter lists,
+  field declarations, enum headers and comments can be listed like code.
 
 The report format is otherwise identical.
 

@@ -70,4 +70,42 @@ void main() {
     expect(fs.file('/r.json').readAsStringSync(), contains('"coverageErrors"'));
     verify(() => logger.err('  lost')).called(1);
   });
+
+  group('missingCoverage', () {
+    Map<String, dynamic> results(Map<String, String> tests) => {
+      'tests': [
+        for (final MapEntry(:key, :value) in tests.entries)
+          {'name': key, 'status': value},
+      ],
+    };
+
+    test('names each test that ran and was not collected', () {
+      expect(
+        missingCoverage(
+          results({
+            'a': 'passed',
+            'b': 'failed',
+            'c': 'unfinished',
+            'd': 'skipped',
+          }),
+          ['a'],
+        ),
+        ['Coverage of 2 of 3 tests is missing.', 'b', 'c'],
+      );
+    });
+
+    test('does not count a test that skipped itself for another', () {
+      expect(missingCoverage(results({'a': 'passed', 'b': 'skipped'}), ['b']), [
+        'Coverage of 1 of 1 tests is missing.',
+        'a',
+      ]);
+    });
+
+    test('counts collections of a patrol_plus that gives no name', () {
+      expect(
+        missingCoverage(results({'a': 'passed', 'b': 'passed'}), ['', '']),
+        isEmpty,
+      );
+    });
+  });
 }

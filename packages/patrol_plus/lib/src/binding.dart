@@ -178,6 +178,9 @@ class PatrolBinding extends LiveTestWidgetsFlutterBinding {
                 return ServiceExtensionResponse.result(
                   jsonEncode({
                     'mainIsolateId': Service.getIsolateId(Isolate.current),
+                    // What the CLI names the test by when its coverage is
+                    // missing.
+                    'testName': _currentDartTest,
                   }),
                 );
               });

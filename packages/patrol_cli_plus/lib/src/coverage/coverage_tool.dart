@@ -67,12 +67,14 @@ class CoverageTool {
   final Logger _logger;
   final DisposeScope _disposeScope;
 
-  /// Why coverage of one test or more is missing from the report.
-  final _failures = <String>[];
+  /// The tests whose coverage is in the report, by the name the app gave; empty
+  /// from a patrol_plus that gives none.
+  final _collected = <String>[];
 
   /// Collects the coverage of each test until the app's VM service addresses
-  /// stop coming, then writes the report. Returns why coverage is missing from
-  /// it, and nothing when it is complete.
+  /// stop coming, then writes the report. Returns one entry per test whose
+  /// coverage it holds. What is missing is for the caller to tell, from the
+  /// tests that ran: see `missingCoverage`.
   Future<List<String>> run({
     required Device device,
     required Set<RegExp> packagesRegExps,
@@ -87,7 +89,7 @@ class CoverageTool {
     final homeDirectory =
         _platform.environment['HOME'] ?? _platform.environment['USERPROFILE'];
     final hitMap = <String, coverage.HitMap>{};
-    _failures.clear();
+    _collected.clear();
 
     // Resolved once per run; the package_config.json contents do not change
     // mid-run and we'd otherwise re-walk + re-parse for every test isolate.
@@ -214,9 +216,7 @@ class CoverageTool {
                   connectionDetails: details,
                 );
               } on Object catch (e) {
-                // The app may be there and waiting for this collection.
                 logger.warn('Coverage collection failed: $e');
-                _failures.add('Coverage collection failed: $e');
                 return <String, coverage.HitMap>{};
               }
             })
@@ -239,7 +239,7 @@ class CoverageTool {
         logger: logger,
       );
     });
-    return List.of(_failures);
+    return List.of(_collected);
   }
 
   Future<Map<String, coverage.HitMap>> _collectFromVM({
@@ -251,26 +251,22 @@ class CoverageTool {
     );
     _disposeScope.addDispose(serviceClient.dispose);
 
-    var appIsReady = false;
+    var testName = '';
     final mainIsolateId = await findCoverageMainIsolateId(
       VmServiceExtensionSource(serviceClient),
       callCoverageReady: (isolateId) async {
-        appIsReady = true;
         final response = await serviceClient.callServiceExtension(
           'ext.patrol.coverageReady',
           isolateId: isolateId,
         );
+        if (response.json?['testName'] case final String name) {
+          testName = name;
+        }
         return response.json;
       },
       warn: _logger.warn,
     );
     if (mainIsolateId == null) {
-      // Without a failure: an app that exits without getting ready ran no
-      // test. A connection lost during the test looks the same and is only
-      // warned about.
-      if (appIsReady) {
-        _failures.add('The app could not say which isolate ran the test.');
-      }
       await serviceClient.dispose();
       return {};
     }
@@ -286,6 +282,7 @@ class CoverageTool {
         connectionDetails: connectionDetails,
         packages: packages,
         mainIsolateId: mainIsolateId,
+        testName: testName,
       ),
     );
   }
@@ -294,6 +291,7 @@ class CoverageTool {
     required VMConnectionDetails connectionDetails,
     required Set<String> packages,
     required String mainIsolateId,
+    required String testName,
   }) async {
     Map<String, dynamic>? data;
     var hits = <String, coverage.HitMap>{};
@@ -318,14 +316,13 @@ class CoverageTool {
       hits = await coverage.HitMap.parseJson(
         report['coverage'] as List<Map<String, dynamic>>,
       );
+      _collected.add(testName);
     } on Object catch (e) {
-      // Errors too: whatever goes wrong here, the test's lines are missing,
-      // and the app below still has to be told to go on.
+      // Errors too: the app below still has to be told to go on.
       _logger.warn(
         'coverage.collect() failed after ${stopwatch.elapsedMilliseconds} ms: '
         '$e',
       );
-      _failures.add('coverage.collect() failed: $e');
     }
     if (logsCollectStats(_logger.level)) {
       _logger.detail(
