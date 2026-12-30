@@ -1,5 +1,5 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
-## Unreleased
+## 6.1.1
 
 - **FIX**(patrol_plus): the web coverage report (`coverage/lcov.info`) listed compiled scripts
   such as `dart_sdk.js` and `*.dart.lib.js` instead of your Dart files. It now lists the `lib/`
@@ -12,7 +12,8 @@
 - **FIX**(patrol_plus): a long test name in a non-Latin script could crash the Android Test
   Orchestrator and report `Total: 0`. The limit on a test's full name is now 190 bytes of UTF-8,
   not 190 characters. A longer name is cut and ends with a short hash, so that two long names stay
-  different. Names within the limit are unchanged.
+  different. Names within the limit are unchanged. A test group whose name is too long no
+  longer makes test discovery fail with a `RangeError`.
 
 ## 6.1.0
 

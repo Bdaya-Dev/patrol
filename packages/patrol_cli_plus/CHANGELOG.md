@@ -1,5 +1,5 @@
 <!-- Modified by Bdaya-Dev from the original LeanCode Patrol source (Apache-2.0). See NOTICE.md. -->
-## Unreleased
+## 6.1.1
 
 - **FIX**(patrol_cli_plus): in a pub workspace member, Patrol did not find the `patrol_plus`
   version, so the compatibility check and the update check skipped it.

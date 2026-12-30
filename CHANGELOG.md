@@ -3,6 +3,34 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-29
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`patrol_cli_plus` - `v6.1.1`](#patrol_cli_plus---v611)
+ - [`patrol_plus` - `v6.1.1`](#patrol_plus---v611)
+
+---
+
+#### `patrol_cli_plus` - `v6.1.1`
+
+ - Stopping a web run with SIGTERM, for example by a CI step timeout, also stops `flutter run`, and Patrol exits with code 143.
+ - In a pub workspace, the compatibility and update checks find the `patrol_plus` version again.
+
+#### `patrol_plus` - `v6.1.1`
+
+ - The web coverage report lists your Dart files instead of compiled JavaScript, and no longer shows code that never ran as covered. Expect lower numbers.
+ - Long test names in non-Latin scripts no longer crash the Android Test Orchestrator, and long group names no longer break test discovery.
+
+
 ## 2026-12-28
 
 ### Changes
